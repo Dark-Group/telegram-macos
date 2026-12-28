@@ -464,7 +464,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         
         let bundleId = Bundle.main.bundleIdentifier
         if let bundleId = bundleId {
-            LSSetDefaultHandlerForURLScheme("tg" as CFString, bundleId as CFString)
+            _ = bundleId // ASSISTANT-HOOK: tg:// links stay with the official Telegram
         }
         
         

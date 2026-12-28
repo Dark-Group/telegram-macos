@@ -1,0 +1,125 @@
+{
+  "fill": {
+    "solid": "srgb:0.08627,0.46275,0.89020,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "none"
+            }
+          ],
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "Dots.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "DotsDark.svg"
+            }
+          ],
+          "name": "Dots"
+        },
+        {
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "none"
+            }
+          ],
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "BubbleFront.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "BubbleFrontDark.svg"
+            }
+          ],
+          "name": "BubbleFront"
+        }
+      ],
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "none"
+            }
+          ],
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "BubbleBack.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "BubbleBackDark.svg"
+            }
+          ],
+          "name": "BubbleBack"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "none"
+            }
+          ],
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "Background.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "BackgroundDark.svg"
+            }
+          ],
+          "name": "Background"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

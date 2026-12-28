@@ -13,6 +13,7 @@ import SwiftSignalKit
 import TelegramCore
 
 private let loomUpdatesChannel = "loom_macos"
+private let assistantAllowsLoomUpdates = false // ASSISTANT-HOOK
 
 private final class TelegramLoomUpdateChannel: LoomUpdateChannel {
     private let username: String
@@ -105,6 +106,7 @@ private func loomUpdatesVerify(_ content: Data, _ signature: Data, _ key: Data) 
 }
 
 private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Configuration, channel: String, sources: URL)? {
+    guard assistantAllowsLoomUpdates else { return nil } // ASSISTANT-HOOK
     let info = Bundle.main.infoDictionary ?? [:]
     var flavour = info["TGLoomFlavour"] as? String
     var abi = info["TGLoomABI"] as? String

@@ -1951,7 +1951,10 @@ private func updateInstallNeedsAuthorization() -> Bool {
     }
 }
 
+private let assistantAllowsTelegramUpdates = false // ASSISTANT-HOOK
+
 private var updatesManagedByAdministrator: Bool {
+    guard assistantAllowsTelegramUpdates else { return true } // ASSISTANT-HOOK
     let defaults = UserDefaults.standard
     return defaults.objectIsForced(forKey: managedDisableUpdatesKey) && defaults.bool(forKey: managedDisableUpdatesKey)
 }
