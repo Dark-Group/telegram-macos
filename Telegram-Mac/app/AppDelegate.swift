@@ -736,7 +736,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     return coldStart.check(passcode)
                 }, retry: retryWithoutPasscode, passcodeState: {
                     return coldStart.passcodeState()
-                }, logoutImpl: {
+                }, accountManager: openedAccountManager, logoutImpl: { // ASSISTANT-HOOK
                     return Signal<Bool, NoError> { subscriber in
                         let lock = acquireLocalWipeLock(rootPath: rootPath)
                         guard writeLocalWipeMarker(rootPath: rootPath) else {

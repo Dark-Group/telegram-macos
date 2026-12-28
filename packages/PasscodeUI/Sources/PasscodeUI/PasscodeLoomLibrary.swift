@@ -21,6 +21,10 @@ extension PasscodeMode {
             return ("walletProtection", "PasscodeController.WalletProtection.Title", .walletProtection)
         case .walletBiometrics:
             return ("walletBiometrics", "PasscodeController.WalletBiometrics.Title", .walletProtection)
+        case .strictTouchId: // ASSISTANT-HOOK
+            return ("touchId", "PasscodeController.TouchId.Title", .settingsPrivacyPasscodeSetup)
+        case .macPassword: // ASSISTANT-HOOK
+            return ("macPassword", "PasscodeController.MacPassword.Title", .settingsPrivacyPasscodeSetup)
         }
     }
 }
@@ -43,6 +47,11 @@ public enum PasscodeLoomLibrary {
         let sharedContext = context.sharedContext
         let rootPath = (sharedContext.accountManager.basePath as NSString).deletingLastPathComponent
         let verification = PasscodeVerification()
+        let accountManager = sharedContext.accountManager
+        var needsSpareKey = mode == .strictTouchId // ASSISTANT-HOOK
+        if mode == .change { // ASSISTANT-HOOK
+            PasscodeGuardStore(accountManager).update({ $0.touchId == .strict }, completion: { needsSpareKey = $0 })
+        }
 
         libraries.implementAction("passcode.checkNew") { args, call in
             let code = secret(call, "passcode.new")
@@ -53,6 +62,7 @@ public enum PasscodeLoomLibrary {
                 .bool(code != again),
                 .bool(code == AppEncryptionParameters.defaultKey()),
                 .bool(args[1].isTruthy),
+                .bool(needsSpareKey && !StrictTouchId.isSpareKey(code)), // ASSISTANT-HOOK
             ])
         }
         libraries.implementSource("passcode.walletProtectionEnabled") { args, _, update in
@@ -71,7 +81,7 @@ public enum PasscodeLoomLibrary {
                 encryption.applyPasscode(current)
                 return encryption.decrypt() != nil
             }, completion: { valid in
-                call.send(event, [.bool(valid)])
+                call.send(event, [.bool(valid), .bool(StrictTouchId.isSpareKey(current))]) // ASSISTANT-HOOK
             })
             if !started { call.send(event, [.bool(false)]) }
         }
@@ -94,6 +104,31 @@ public enum PasscodeLoomLibrary {
                 operation = { hooks.setWalletProtection(enabled, current, $0) }
             case let .walletBiometrics(enabled):
                 operation = { hooks.setWalletBiometrics(enabled, current, $0) }
+            case .strictTouchId: // ASSISTANT-HOOK
+                operation = { completion in
+                    guard #available(macOS 10.15, *) else {
+                        completion(.failure(.touchIdUnavailable))
+                        return
+                    }
+                    StrictTouchId.enroll(current: current, replacement: replacement, rootPath: rootPath) { error in
+                        if let error {
+                            completion(.failure(error))
+                        } else if replacement.isEmpty {
+                            completion(.success(()))
+                        } else {
+                            hooks.passcodeChanged(current, replacement) { result in
+                                if case .failure = result { StrictTouchId.discardEnrollment(rootPath: rootPath) }
+                                completion(result)
+                            }
+                        }
+                    }
+                }
+            case .macPassword: // ASSISTANT-HOOK
+                operation = { completion in
+                    StrictTouchId.allowMacPassword(passcode: current, accountManager: accountManager) { error in
+                        completion(error.map { .failure($0) } ?? .success(()))
+                    }
+                }
             }
 
             let complete: PasscodeCredentialSyncCompletion = { result in
@@ -117,8 +152,20 @@ public enum PasscodeLoomLibrary {
                             commit(sharedContext: sharedContext, mode: mode, replacement: replacement) {
                                 call.send(event, [.string("saved"), .int(0)])
                             }
-                        case .walletProtection, .walletBiometrics:
+                        case .walletProtection, .walletBiometrics, .macPassword:
                             call.send(event, [.string("saved"), .int(0)])
+                        case .strictTouchId: // ASSISTANT-HOOK
+                            guard #available(macOS 10.15, *) else { return }
+                            let turnOn = {
+                                StrictTouchId.turnOn(passcode: replacement.isEmpty ? current : replacement, accountManager: accountManager) { error in
+                                    call.send(event, [.string(error.map { outcome($0).0 } ?? "saved"), .int(0)])
+                                }
+                            }
+                            if replacement.isEmpty {
+                                turnOn()
+                            } else {
+                                commit(sharedContext: sharedContext, mode: mode, replacement: replacement, completion: turnOn)
+                            }
                         }
                     }
                 }
@@ -146,6 +193,10 @@ public enum PasscodeLoomLibrary {
             return ("earlierWalletPasscode", 0)
         case .walletPasscodeMismatch:
             return ("differentWalletPasscode", 0)
+        case .touchIdCancelled: // ASSISTANT-HOOK
+            return ("touchIdCancelled", 0)
+        case .touchIdUnavailable: // ASSISTANT-HOOK
+            return ("touchIdUnavailable", 0)
         }
     }
 
@@ -159,7 +210,10 @@ public enum PasscodeLoomLibrary {
             switch mode {
             case .install:
                 Analytics.shared.send(AnalyticsEvents.settingsChange(.privacyPasscode(.enabled)))
+            case .change: // ASSISTANT-HOOK
+                StrictTouchId.passcodeChanged(replacement, accountManager: sharedContext.accountManager)
             case .disable:
+                StrictTouchId.turnOff(sharedContext.accountManager) // ASSISTANT-HOOK
                 Analytics.shared.send(AnalyticsEvents.settingsChange(.privacyPasscode(.disabled)))
             default:
                 break

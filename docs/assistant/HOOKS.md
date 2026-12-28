@@ -26,6 +26,17 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | S1 | `Telegram-Mac/updater/AppUpdateViewController.swift` | App updates off |
 | S1 | `Telegram-Mac/packages-integration/hooks/LoomUpdatesInstall.swift` | Loom screen updates off |
 | S1 | `Telegram-Mac/packages-integration/hooks/ChatListUIHooksInstall.swift` | No card that offers to send crash reports to Telegram's bot |
+| L1 | `packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift` | `callTouchId` asks for a finger only, and only on the button or the Return key; Telegram's own code stays as `callTouchIdAllowingMacPassword` and runs only when the user allowed the Mac password |
+| L1 | `.../ColdStartLock.swift`, `.../ColdStartLockLoomLibrary.swift` | Touch ID at launch; new `accountManager` argument |
+| L1 | `.../ColdStartLockModel.swift`, `.../ColdStartLockLoomBridge.swift`, `Loom/passcode.coldstart.loom` | Check before a typed passcode, notice and waiting time |
+| L1 | `.../PasscodeLoomLibrary.swift`, `.../PasscodeControllers.swift`, `.../PasscodeCredentialHooks.swift`, `Loom/settings.passcode.loom` | Two new modes: Touch ID, Mac password; saves and deletes the passcode copy |
+| L1 | `.../PasscodeSettingsLoomLibrary.swift`, `Loom/settings.passcode_settings.loom` | Switches; `setTouchId` became `turnOffTouchId` |
+| L1 | `Telegram-Mac/app/AppDelegate.swift` | One argument: the lock at launch gets the account manager |
+| L1 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | Descriptions of the changed functions |
+| L1 | `packages/LoomTelegram/Tests/LoomTelegramTests/Passcode*FlowTests.swift` | Tests of the above |
+| L1 | `Telegram-Mac/en.lproj/Localizable.strings` | 16 new keys at the end; `Strings+PasscodeUI.swift` is generated |
+
+New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
 
 The project file, menu file, entitlements and `Info.plist` files cannot keep the marker, so this list is their only record.
 
@@ -37,10 +48,6 @@ The project file, menu file, entitlements and `Info.plist` files cannot keep the
 
 | Stage | File | Change | Upstream commits to the file in 90 days |
 |---|---|---|---|
-| L1 | `packages/PasscodeUI/.../PasscodeLock.swift`, `ColdStartLock.swift` | Touch ID returns the saved passcode, no Mac password, longer delays (L3 adds the face check) | 3 each |
-| L1 | `packages/PasscodeUI/.../PasscodeSettingsLoomLibrary.swift`, `Loom/settings.passcode_settings.loom` | Switches | 3 and 2 |
-| L1 | `Telegram-Mac/packages-integration/hooks/PasscodeUIHooksInstall.swift` | Save and delete the passcode copy | 3 |
-| L1 | `packages/LoomTelegram/.../PasscodeLockFlowTests.swift` | The test that requires the password fallback | not counted |
 | L3 | `Telegram-Mac/app/main.swift` | One line: install blur and presence | 7 |
 | S2 | `Telegram-Mac/app/main.swift` | One line: install our hooks | 7 |
 | S2 | `Telegram.xcodeproj/project.pbxproj` | Link our packages | 8 |

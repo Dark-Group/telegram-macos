@@ -17,7 +17,7 @@ final class PasscodeLockFlowTests: XCTestCase {
         "the log out link (Passcode.Lost.Description) stays at the bottom in the passcode state and over the recovery panel (isLogoutVisible is never cleared); it opens the destructive Log Out and Erase confirmation, stops every check, logs out under a progress indicator and closes the lock 0.2 s later, or shows Erase Failed: coldStartLock.logOut()",
         "with Touch ID enabled the \"or\" divider and the Unlock with Touch ID button show under the field (TouchIdContainerView) and are hidden while the recovery panel shows; the button asks for Touch ID: coldStartLock.touchId()",
         "the \"or\" row is two horizontal one-point lines at the text's middle, 10 pt from the text and filling the 240 pt row (TouchIdContainerView.draw): VStack-wrapped dividers, never a bare Divider in the HStack, which the engine draws as a vertical bar as tall as the row",
-        "Touch ID is asked once by itself when the window becomes key while Telegram is active (windowDidBecomeKey, touchIdCalled); a biometric failure falls back to the Mac password (deviceOwnerAuthentication) once",
+        "Touch ID is asked only by the button or by Return in the empty field (BiometricUnlock.authorize); a finger decrypts the saved passcode, and the Mac password is accepted only while the user allows it (callTouchIdAllowingMacPassword), which also brings back the single prompt when the window becomes key (windowDidBecomeKey, touchIdCalled)",
         "an accepted passcode or Touch ID closes the lock with doneValue true (unlock): on lockUnlocked runs ui.done(true), and the host's onResult tells the caller only for true",
         "a missing, mismatched or damaged device key shows its explanation with no retry, a damaged encryption key and the waiting state add Try Again: the recovery panel with coldStartLock.retry()",
         "the device key check, the legacy challenge migration, PasscodeCredentialHooks.passcodeUnlocked and the generation guard are the legacy controller's code moved unchanged into PasscodeLock (ActualPasscodeControllerTests in tools/tests/passcode-integration)",
@@ -37,7 +37,7 @@ final class PasscodeLockFlowTests: XCTestCase {
         return root
     }
 
-    private func state(logout: Bool = true, touchId: Bool = false, verifying: Bool = false, recovery: String? = nil, canRetry: Bool = false) -> Value {
+    private func state(logout: Bool = true, touchId: Bool = false, verifying: Bool = false, recovery: String? = nil, canRetry: Bool = false, notice: String? = nil, wait: Int = 0) -> Value {
         .record([
             "coldStart": .bool(false),
             "logout": .bool(logout),
@@ -46,6 +46,8 @@ final class PasscodeLockFlowTests: XCTestCase {
             "recovery": recovery.map(Value.string) ?? .null,
             "canRetry": .bool(canRetry),
             "actions": .list([]),
+            "notice": notice.map(Value.string) ?? .null,
+            "wait": .int(wait),
         ])
     }
 
@@ -152,12 +154,27 @@ final class PasscodeLockFlowTests: XCTestCase {
         XCTAssertTrue(trigger.contains("return !unlockedByWindow.contains(true)"))
     }
 
-    func testTouchIdIsAskedOnceWhenTheWindowBecomesKeyAndFallsBackToThePassword() throws {
+    func testTouchIdIsAskedOnlyOnRequestAndNeverFallsBackToThePasswordByItself() throws {
         let lock = try source("packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift")
         XCTAssertTrue(lock.contains("addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main, using: { [weak self] notification in\n            guard let self, let window = self.window, notification.object as? NSWindow === window else { return }\n            self.windowDidBecomeKey()"))
-        XCTAssertTrue(lock.contains("if NSApp.isActive, useTouchId, !touchIdCalled {\n            callTouchId()\n            touchIdCalled = true"))
-        XCTAssertTrue(lock.contains("laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : .applicationPolicy, localizedReason: L.passcode.unlockTouchIdReason)"))
-        XCTAssertTrue(lock.contains("} else if evaluateError != nil, !tryAnotherWay {\n                self?.callTouchId(tryAnotherWay: true)"))
+        XCTAssertTrue(lock.contains("if NSApp.isActive, useTouchId, !touchIdCalled {\n            callTouchId(automatic: true) // ASSISTANT-HOOK\n            touchIdCalled = true"))
+        XCTAssertTrue(lock.contains("func callTouchId(automatic: Bool = false) { // ASSISTANT-HOOK\n        touchIdCalled = true\n        biometricUnlock.request(automatic: automatic, allowingMacPassword: { [weak self] in\n            self?.callTouchIdAllowingMacPassword()\n        })\n    }"))
+        XCTAssertTrue(lock.contains("laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: L.passcode.unlockTouchIdReason)"))
+        XCTAssertEqual(lock.components(separatedBy: "callTouchIdAllowingMacPassword(").count, 4)
+        let unlock = try source("packages/PasscodeUI/Sources/PasscodeUI/BiometricUnlock.swift")
+        XCTAssertTrue(unlock.contains("case .strict:\n                if !automatic { self?.requestSavedPasscode() }"))
+        XCTAssertTrue(unlock.contains("case .macPassword:\n                allowingMacPassword()"))
+        for file in ["BiometricUnlock", "StrictTouchId", "BiometricPasscodeVault", "ColdStartLock"] {
+            let code = try source("packages/PasscodeUI/Sources/PasscodeUI/\(file).swift")
+            XCTAssertFalse(code.contains(".deviceOwnerAuthentication,"), file)
+            XCTAssertFalse(code.contains("OrWatch"), file)
+            XCTAssertFalse(code.contains("userPresence"), file)
+        }
+        let touchId = try source("packages/PasscodeUI/Sources/PasscodeUI/StrictTouchId.swift")
+        XCTAssertTrue(touchId.contains("context.localizedFallbackTitle = \"\""))
+        XCTAssertTrue(touchId.contains("evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, "))
+        XCTAssertTrue(try source("packages/PasscodeUI/Sources/PasscodeUI/BiometricPasscodeVault.swift").contains("[.privateKeyUsage, .biometryCurrentSet]"))
+        XCTAssertTrue(lock.contains("} else if evaluateError != nil, !tryAnotherWay {\n                self?.callTouchIdAllowingMacPassword(tryAnotherWay: true)"))
         XCTAssertTrue(lock.contains("self?.legacyCheckDisposable.set(nil)\n                    self?.unlock()"))
         XCTAssertTrue(lock.contains("lockModel.touchIdImpl = { [weak self] in\n            self?.callTouchId()"))
         XCTAssertTrue(lock.contains("lockModel.isTouchIdVisible = useTouchId"))
@@ -249,6 +266,21 @@ final class PasscodeLockFlowTests: XCTestCase {
         push(runtime, state(touchId: true, recovery: "deviceKeyMissing"))
         XCTAssertNil(find(runtime, "touchId"))
         XCTAssertNil(find(runtime, "passcode"))
+    }
+
+    func testTheNoticeExplainsTouchIdAndTheWait() throws {
+        let runtime = try makeRuntime(state())
+        XCTAssertNil(find(runtime, "notice"))
+        push(runtime, state(notice: "touchIdNeedsPasscode"))
+        XCTAssertEqual(find(runtime, "notice")?.style.text, "Passcode.Lock.TouchIdNeedsPasscode")
+        push(runtime, state(touchId: true, notice: "touchIdUnavailable"))
+        XCTAssertEqual(find(runtime, "notice")?.style.text, "Passcode.Lock.TouchIdUnavailable")
+        XCTAssertNotNil(find(runtime, "touchId"))
+        push(runtime, state(notice: "touchIdNeedsPasscode", wait: 59))
+        XCTAssertEqual(find(runtime, "notice")?.style.text, "Passcode.Lock.WaitSeconds")
+        push(runtime, state(wait: 3600))
+        XCTAssertEqual(find(runtime, "notice")?.style.text, "Passcode.Lock.WaitMinutes")
+        XCTAssertNotNil(find(runtime, "passcode"))
     }
 
     func testTheOrDividerIsTwoHorizontalHairlinesBesideTheText() throws {

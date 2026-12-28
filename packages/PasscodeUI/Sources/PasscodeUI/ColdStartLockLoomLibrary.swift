@@ -1,5 +1,6 @@
 import Cocoa
 import TGUIKit
+import TelegramCore
 import TelegramTheme
 import SwiftSignalKit
 import BuildConfig
@@ -7,10 +8,10 @@ import InputDataUI
 import LoomCore
 import LoomUI
 
-public func ColdStartPasslockController(status: AppEncryptionStatus, passcode: AppPasscodeState, checkNextValue: @escaping (String) -> AppEncryptionStatus, retry: @escaping () -> AppEncryptionStatus, passcodeState: @escaping () -> AppPasscodeState, quit: @escaping () -> Void = { NSApp.terminate(nil) }, logoutImpl:@escaping()->Signal<Bool, NoError>) -> ModalViewController? {
+public func ColdStartPasslockController(status: AppEncryptionStatus, passcode: AppPasscodeState, checkNextValue: @escaping (String) -> AppEncryptionStatus, retry: @escaping () -> AppEncryptionStatus, passcodeState: @escaping () -> AppPasscodeState, accountManager: AccountManager<TelegramAccountManagerTypes>?, quit: @escaping () -> Void = { NSApp.terminate(nil) }, logoutImpl:@escaping()->Signal<Bool, NoError>) -> ModalViewController? {
     PasscodeLoomScreens.ensureRegistered()
     guard let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return nil }
-    let lock = ColdStartLock(status: status, passcode: passcode, checkNextValue: checkNextValue, retry: retry, passcodeState: passcodeState, quit: quit, logoutImpl: logoutImpl)
+    let lock = ColdStartLock(accountManager: accountManager, status: status, passcode: passcode, checkNextValue: checkNextValue, retry: retry, passcodeState: passcodeState, quit: quit, logoutImpl: logoutImpl)
     return LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": lock])
 }
 

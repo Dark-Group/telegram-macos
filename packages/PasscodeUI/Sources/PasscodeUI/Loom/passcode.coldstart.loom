@@ -10,7 +10,7 @@ meta closable = false
 import coldStartLock
 import ui
 
-state lock = ["coldStart": false, "logout": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false, "actions": []] from coldStartLock.state()
+state lock = ["coldStart": false, "logout": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false, "actions": [], "notice": nil, "wait": 0] from coldStartLock.state()
 state look = ["bubbled": false, "sameColors": false] from coldStartLock.appearance()
 
 func usesServiceLinkStyle(look) = look.backgroundMode == "gradient" || look.backgroundMode == "background" || look.sameColors == false
@@ -27,6 +27,11 @@ func recoveryText(reason, coldStart) =
     l10n("ColdStart.Recovery.NotReady")
 
 func retryTitle(coldStart, canRetry) = canRetry ? l10n(coldStart ? "ColdStart.PasslockController.TryAgain" : "Passcode.LockController.TryAgain") : ""
+func noticeText(notice, wait) =
+    wait >= 60 ? l10n("Passcode.Lock.WaitMinutes", ceil(wait / 60)) :
+    wait > 0 ? l10n("Passcode.Lock.WaitSeconds", wait) :
+    notice == "touchIdNeedsPasscode" ? l10n("Passcode.Lock.TouchIdNeedsPasscode") :
+    notice == "touchIdUnavailable" ? l10n("Passcode.Lock.TouchIdUnavailable") : ""
 func recoveryActionTitle(kind) = l10n(kind == "reset" ? "ColdStart.Recovery.Reset" : "AppDelegate.Quit")
 
 on lockRejected() {
@@ -65,6 +70,12 @@ component PasscodeEntry(verifying) {
     }.padding(leading: 14, trailing: 5).frame(width: 240, height: 36).glass(radius: 18)
 }
 
+component LockNotice(text, bubbled) {
+    Text(text).font(size: 13).color(.emptyChatServiceText).textAlign(.center).frame(maxWidth: 360)
+        .padding(leading: 10, top: 3, bottom: 4, trailing: 10).background(bubbled ? "emptyChatService" : "#00000000").cornerRadius(10.5)
+        .margin(h: 10, top: 12).id("notice")
+}
+
 component LogoutLink(bubbled, serviceLink) {
     if serviceLink {
         Text { Span(l10n("Passcode.Lost.Description")).color(.emptyChatServiceText) }.font(size: 13).markdown(["weight": "links", "link": "bold"]).textAlign(.center)
@@ -88,6 +99,7 @@ component TouchIdBlock() {
         Button {
             Image("icon.passcodeTouchId")
             Text(l10n("Passcode.UseTouchId")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1)
+            Text("⏎").font(size: 14, weight: .medium).color(.accentText).opacity(0.7).accessibility(role: "none")
         }.justify(.center).pixelCenter("round").padding(h: 16).frame(height: 36).background(.accent)
             .cornerRadius(18).pressScale(1.03).pressOpacity(1).id("touchId")
             .onTap { coldStartLock.touchId() }
@@ -124,6 +136,9 @@ ZStack {
                 Spacer().frame(height: 86)
             }
             PasscodeEntry(verifying: lock.verifying)
+            if noticeText(lock.notice, lock.wait) != "" {
+                LockNotice(text: noticeText(lock.notice, lock.wait), bubbled: look.bubbled)
+            }
             if lock.touchId {
                 TouchIdBlock()
             }

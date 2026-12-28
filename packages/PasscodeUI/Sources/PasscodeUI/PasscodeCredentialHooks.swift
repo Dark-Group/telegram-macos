@@ -9,6 +9,8 @@ public enum PasscodeCredentialSyncError: Error, Equatable {
     case recoveryRequired
     case walletPasscodeWithoutDatabasePasscode
     case walletPasscodeMismatch
+    case touchIdCancelled // ASSISTANT-HOOK
+    case touchIdUnavailable // ASSISTANT-HOOK
 
     public var requiresWalletProtectionReset: Bool {
         switch self {

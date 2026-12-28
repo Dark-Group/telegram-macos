@@ -4,4 +4,6 @@ public enum PasscodeMode: Equatable {
     case disable
     case walletProtection(enabled: Bool)
     case walletBiometrics(enabled: Bool)
+    case strictTouchId // ASSISTANT-HOOK
+    case macPassword // ASSISTANT-HOOK
 }
