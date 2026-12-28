@@ -16,7 +16,7 @@ import Foundation
 }
 
 public enum LoomCompilerXPCInterface {
-    public static let serviceName = "ru.keepcoder.Telegram.LoomCompile"
+    public static let serviceName = "org.darkgroup.messenger.LoomCompile" // ASSISTANT-HOOK
     public static let bundleName = "LoomCompileService.xpc"
     public static let maximumSourceBytes = 512 * 1024
     public static let maximumPreludeBytes = 512 * 1024

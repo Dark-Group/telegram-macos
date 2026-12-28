@@ -35,7 +35,7 @@ MediaDecodeClient.shared.prewarm()
 
 SharedCore.initializeOpenSSL()
 #if DEBUG
-if let profile = ApiEnvironment.isolatedTestProfile, let defaults = UserDefaults(suiteName: "ru.keepcoder.Telegram.isolated." + profile) {
+if let profile = ApiEnvironment.isolatedTestProfile, let defaults = UserDefaults(suiteName: "org.darkgroup.messenger.isolated." + profile) { // ASSISTANT-HOOK
     let standard: @convention(block) (AnyObject) -> UserDefaults = { _ in defaults }
     if let method = class_getClassMethod(UserDefaults.self, #selector(getter: UserDefaults.standard)) {
         method_setImplementation(method, imp_implementationWithBlock(standard))

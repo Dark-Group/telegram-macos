@@ -77,7 +77,10 @@ func mapChatListInAppLink(_ link: inAppLink) -> ChatListInAppLink {
     }
 }
 
+private let assistantOffersCrashReports = false // ASSISTANT-HOOK
+
 func makeChatListCrashReportCard(_ context: any AccountContextProtocol) -> Signal<ChatListCrashReportCard?, NoError> {
+    guard assistantOffersCrashReports else { return .single(nil) } // ASSISTANT-HOOK
     return combineLatest(crashReportStore.reports, harnessCrashReportStore.reports) |> deliverOnMainQueue |> map { reports, harnessReports -> ChatListCrashReportCard? in
         if let newest = reports.first {
             let title = reports.count == 1 ? L.crashReport.cardTitle : L.crashReport.cardTitleTimes(reports.count)

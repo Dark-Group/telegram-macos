@@ -42,3 +42,4 @@ harness-artifacts/
 packages/*/Sources/Loom/*.loomb
 packages/*/Sources/*/Loom/*.loomb
 .claude/settings.local.json
+/Telegram-Mac/Secrets.xcconfig

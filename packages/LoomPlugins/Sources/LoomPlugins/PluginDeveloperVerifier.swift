@@ -4,7 +4,7 @@ import LoomAssetWire
 import Security
 
 enum LoomPluginDeveloperVerifier {
-    static let serviceBundleID = "ru.keepcoder.Telegram.LoomCMSVerifier"
+    static let serviceBundleID = "org.darkgroup.messenger.LoomCMSVerifier" // ASSISTANT-HOOK
 
     private struct Identity {
         let bundleID: String
