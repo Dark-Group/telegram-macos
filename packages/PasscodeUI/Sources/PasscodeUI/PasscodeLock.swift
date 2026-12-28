@@ -22,6 +22,7 @@ final class PasscodeLock: PasscodeLockSession {
     private var passcodeCheckGeneration: UInt64 = 0
     private let passcodeVerificationQueue = Queue(name: "PasscodeLockController.verification", qos: .userInitiated)
     private let laContext = LAContext()
+    private let biometricUnlock: BiometricUnlock // ASSISTANT-HOOK
     private let logoutImpl: () -> Signal<Bool, NoError>
     private var started = false
     private var keyObserver: NSObjectProtocol?
@@ -30,6 +31,7 @@ final class PasscodeLock: PasscodeLockSession {
         self.accountManager = accountManager
         self.useTouchId = useTouchId
         self.logoutImpl = logoutImpl
+        self.biometricUnlock = BiometricUnlock(accountManager, model: lockModel) // ASSISTANT-HOOK
         lockModel.isTouchIdVisible = useTouchId
     }
 
@@ -193,7 +195,14 @@ final class PasscodeLock: PasscodeLockSession {
         }
     }
 
-    func callTouchId(tryAnotherWay: Bool = false) {
+    func callTouchId(automatic: Bool = false) { // ASSISTANT-HOOK
+        touchIdCalled = true
+        biometricUnlock.request(automatic: automatic, allowingMacPassword: { [weak self] in
+            self?.callTouchIdAllowingMacPassword()
+        })
+    }
+
+    private func callTouchIdAllowingMacPassword(tryAnotherWay: Bool = false) { // ASSISTANT-HOOK
         laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: L.passcode.unlockTouchIdReason) { [weak self] (success, evaluateError) in
             if (success) {
                 Queue.mainQueue().async {
@@ -203,19 +212,20 @@ final class PasscodeLock: PasscodeLockSession {
                     self?.unlock()
                 }
             } else if evaluateError != nil, !tryAnotherWay {
-                self?.callTouchId(tryAnotherWay: true)
+                self?.callTouchIdAllowingMacPassword(tryAnotherWay: true) // ASSISTANT-HOOK
             }
         }
     }
 
     func windowDidBecomeKey() {
         if NSApp.isActive, useTouchId, !touchIdCalled {
-            callTouchId()
+            callTouchId(automatic: true) // ASSISTANT-HOOK
             touchIdCalled = true
         }
     }
 
     private func stopTouchIdObserver() {
+        biometricUnlock.cancel() // ASSISTANT-HOOK
         if let keyObserver {
             NotificationCenter.default.removeObserver(keyObserver)
         }
@@ -269,6 +279,7 @@ final class PasscodeLock: PasscodeLockSession {
         lockModel.onValue = { [weak self] value in
             self?.submitPasscode(value)
         }
+        biometricUnlock.prepare() // ASSISTANT-HOOK
     }
 
     deinit {

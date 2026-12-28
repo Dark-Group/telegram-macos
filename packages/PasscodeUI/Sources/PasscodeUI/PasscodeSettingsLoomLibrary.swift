@@ -11,13 +11,14 @@ import TelegramCore
 import TGUIKit
 
 enum PasscodeSettingsLoomLibrary {
-    static func record(hasPasscode: Bool, timeout: Int32?, biometric: Bool, useTouchId: Bool, walletAvailable: Bool, walletProtection: PasscodeWalletProtection?, walletBiometricsAvailable: Bool) -> Value {
+    static func record(hasPasscode: Bool, timeout: Int32?, biometric: Bool, useTouchId: Bool, macPassword: Bool, walletAvailable: Bool, walletProtection: PasscodeWalletProtection?, walletBiometricsAvailable: Bool) -> Value {
         return .record([
             "ready": .bool(true),
             "hasPasscode": .bool(hasPasscode),
             "timeout": timeout.map { .int(Int($0)) } ?? .null,
             "biometric": .bool(biometric),
             "useTouchId": .bool(useTouchId),
+            "macPassword": .bool(macPassword), // ASSISTANT-HOOK
             "walletAvailable": .bool(walletAvailable),
             "walletProtection": walletProtection.map {
                 .record(["enabled": .bool($0.enabled), "biometricsEnabled": .bool($0.biometricsEnabled)])
@@ -32,15 +33,15 @@ enum PasscodeSettingsLoomLibrary {
         let walletAvailable = context.appConfiguration.getBoolValue("wallet_available", orElse: false)
 
         libraries.implementSource("passcodeSettings.state") { _, _, update in
-            let signal = combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager), additionalSettings(accountManager: accountManager), PasscodeCredentialHooks.shared.walletProtection())
-            let disposable = (signal |> deliverOnMainQueue).start(next: { passcode, settings, additional, walletProtection in
+            let signal = combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager), PasscodeGuardSettings.view(accountManager), PasscodeCredentialHooks.shared.walletProtection())
+            let disposable = (signal |> deliverOnMainQueue).start(next: { passcode, settings, guardSettings, walletProtection in // ASSISTANT-HOOK
                 let hasPasscode: Bool
                 switch passcode.data {
                 case .none: hasPasscode = false
                 default: hasPasscode = true
                 }
                 let laContext = LAContext()
-                update(record(hasPasscode: hasPasscode, timeout: settings.timeout, biometric: true, useTouchId: additional.useTouchId, walletAvailable: walletAvailable, walletProtection: walletProtection, walletBiometricsAvailable: laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)))
+                update(record(hasPasscode: hasPasscode, timeout: settings.timeout, biometric: true, useTouchId: guardSettings.touchId != .off, macPassword: guardSettings.touchId == .macPassword, walletAvailable: walletAvailable, walletProtection: walletProtection, walletBiometricsAvailable: laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)))
             })
             return { disposable.dispose() }
         }
@@ -52,6 +53,8 @@ enum PasscodeSettingsLoomLibrary {
             case "disable": mode = .disable
             case "walletProtection": mode = .walletProtection(enabled: args.count > 1 && args[1].isTruthy)
             case "walletBiometrics": mode = .walletBiometrics(enabled: args.count > 1 && args[1].isTruthy)
+            case "touchId": mode = .strictTouchId // ASSISTANT-HOOK
+            case "macPassword": mode = .macPassword // ASSISTANT-HOOK
             default: return
             }
             PasscodeLoomScreens.ensureRegistered()
@@ -73,9 +76,8 @@ enum PasscodeSettingsLoomLibrary {
                 $0.withUpdatedTimeout(seconds < 0 ? nil : Int32(seconds))
             }).start()
         }
-        libraries.implementAction("passcodeSettings.setTouchId") { args, _ in
-            let enabled = args.first?.isTruthy ?? false
-            _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.withUpdatedTouchId(enabled) }).start()
+        libraries.implementAction("passcodeSettings.turnOffTouchId") { _, _ in // ASSISTANT-HOOK
+            StrictTouchId.turnOff(accountManager)
         }
         return libraries
     }

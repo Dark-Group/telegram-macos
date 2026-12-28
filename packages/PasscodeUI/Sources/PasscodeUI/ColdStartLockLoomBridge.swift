@@ -55,6 +55,8 @@ enum ColdStartLockLoomBridge {
             "verifying": .bool(model.isVerifying),
             "recovery": model.recovery.map { .string($0.rawValue) } ?? .null,
             "canRetry": .bool(model.retry != nil),
+            "notice": model.notice.map { .string($0.rawValue) } ?? .null, // ASSISTANT-HOOK
+            "wait": .int(model.waitSeconds), // ASSISTANT-HOOK
             "actions": .list(model.actions.map { .string($0.kind.rawValue) }),
         ])
     }

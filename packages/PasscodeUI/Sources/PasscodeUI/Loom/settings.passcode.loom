@@ -24,8 +24,9 @@ state repeatError = ""
 state busy = false
 state editedDuringRequest = false
 state resetReason = ""
+state needsSpareKey = false
 
-func hasNewCode() = mode == "install" || mode == "change"
+func hasNewCode() = mode == "install" || mode == "change" || needsSpareKey
 func isWalletMode() = mode == "walletProtection" || mode == "walletBiometrics"
 func invalidCode() = l10n("PasscodeController.Error.Current")
 func resetExplanation(reason) = l10n(reason == "earlierWalletPasscode" ? "Passcode.Controllers.WalletEarlierPasscode" : "Passcode.Controllers.WalletDifferentPasscode") + l10n("Passcode.Controllers.WalletResetConsequence")
@@ -68,10 +69,13 @@ on done() {
     }
 }
 
-on verified(valid) {
+on verified(valid, spareKey) {
     busy = false
     if !editedDuringRequest {
-        if valid {
+        if valid && mode == "touchId" && !spareKey && !needsSpareKey {
+            needsSpareKey = true
+            ui.focus("new")
+        } else if valid {
             emit("apply", false)
         } else {
             currentError = invalidCode()
@@ -91,16 +95,17 @@ on apply(walletResetConfirmed) {
     }
 }
 
-on checked(newEmpty, againEmpty, different, matchesDefaultKey, walletResetConfirmed) {
+on checked(newEmpty, againEmpty, different, matchesDefaultKey, walletResetConfirmed, tooSimple) {
     busy = false
     if !editedDuringRequest {
         let mismatch = !newEmpty && !againEmpty && different
         let reserved = !newEmpty && matchesDefaultKey
-        if newEmpty || againEmpty || mismatch || reserved {
-            newError = reserved ? invalidCode() : ""
+        let simple = !newEmpty && !reserved && tooSimple == true
+        if newEmpty || againEmpty || mismatch || reserved || simple {
+            newError = reserved ? invalidCode() : (simple ? l10n("PasscodeController.TouchId.TooSimple") : "")
             repeatError = mismatch ? l10n("PasscodeController.Error.Different") : ""
             if newEmpty { ui.focus("new") } else { if againEmpty { ui.focus("again") } }
-            if newEmpty || mismatch || reserved { ui.shake("new") }
+            if newEmpty || mismatch || reserved || simple { ui.shake("new") }
             if againEmpty || mismatch { ui.shake("again") }
         } else {
             busy = true
@@ -119,6 +124,10 @@ on applied(status, seconds) {
             resetReason = status
             ui.confirmOption("resetAcknowledged", resetExplanation(status), l10n("Passcode.Controllers.WalletResetConfirm"), l10n("Passcode.Controllers.WalletResetAcknowledgement"), l10n("Passcode.Controllers.WalletResetHeader"))
         }
+    } else if status == "touchIdCancelled" {
+        ui.info(l10n("PasscodeController.TouchId.Cancelled"))
+    } else if status == "touchIdUnavailable" {
+        ui.info(l10n("PasscodeController.TouchId.Unavailable"))
     } else if status == "recoveryRequired" {
         ui.info(l10n("Passcode.Controllers.RecoveryRequired"))
     } else if status == "cooldown" && mode != "install" {
@@ -214,6 +223,10 @@ component PasscodeForm() {
     }
     if isWalletMode() {
         Footer(text: l10n("PasscodeController.WalletProtectionInfo"), bold: false)
+    } else if mode == "touchId" {
+        Footer(text: l10n(needsSpareKey ? "PasscodeController.TouchId.SpareKey" : "PasscodeController.TouchId.Info"), bold: false)
+    } else if mode == "macPassword" {
+        Footer(text: l10n("PasscodeController.MacPassword.Info"), bold: false)
     } else {
         if mode == "disable" && walletProtectionEnabled {
             Footer(text: l10n("PasscodeController.WalletDisableWarning"), bold: false)

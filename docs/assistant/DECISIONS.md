@@ -57,6 +57,7 @@ Chosen by the user:
 | K10 | Lid closed, so no camera: the finger alone opens the lock. An open lid with a covered or dark camera still needs the long passcode |
 | K11 | "Log Out and Erase" on the lock screen stays as in stock Telegram, without a finger or passcode. Accepted risk: anyone at the Mac can erase the archive and the secret chats of Messenger. The Telegram account, cloud chats and the official app are not affected |
 | K12 | Order: L1, then L2 and L3 at once, before S2 and the archive |
+| K13 | The lock never asks for the finger by itself, not after locking and not after the Mac wakes up. The user asks for it with the button or with the Return key in the empty passcode field. Applied to the lock at launch as well |
 
 Proposed with the plan and shown to the user, who can still change them:
 
@@ -70,3 +71,16 @@ Proposed with the plan and shown to the user, who can still change them:
 | K9 | No Apple Watch | One more device that opens the archive |
 
 Still needed from the user: consent to download the two face models at the start of L2, and a new Mac password.
+
+## Made during L1, 2026-12-28
+
+| Decision | Why |
+|---|---|
+| The passcode copy is a file `passcode-touch-id` in the profile folder. Every save makes a new Secure Enclave key | Nothing in the file is trusted for the next save, so a swapped file cannot leak a new passcode |
+| The mode (off, finger only, Mac password allowed) and the counter of wrong passcodes are in Telegram's encrypted account settings, not in a file or `defaults` | Otherwise one Terminal command would allow the Mac password again or reset the counter |
+| Touch ID that was on before L1 counts as off until it is turned on again | It was turned on without the passcode |
+| Turning Touch ID on: first the finger reads the new copy back, only then the passcode changes | Cancel leaves everything as it was, and there is no state in which only the finger works |
+| After a changed fingerprint the lock asks for the passcode and saves a new copy, with a warning to check the list of fingerprints first | The new copy accepts every finger registered at that moment, also one added by somebody else |
+| The waiting time counts from the start of the Mac, not by its clock, and begins again after a restart | The clock can be changed by anyone who knows the Mac password |
+| The finger works during the waiting time | macOS limits wrong fingers itself |
+| Saving and deleting is done in `PasscodeLoomLibrary`, not in `PasscodeUIHooksInstall` as the plan says | Every passcode change already goes through that one place |

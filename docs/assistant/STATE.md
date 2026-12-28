@@ -2,11 +2,37 @@
 
 Updated: 2026-12-28
 
-**Now:** S1 is done except for one test, which the user postponed. Messenger starts with our API ID, both update channels are off, the user signed in to their own account on 2026-12-28, and the session survives restarts. Committed on the branch `s1-clean-build`, with a pull request into `main` of `Dark-Group/telegram-macos`.
+**Now:** L1 (Touch ID without the Mac password) is finished in code, on the branch `l1-touch-id` with a pull request into `main`, and runs in the user's own Messenger. It is **not closed** until the last manual test, a restart of the Mac, is done. S1 is merged into `main`; only its test with a second account is left, and it was postponed.
 
-**Postponed test of S1:** send, receive, edit and delete a message with a second account, when the user has one or after all stages are built.
+**Next:** the restart test, then L2 and L3, then S2.
 
-**Next:** L1 (Touch ID without the Mac password), then L2 and L3, then S2. L1 does not wait for the second account; what it needs (S1 committed, one signed-in account) is there.
+## L1: what is tested
+
+| Test | Result |
+|---|---|
+| Unit tests: vault with a software key, delays, lock screen after 5 errors (`swift test` in `packages/PasscodeUI`) | 60 of 60 passed |
+| Screen tests: `PasscodeLockFlowTests`, `PasscodeSettingsFlowTests`, `PasscodeFlowTests`, `ColdStartLockFlowTests`, `TelegramLibraryCatalogTests` | 40 of 40 passed |
+
+Manual tests, in the test profile `l1test` with the offline account first:
+
+| Test | Result |
+|---|---|
+| Turn Touch ID on: the finger reads the saved passcode back | works: the staged copy was read, compared and put in place |
+| Cancel while turning it on changes nothing | passed: no copy left, the old passcode still opens the app |
+| The switch "Allow the Mac password" on and off again | passed: the system log shows the Mac password prompt (policy 2) only while the switch was on; after it, finger only (policy 1), asked once |
+| No "Use Password" button and no Apple Watch in any dialog of the lock | passed for the dialog that turns Touch ID on and for the lock (Cmd+L); Apple Watch not tested |
+| Unlock with a finger alone (Cmd+L, Cancel, then the button) | passed, one touch |
+| Launch with a finger alone | passed: the system log shows a match by the sensor, and the lock opened 0.3 s later |
+| Cancel, a wrong finger, 5 wrong fingers: the passcode field works | passed, the passcode opened the app after macOS had locked Touch ID; found and fixed: after a failure the prompt appeared a second time by itself |
+| A finger added in System Settings does not open the app | passed: after the second fingerprint was added the key refused (`CryptoTokenKit -3`, unable to compute shared secret), the app asked for the passcode and saved a new copy only after it |
+| Return in the empty passcode field asks for the finger; nothing is asked by itself (K13, changed after the tests above) | passed in the user's own Messenger, at launch and after Cmd+L |
+| Restart of the app | passed |
+| Restart of the Mac | not done |
+| Passcode changed | changed while macOS had Touch ID locked: the old copy was deleted, the new passcode was asked once and saved again; after Touch ID was unlocked the finger opened the app with the new passcode. The change with a working sensor was not tried by hand |
+| A fingerprint removed in System Settings | passed: the key refused the remaining finger too, the app asked for the passcode |
+| Passcode turned off | passed: the saved copy was deleted |
+| Waiting time after 5 wrong passcodes | unit tests only, not tried by hand |
+| No sensor (lid closed) | passed: only the passcode opened the app, no Mac password, and the finger worked again with the lid open. Found: macOS reports a closed lid as "cancelled by the system" (`LAError -4`), so no explanation was shown; fixed, the message is not checked by hand yet |
 
 ## Build and run
 
@@ -32,6 +58,8 @@ PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_PROFILE_RELEASE_STRIP=none
 
 Never save or paste the full log: Xcode prints the API ID and hash in it. For tests start the app with `TG_ISOLATED_PROFILE=<name>`, so the user's own session is not touched.
 
+Tests that need an account but no network: add `TG_OFFLINE_SEED=<any folder>` to `TG_ISOLATED_PROFILE=<name>`. A Debug build then creates a made-up account with a few messages and stays offline.
+
 ## Baseline, 2026-12-28 (Debug, arm64)
 
 | Measure | Signed in to the user's account | Sign-in screen, no account |
@@ -43,6 +71,9 @@ Never save or paste the full log: Xcode prints the API ID and hash in it. For te
 Four launches each. The signed-in runs were on an idle Mac, the sign-in runs shortly after a build, so their times are slightly high. S3 is compared with the signed-in column. The time is until the window appears, not until the chat list is loaded. The first full build of the unchanged Telegram took 573 s.
 
 ## Known limits
+- `LoomTelegramUITests` does not compile in Telegram's own code (`RevealThinkingTests.swift` uses `TextBox.revealPath`, which the pinned Loom does not have), so `swift test` in `packages/LoomTelegram` fails. The lock tests were run from a temporary package that contains only them. `tools/tests/passcode-integration/run.py` is outdated too: it looks for code that `AppDelegate.swift` no longer has.
+- The share extension has its own passcode field, without the waiting time after wrong passcodes.
+- A bot's mini app can save a token whose dialog accepts the Mac password (`.userPresence` in `WebAppBiometricTokenStore.swift`). It does not open Messenger.
 - Only Debug was built. Release was not tried: its entitlements (keychain groups, maps, associated domains) probably need our identifiers registered in the user's Apple account.
 - The Dictator bridge in `tools/agent-harness` still names Telegram's app group. Dictator is not installed on this Mac, so nothing uses it.
 - Texts inside the app still say "Telegram" where they mean the service, and the sign-in screen shows its logo.

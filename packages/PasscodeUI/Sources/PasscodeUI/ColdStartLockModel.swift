@@ -19,6 +19,11 @@ final class ColdStartLockModel {
         case quit
     }
 
+    enum Notice: String { // ASSISTANT-HOOK
+        case touchIdNeedsPasscode
+        case touchIdUnavailable
+    }
+
     enum Event: String {
         case rejected = "lockRejected"
         case focus = "lockFocus"
@@ -40,6 +45,13 @@ final class ColdStartLockModel {
     var logoutImpl: () -> Void = {}
     var touchIdImpl: () -> Void = {}
     var onValue: (String) -> Void = { _ in }
+    var authorize: (String, @escaping () -> Void) -> Void = { _, submit in submit() } // ASSISTANT-HOOK
+    var onRejected: () -> Void = {} // ASSISTANT-HOOK
+    var onAccepted: () -> Void = {} // ASSISTANT-HOOK
+    private(set) var waitSeconds = 0 // ASSISTANT-HOOK
+    var notice: Notice? { // ASSISTANT-HOOK
+        didSet { publish() }
+    }
     var onChange: (() -> Void)?
     var onEvent: ((Event) -> Void)?
     var isLogoutVisible = true {
@@ -61,7 +73,24 @@ final class ColdStartLockModel {
 
     func submit(_ value: String) {
         guard !isVerifying else { return }
-        onValue(value)
+        authorize(value) { [weak self] in // ASSISTANT-HOOK
+            self?.onValue(value)
+        }
+    }
+
+    func wait(_ seconds: Int) { // ASSISTANT-HOOK
+        guard seconds != waitSeconds else { return }
+        waitSeconds = seconds
+        publish()
+        guard seconds > 0 else { return }
+        schedule(1) { [weak self] in
+            guard let self, self.waitSeconds == seconds else { return }
+            self.wait(seconds - 1)
+        }
+    }
+
+    func refuse() { // ASSISTANT-HOOK
+        onEvent?(.rejected)
     }
 
     func runRetry() {
@@ -101,6 +130,7 @@ final class ColdStartLockModel {
     }
 
     func rejectPasscode() {
+        onRejected() // ASSISTANT-HOOK
         guard isVerifying else {
             onEvent?(.rejected)
             return
@@ -124,6 +154,7 @@ final class ColdStartLockModel {
     }
 
     func unlock() {
+        onAccepted() // ASSISTANT-HOOK
         onEvent?(.unlocked)
     }
 

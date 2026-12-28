@@ -42,6 +42,9 @@ enum L {
     }
 
     enum passcode {
+        static var allowMacPassword: String { Localization.translate(key: "Passcode.AllowMacPassword", hash: 0xb4f485008d168b89) }
+        static var allowMacPasswordOff: String { Localization.translate(key: "Passcode.AllowMacPassword.Off", hash: 0xf386dc71072518c4) }
+        static var allowMacPasswordOn: String { Localization.translate(key: "Passcode.AllowMacPassword.On", hash: 0x662537618b644165) }
         static var autoLockDisabled: String { Localization.translate(key: "Passcode.AutoLock.Disabled", hash: 0xff85b9c51b254443) }
         static func autoLockIfAway(_ p1: String) -> String { Localization.translate(key: "Passcode.AutoLock.IfAway", hash: 0xd604ac94fca2054c, [p1]) }
         static var autolock: String { Localization.translate(key: "Passcode.Autolock", hash: 0xe5346e4a0a9d0ce9) }
@@ -63,6 +66,10 @@ enum L {
         static var lockControllerKeyMissing: String { Localization.translate(key: "Passcode.LockController.KeyMissing", hash: 0xe388e1c838099156) }
         static var lockControllerLogOutAndErase: String { Localization.translate(key: "Passcode.LockController.LogOutAndErase", hash: 0x7e3c56813c722428) }
         static var lockControllerTryAgain: String { Localization.translate(key: "Passcode.LockController.TryAgain", hash: 0xdecd22c8cd41a5fb) }
+        static var lockTouchIdNeedsPasscode: String { Localization.translate(key: "Passcode.Lock.TouchIdNeedsPasscode", hash: 0xc720b76343ba8d76) }
+        static var lockTouchIdUnavailable: String { Localization.translate(key: "Passcode.Lock.TouchIdUnavailable", hash: 0xf4a8397b7e70bacf) }
+        static func lockWaitMinutes(_ p1: Int) -> String { Localization.translate(key: "Passcode.Lock.WaitMinutes", hash: 0xfe0eb8dcff789659, [p1]) }
+        static func lockWaitSeconds(_ p1: Int) -> String { Localization.translate(key: "Passcode.Lock.WaitSeconds", hash: 0xa43b2b5c50f62cdf, [p1]) }
         static var lostDescription: String { Localization.translate(key: "Passcode.Lost.Description", hash: 0x8aa2061baf24eb88) }
         static var or: String { Localization.translate(key: "Passcode.Or", hash: 0x16e80ffb22210cd0) }
         static var settingsViewControllerConfirmWithPasscode: String { Localization.translate(key: "Passcode.SettingsViewController.ConfirmWithPasscode", hash: 0xad74dd2c808cbd9f) }
@@ -74,6 +81,7 @@ enum L {
         static var strengthEstimateStrong: String { Localization.translate(key: "Passcode.StrengthEstimate.Strong", hash: 0x485bc307a0ee1769) }
         static var strengthEstimateWeak: String { Localization.translate(key: "Passcode.StrengthEstimate.Weak", hash: 0x96f64b6cea21496a) }
         static var strengthTitle: String { Localization.translate(key: "Passcode.Strength.Title", hash: 0x307c69274b23d5d0) }
+        static var touchIdEnrollReason: String { Localization.translate(key: "Passcode.TouchIdEnrollReason", hash: 0x9fbf2f75a3b88a2c) }
         static var turnOff: String { Localization.translate(key: "Passcode.TurnOff", hash: 0xb310c22145fdee5f) }
         static var turnOn: String { Localization.translate(key: "Passcode.TurnOn", hash: 0x16e7ad554b9b9c8e) }
         static var unlockTouchIdReason: String { Localization.translate(key: "Passcode.UnlockTouchIdReason", hash: 0x521cfa58cb0b82d9) }
@@ -89,9 +97,15 @@ enum L {
         static var headerCurrent: String { Localization.translate(key: "PasscodeController.Header.Current", hash: 0x74e232644ed6abc4) }
         static var headerNew: String { Localization.translate(key: "PasscodeController.Header.New", hash: 0x3cd5614eb72494b0) }
         static var installTitle: String { Localization.translate(key: "PasscodeController.Install.Title", hash: 0x7e6f70325a29e8b3) }
+        static var macPasswordInfo: String { Localization.translate(key: "PasscodeController.MacPassword.Info", hash: 0x17ac678862ac175b) }
         static var reEnterPasscodePlaceholder: String { Localization.translate(key: "PasscodeController.ReEnterPasscode.Placeholder", hash: 0xe039e559323472f9) }
         static var syncFailed: String { Localization.translate(key: "PasscodeController.SyncFailed", hash: 0x666bb968cde538ee) }
         static var text: String { Localization.translate(key: "PasscodeController.Text", hash: 0x9acc117a2c397ed3) }
+        static var touchIdCancelled: String { Localization.translate(key: "PasscodeController.TouchId.Cancelled", hash: 0xdde7409e0d073426) }
+        static var touchIdInfo: String { Localization.translate(key: "PasscodeController.TouchId.Info", hash: 0x46ee2392c774933b) }
+        static var touchIdSpareKey: String { Localization.translate(key: "PasscodeController.TouchId.SpareKey", hash: 0x5cc2ad1c697e659c) }
+        static var touchIdTooSimple: String { Localization.translate(key: "PasscodeController.TouchId.TooSimple", hash: 0xa8ed45c9fa391ec0) }
+        static var touchIdUnavailable: String { Localization.translate(key: "PasscodeController.TouchId.Unavailable", hash: 0x8b813ce60c0a9d41) }
         static var walletDisableWarning: String { Localization.translate(key: "PasscodeController.WalletDisableWarning", hash: 0x9bd21ec630d3e644) }
         static var walletProtectionFailed: String { Localization.translate(key: "PasscodeController.WalletProtectionFailed", hash: 0xda21b05a249ce47c) }
         static var walletProtectionInfo: String { Localization.translate(key: "PasscodeController.WalletProtectionInfo", hash: 0xd5c8d11a2b5c3f47) }

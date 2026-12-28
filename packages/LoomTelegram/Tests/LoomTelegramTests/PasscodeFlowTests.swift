@@ -97,7 +97,7 @@ final class PasscodeFlowTests: XCTestCase {
                 if call.name == "passcode.measure" {
                     event("measured", .int(code.isEmpty ? 0 : 1))
                 } else {
-                    event(call.args[0].text, .bool(code.isEmpty), .bool(again.isEmpty), .bool(code != again), .bool(code == "reserved"), call.args[1])
+                    event(call.args[0].text, .bool(code.isEmpty), .bool(again.isEmpty), .bool(code != again), .bool(code == "reserved"), call.args[1], .bool(code == "simple"))
                 }
             }
         }
@@ -259,6 +259,45 @@ final class PasscodeFlowTests: XCTestCase {
             fixture.event("applied", .string("saved"), .int(0))
             XCTAssertEqual(fixture.recorded.last?.name, "ui.done")
             XCTAssertEqual(fixture.runtime.value(of: "resetReason"), .string(""))
+        }
+    }
+
+    func testTouchIdNeedsThePasscodeAndAsksForASpareKeyOnlyWhenItIsTooSimple() throws {
+        let long = try Fixture("touchId")
+        XCTAssertNil(long.field("new"))
+        XCTAssertTrue(long.texts().contains("PasscodeController.TouchId.Info"))
+        try long.edit("current", "long")
+        long.clearCalls()
+        long.event("done")
+        long.event("verified", .bool(true), .bool(true))
+        XCTAssertEqual(long.recorded, [Call("passcode.verifyCurrent", .string("verified")), Call("passcode.apply", .string("applied"), .bool(false))])
+        long.event("applied", .string("saved"), .int(0))
+        XCTAssertEqual(long.recorded.last?.name, "ui.done")
+
+        let short = try Fixture("touchId")
+        try short.edit("current", "1234")
+        short.event("done")
+        short.clearCalls()
+        short.event("verified", .bool(true), .bool(false))
+        XCTAssertEqual(short.recorded, [Call("ui.focus", .string("new"))])
+        XCTAssertTrue(short.texts().contains("PasscodeController.TouchId.SpareKey"))
+        try short.edit("new", "simple")
+        try short.edit("again", "simple")
+        short.event("done")
+        short.clearCalls()
+        short.event("verified", .bool(true), .bool(false))
+        XCTAssertFalse(short.recorded.contains { $0.name == "passcode.apply" })
+        XCTAssertEqual(short.runtime.value(of: "newError"), .string("PasscodeController.TouchId.TooSimple"))
+        try short.edit("new", "replacement")
+        try short.edit("again", "replacement")
+        short.event("done")
+        short.event("verified", .bool(true), .bool(false))
+        XCTAssertEqual(short.recorded.last, Call("passcode.apply", .string("applied"), .bool(false)))
+        for status in ["touchIdCancelled", "touchIdUnavailable"] {
+            short.clearCalls()
+            short.event("applied", .string(status), .int(0))
+            XCTAssertEqual(short.recorded.map { $0.name }, ["ui.info"])
+            XCTAssertEqual(short.runtime.value(of: "busy"), .bool(false))
         }
     }
 

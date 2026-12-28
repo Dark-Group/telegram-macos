@@ -24,13 +24,18 @@ final class ColdStartLock {
     private let quit: () -> Void
     private let initialStatus: AppEncryptionStatus
     private var passcode: AppPasscodeState
-    private var unlocked = false
+    private var unlocked = false {
+        didSet {
+            if unlocked { lockModel.onAccepted() } // ASSISTANT-HOOK
+        }
+    }
     private var started = false
     private var loggedState: ColdStartLockState?
     private var pendingErase: (() -> Void)?
     private var resetConfirmationDismiss: (() -> Void)?
+    private let biometricUnlock: BiometricUnlock // ASSISTANT-HOOK
 
-    init(status: AppEncryptionStatus, passcode: AppPasscodeState, checkNextValue: @escaping (String) -> AppEncryptionStatus, retry: @escaping () -> AppEncryptionStatus, passcodeState: @escaping () -> AppPasscodeState, quit: @escaping () -> Void, logoutImpl:@escaping()->Signal<Bool, NoError>) {
+    init(accountManager: AccountManager<TelegramAccountManagerTypes>?, status: AppEncryptionStatus, passcode: AppPasscodeState, checkNextValue: @escaping (String) -> AppEncryptionStatus, retry: @escaping () -> AppEncryptionStatus, passcodeState: @escaping () -> AppPasscodeState, quit: @escaping () -> Void, logoutImpl:@escaping()->Signal<Bool, NoError>) {
         self.initialStatus = status
         self.passcode = passcode
         self.checkNextValue = checkNextValue
@@ -38,6 +43,7 @@ final class ColdStartLock {
         self.passcodeState = passcodeState
         self.quit = quit
         self.logoutImpl = logoutImpl
+        self.biometricUnlock = BiometricUnlock(accountManager, model: lockModel) // ASSISTANT-HOOK
     }
 
     private var window: Window? {
@@ -51,6 +57,11 @@ final class ColdStartLock {
         lockModel.logoutImpl = { [weak self] in
             self?.presentReset()
         }
+
+        lockModel.touchIdImpl = { [weak self] in // ASSISTANT-HOOK
+            self?.biometricUnlock.request()
+        }
+        biometricUnlock.prepare() // ASSISTANT-HOOK
 
         lockModel.onValue = { [weak self] value in
             guard let `self` = self, !self.unlocked, !self.deviceKeyRecovery.isActive, !self.lockModel.isShowingRecovery else {

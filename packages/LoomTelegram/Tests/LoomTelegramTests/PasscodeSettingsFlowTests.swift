@@ -27,13 +27,14 @@ final class PasscodeSettingsFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
     }
 
-    private static func state(has: Bool, timeout: Int? = nil, biometric: Bool = true, wallet: Bool = false, protection: Bool = false) -> Value {
+    private static func state(has: Bool, timeout: Int? = nil, biometric: Bool = true, touchId: Bool = false, macPassword: Bool = false, wallet: Bool = false, protection: Bool = false) -> Value {
         .record([
             "ready": .bool(true),
             "hasPasscode": .bool(has),
             "timeout": timeout.map(Value.int) ?? .null,
             "biometric": .bool(biometric),
-            "useTouchId": .bool(false),
+            "useTouchId": .bool(touchId),
+            "macPassword": .bool(macPassword),
             "walletAvailable": .bool(wallet),
             "walletProtection": .record(["enabled": .bool(protection), "biometricsEnabled": .bool(false)]),
             "walletBiometricsAvailable": .bool(true),
@@ -52,7 +53,7 @@ final class PasscodeSettingsFlowTests: XCTestCase {
                 self.push = update
                 return { self.push = nil }
             }
-            for name in ["open", "setTimeout", "setTouchId"] {
+            for name in ["open", "setTimeout", "turnOffTouchId"] {
                 libraries.implementAction("passcodeSettings." + name) { [unowned self] args, _ in
                     self.calls.append(([name] + args.map { $0.text }).joined(separator: " "))
                 }
@@ -105,7 +106,7 @@ final class PasscodeSettingsFlowTests: XCTestCase {
         try tap(runtime, "touchId")
         try tap(runtime, "autoLock")
         pump(runtime)
-        XCTAssertEqual(h.calls, ["open disable", "open change", "setTouchId true"])
+        XCTAssertEqual(h.calls, ["open disable", "open change", "open touchId"])
         XCTAssertEqual(h.menuTitles.count, 5)
         try XCTUnwrap(h.menu)(.int(300))
         pump(runtime)
@@ -113,6 +114,24 @@ final class PasscodeSettingsFlowTests: XCTestCase {
         h.push?(Self.state(has: true, biometric: false))
         XCTAssertEqual(ids(runtime), ["turnOff", "change", "autoLock"])
         XCTAssertTrue(elements(runtime, { $0.kind == .text }).map { $0.style.text }.contains("Passcode.AutoLock.Disabled"))
+    }
+
+    func testTheMacPasswordIsASeparateChoiceThatNeedsThePasscode() throws {
+        let h = Harness()
+        let runtime = try runtime(h)
+        h.push?(Self.state(has: true, touchId: true))
+        XCTAssertEqual(ids(runtime), ["turnOff", "change", "autoLock", "touchId", "macPassword"])
+        XCTAssertTrue(elements(runtime, { $0.kind == .text }).map { $0.style.text }.contains("Passcode.AllowMacPassword.Off"))
+        try tap(runtime, "macPassword")
+        try tap(runtime, "touchId")
+        pump(runtime)
+        XCTAssertEqual(h.calls, ["open macPassword", "turnOffTouchId"])
+        h.calls = []
+        h.push?(Self.state(has: true, touchId: true, macPassword: true))
+        XCTAssertTrue(elements(runtime, { $0.kind == .text }).map { $0.style.text }.contains("Passcode.AllowMacPassword.On"))
+        try tap(runtime, "macPassword")
+        pump(runtime)
+        XCTAssertEqual(h.calls, ["open touchId"])
     }
 
     func testWalletSection() throws {
