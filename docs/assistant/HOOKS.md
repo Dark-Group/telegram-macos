@@ -57,22 +57,57 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | L3 | `Telegram-Mac/en.lproj/Localizable.strings` | New keys at the end, two keys of L2 removed; `Strings+PasscodeUI.swift` is generated |
 | S2 | `Telegram-Mac/app/main.swift` | One line: `installAssistantHooks()` |
 | S2 | `Telegram.xcodeproj/project.pbxproj` | 13 lines in eight places that add `AssistantHooksInstall.swift` and link `packages/AssistantKit` |
+| S3 | `scripts/prepare-telegram-ios.sh` | Applies `scripts/assistant-core.patch` after Telegram's patch; `--reverse` removes ours first |
+| S3 | `tools/lint-deps.allow.json`, `tools/lint-deps.baseline.json` | One line each: `AssistantKit` links SQLCipher itself, see DECISIONS.md |
+| S3 | `Telegram.xcodeproj/project.pbxproj` | Two lines that copy `AssistantKit.framework` into the app (phase "Copy Files", next to `SharedCore`), four that add `AssistantArchiveMapping.swift` |
+| S3 | `Telegram-Mac/account/SharedAccountContext.swift` | One line: a test profile signs in to Telegram's real servers with `MESSENGER_REAL_SERVERS=1`. Without it Telegram sends test profiles to its test servers, where a real account does not exist |
+| S3 | `Telegram-Mac/Info.plist` | Camera text: pictures of the face check are kept in its history |
+| S3 (patch) | `TelegramCore/Sources/State/Sync/StateReplay+Messages.swift` | One line each in `applyDeleteMessagesWithGlobalIds`, `applyDeleteMessages`, `applyEditMessage` |
+| S3 (patch) | `TelegramCore/Sources/State/StoredMessageConfirmation.swift` | One line in `deleteStoredMessagesAsReceivedDeletion` |
+| S3 (patch) | `TelegramCore/Sources/State/HistoryViewStateValidation.swift` | One line each in `syncCoreHistoryValidationStoreAnswer` (edits) and `syncCoreHistoryValidationCommit` (deletions): supergroups after a long absence |
 
 New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`, and since L3 `FaceGuard.swift`, `FaceSettings.swift`, `FaceWatch.swift`, `FaceHistoryLoomLibrary.swift`, `UnlockRule.swift`, `PrivacyShield.swift`, `PrivacyCover.swift`, `Loom/passcode.shield.loom`, `Loom/settings.face_history.loom`. New in the app: `Telegram-Mac/packages-integration/hooks/PrivacyShieldInstall.swift`, `AssistantHooksInstall.swift` (S2). New packages: `packages/FaceCheck` and `packages/AssistantKit` (S2), both without Telegram imports. New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
+
+New in S3: `Telegram-Mac/packages-integration/hooks/AssistantArchiveMapping.swift` (turns Telegram's messages into records and fills in the filters; the tests in `scripts/assistant-core-tests` compile this file too), `scripts/assistant-core.patch`, which also adds one file to the core, `TelegramCore/Sources/State/AssistantMessageHook.swift`; in `packages/AssistantKit` the targets `ArchiveDatabase` (Objective-C, the only code that calls SQLCipher) and the files `ArchiveStore.swift`, `ArchiveFilter.swift`, `ArchivedMessage.swift`. Shared data key 1002 in the account manager belongs to us as well.
+
+### The hook in the core
+
+`AssistantMessageHook.observer` is nil unless the switch is on, and then every inserted line is one check for nil. When it is set, it gets the transaction, the kind of change and the messages as they are stored **before** the change. It runs on Telegram's database queue inside the transaction, so it only copies and returns: no waiting, no throwing, no writing to Telegram's database. `AssistantHooksInstall.swift` is its only user.
+
+`deleted` means that Telegram said so. `missing` means that Telegram did not find the message on the server after a long absence. A missing message can come back, so S4 and S5 have to check whether it is stored again before they call it deleted.
+
+Paths that are left out on purpose:
+
+| Path | Why |
+|---|---|
+| `applyUpdateMinAvailableMessage`, and the same cut in `UpdateCachedPeerData.swift` | "The history of this group up to here is hidden". Usually the user cleared it on the phone, and it can be the whole history of a large group at once |
+| `applyStoredMessageConfirmation` (refreshed messages) and history fills that store over an existing message | Edits found only after more than about 10,000 missed events; rare, and there is no single place to catch them |
+| The older half of `HistoryViewStateValidation.swift` | Runs only when Telegram's new sync core is off; on the Mac it is on by default |
+| `_internal_deleteMessages`, `_internal_clearHistory` | They also serve the user's own deletions in this app |
+| Secret chats, scheduled messages, quick replies, auto-delete | Never saved |
+
+`scripts/assistant-core-tests` checks every inserted line against the real core with Telegram's own fake server, and every filter and kind of media with Telegram's real types, without an account or a network. Run it after each update of Telegram, once for each of the two sync paths (the first build takes about 5 minutes):
+
+```bash
+LEAN_SYNC_CORE=1 swift test --package-path scripts/assistant-core-tests
+```
+
+```bash
+swift test --package-path scripts/assistant-core-tests
+```
+
+To change the patch: edit the files in the submodule, then make the diff against the state **after** Telegram's patch, because `HistoryViewStateValidation.swift` is changed by both. After an update of Telegram, `prepare-telegram-ios.sh` stops with an error if our patch no longer fits.
 
 The project file, menu file, entitlements and `Info.plist` files cannot keep the marker, so this list is their only record.
 
 ## Local only, never commit
 - `scripts/xcode27.sh apply` changes the deployment target in the project files, `packages/CallVideoLayer/Package.swift`, `packages/DustLayer/Package.swift` and files inside submodules. Run `scripts/xcode27.sh revert` before staging. It reports `TelegramCore/Package.swift` as "restore by hand"; that file is inside a submodule and is not committed.
-- `scripts/prepare-telegram-ios.sh` patches `submodules/telegram-ios`.
+- `scripts/prepare-telegram-ios.sh` patches `submodules/telegram-ios` with Telegram's patch and ours. Never commit changes inside the submodule.
 
 ## Planned
 
 | Stage | File | Change | Upstream commits to the file in 90 days |
 |---|---|---|---|
-| S3 | `scripts/prepare-telegram-ios.sh` | Apply and reverse our core patch | 3 |
-| S3 | `TelegramCore/.../StateReplay+Messages.swift` (patch) | Three insertions | 9 |
-| S3 | `TelegramCore/.../StoredMessageConfirmation.swift` (patch) | One insertion | 5 |
 | S5 | `packages/ChatUI/.../ChatController.swift` | Merge archived messages into the list | **42**, the most likely conflict |
 | S6 | `Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift` | One line at the end of `refreshHooks()` | 3 |
 | S8 | `packages/ChatUI/.../ChatInputView.swift` | Show the strip without `/` | 13 |

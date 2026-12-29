@@ -1,0 +1,1 @@
+../../../submodules/telegram-ios/submodules/TelegramCore/Tests/StateSync/StateSyncFixture.swift

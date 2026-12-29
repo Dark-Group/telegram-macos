@@ -147,4 +147,47 @@ Open for L3: a program that runs as the same macOS user can read the file `face-
 | When the switch is on, the hook only writes "AssistantKit is on" to the system log | It is the one way to see that the module is attached until S3 connects the archive. It uses `os_log`, because macOS hides the text of `NSLog` |
 | An update is merged in a temporary worktree on a branch `merge/<date>` | The local Xcode 27 changes in the main folder would block the merge, and the conflicts need no submodules and no build |
 | The strings file is merged with a command from HOOKS.md, not with a script or a git setting | It is five lines, used once per update |
-| The key of the archive goes to the login Keychain, not to a file with a Secure Enclave key (proposal for S3) | Telegram keeps the key of its own database there in the same Debug build, and it was tested, see STATE.md |
+| The key of the archive goes to the login Keychain, not to a file with a Secure Enclave key (proposal for S3) | Telegram keeps the key of its own database there in the same Debug build, and it was tested, see STATE.md. **Replaced in S3**, see below |
+
+## Made during S3, 2026-12-29
+
+| Decision | Why |
+|---|---|
+| The key of the archive is in Telegram's encrypted account settings (shared data key 1002), not in the login Keychain | See the comparison below |
+| The archive is a file `assistant-archive/archive.db` in the profile folder | "Log Out and Erase" empties that whole folder, on both lock screens, so the archive goes with it |
+| A file that the key does not open is renamed to `unreadable-…`, never deleted | A mistake with the key must not destroy the archive |
+| SQLCipher is called from a small Objective-C class, `ArchiveDatabase` | The rule against unsafe code covers Swift, and in Swift binding a text needs `unsafeBitCast`. This way our Swift code has no unsafe construct and the rule needs no exception |
+| `AssistantKit` depends on SQLCipher directly, recorded in `tools/lint-deps.baseline.json` | Taking it from `SharedCore` would bring all of Telegram into `AssistantKit`, and `swift test` would build it all |
+| `AssistantKit` is a dynamic library | Linked into the app itself, its SQLite calls went to the system library of macOS, which another package of Telegram uses and which cannot encrypt. In a library of its own there is only SQLCipher |
+| The archive refuses to open when SQLCipher does not answer | Then it can never be written without encryption by mistake |
+| The format of the file is set for our connection (`cipher_plaintext_header_size = 0`) | Telegram changes this default for the whole process when it opens its own database. Without our setting the format depended on who came first, and an archive could become unreadable at the next launch. A test covers it |
+| Two more places than the plan are covered: supergroups checked after a long absence | Otherwise deletions and edits made overnight in a busy group would be lost. Two lines |
+| "Found missing" is stored apart from "deleted" | Telegram only did not find the message. It says nothing about who deleted it |
+| Saved Messages are not archived | Nobody but the user can delete there |
+| Service messages are not archived | "Ann joined the group" is not a promise |
+| Private chats with copy protection are recognised by the settings of the chat | Telegram's own check covers only groups, channels and marked messages |
+| When this Mac does not know the settings of a chat yet, it asks Telegram for them before saving, once per chat and launch, and waits at most 10 seconds. Without an answer the messages of this chat are not saved, those of other chats are | Somebody can write and delete before the chat was ever opened here, and the chat list does not say that a private chat is protected. It is the same request as opening the chat's profile |
+| Chats linked to a hidden chat count as hidden: the group it was upgraded to, the discussion group of a channel, its direct messages | Telegram hides them as well |
+| Copies of channel posts in a discussion group are not archived | They are the content of a broadcast channel |
+| The settings of the chat, the hidden chats and the key are read after the message was copied, on our own queue, one batch after another | Telegram's transaction only copies, and versions keep their order |
+| A damaged archive file is checked a second time, then set aside, and saving goes on in a new one. Files set aside are removed after the retention period | One bad page must not switch the archive off without a word |
+| Edits are compared by text and by the identity of the media, not by formatting | Reactions, link previews, live locations, poll results and ticked checklist items also arrive as edits |
+| Turning Telegram's messages into records is a file of its own, `AssistantArchiveMapping.swift`, and is tested with Telegram's real types | It was part of the installer at first, where no test reaches it. A function there called itself for every message with a file, and the app crashed in the first test with a real account |
+| A test profile can sign in to the real servers with `MESSENGER_REAL_SERVERS=1` | Telegram sends test profiles to its test servers, where the user's account does not exist |
+| The test log `archive-log.jsonl` exists only in Debug builds with `MESSENGER_ARCHIVE_TEST=1` | Counts, flags and times, never texts, names or ids |
+
+Known limits:
+- A moderator who deletes **all messages of one member** in this app: Telegram deletes them on the server first and here last. If a new message arrives in between, those messages can reach the archive as deleted.
+- What waits for an answer from Telegram is in memory only. If the app quits in those seconds, the messages are not saved. The same happens without an answer: the next change in that chat is saved again as soon as the answer has come.
+- Media is saved as a kind and a file name. A photo replaced by another photo with the same caption looks the same in the archive.
+- S4 and S5 have to check again before they show a record: the chat may be hidden or protected **since** the record was saved.
+
+Where the key of the archive could live:
+
+| | Login Keychain | Telegram's encrypted settings (chosen) |
+|---|---|---|
+| Who can read it | Our app without a question, and anybody who knows the Mac password | Only who can open Telegram's own database |
+| Protected by the passcode of Messenger | no | yes: with a passcode set, the settings cannot be opened without it |
+| "Log Out and Erase" | needs its own step | the key goes with the settings |
+| Changed signing certificate | macOS may ask for the Mac password | nothing changes |
+| Weak point | the Mac password opens the archive, which L1 was built to prevent | if Telegram's settings are lost, the archive cannot be read any more |

@@ -95,6 +95,7 @@
   },
   "share_product": {},
   "core_member": {
+    "ArchiveDatabase": ["sqlcipher"],
     "DocumentServer": ["Svg", "libphonenumber"],
     "DocumentXPCTests": ["libphonenumber"],
     "TGGifConverterTests": ["ImageDecodeXPC"],
