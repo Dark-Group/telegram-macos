@@ -1,16 +1,28 @@
 import ApiCredentials
 import AppKit
 import AssistantKit
+import AssistantUI
+import ChatListUI
+import ChatUI
 import HiddenChats
+import InputDataUI
+import LockdownChatAuth
 import os.log
+import PasscodeUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TGUIKit
 
 func installAssistantHooks() {
-    guard AssistantSettings().isEnabled, let root = ApiEnvironment.containerURL else { return }
+    guard let root = ApiEnvironment.containerURL else { return }
     let recorder = ArchiveRecorder(root: root)
-    AssistantMessageHook.observer = recorder.observe
+    AssistantUIHooks.shared = recorder.hooks
+    AssistantLoomScreens.register()
+    if AssistantSettings().isEnabled {
+        recorder.start()
+        os_log("AssistantKit is on")
+    }
     var token: NSObjectProtocol?
     token = NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { _ in
         token.map(NotificationCenter.default.removeObserver)
@@ -20,28 +32,21 @@ func installAssistantHooks() {
             recorder.open(context)
         })
     }
-    os_log("AssistantKit is on")
 }
 
-private struct ArchiveSettings: Codable {
-    static let key = applicationSpecificPreferencesKey(1002)
-
-    var databaseKey: Data
-    var keepDays: Int32
-
-    enum CodingKeys: String, CodingKey {
-        case databaseKey = "k"
-        case keepDays = "d"
+func addAssistantMenus() {
+    let chatMenu = ChatPluginHooks.chatMenu
+    ChatPluginHooks.chatMenu = { context, chat in
+        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat)].compactMap { $0 }
     }
-
-    static func load(_ accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<ArchiveSettings?, NoError> {
-        return accountManager.transaction { transaction in
-            if let entry = transaction.getSharedData(key) { return entry.get(ArchiveSettings.self) }
-            let settings = ArchiveSettings(databaseKey: ArchiveStore.makeKey(), keepDays: 365)
-            transaction.updateSharedData(key, { _ in PreferencesEntry(settings) })
-            return settings
-        }
+    let headerMenu = ChatListPluginHooks.headerMenu
+    ChatListPluginHooks.headerMenu = { context in
+        (headerMenu?(context) ?? []) + [AssistantLoomScreens.menuItem(context, chat: nil)].compactMap { $0 }
     }
+}
+
+func assistantSecureNames(_ controllers: [ViewController]) -> [String] {
+    return controllers.contains { ($0 as? LoomScreenController)?.screenId == AssistantLoomScreens.archive } ? ["Assistant.SecureScreen"] : []
 }
 
 private final class ArchiveRecorder {
@@ -56,23 +61,74 @@ private final class ArchiveRecorder {
         let chat: PeerId
     }
 
+    private static let runningNoteInterval = 5.0 * 60
+
     private let root: URL
     private let worker = Queue(name: "ArchiveRecorder", qos: .utility)
     private let batches = ValuePipe<ArchiveBatch>()
     private let context = Promise<SharedAccountContext>()
+    private let added = ValuePromise<Int>(0, ignoreRepeated: true)
+    private let replaced = ValuePromise<Int>(0, ignoreRepeated: true)
+    private var changes = 0
     private var store: ArchiveStore?
+    private var runningNote: SwiftSignalKit.Timer?
     private let questions = Atomic<[Question: Promise<Bool>]>(value: [:])
+
+    private var directory: URL { root.appendingPathComponent("assistant-archive", isDirectory: true) }
 
     init(root: URL) {
         self.root = root
         _ = (batches.signal() |> map { [weak self] batch in self?.save(batch) ?? .complete() } |> queue).start()
     }
 
+    func start() {
+        AssistantMessageHook.observer = observe
+        worker.async {
+            let timer = SwiftSignalKit.Timer(timeout: Self.runningNoteInterval, repeat: true, completion: { [weak self] in self?.noteRunning() }, queue: self.worker)
+            self.runningNote?.invalidate()
+            self.runningNote = timer
+            timer.start()
+        }
+    }
+
+    private func stop() {
+        AssistantMessageHook.observer = nil
+        worker.async {
+            self.runningNote?.invalidate()
+            self.runningNote = nil
+        }
+    }
+
     func open(_ context: SharedAccountContext) {
         self.context.set(.single(context))
-        _ = (ArchiveSettings.load(context.accountManager) |> deliverOn(worker)).start(next: { settings in
+        guard AssistantSettings().isEnabled || FileManager.default.fileExists(atPath: directory.path) else { return }
+        openNow()
+    }
+
+    private func openNow() {
+        _ = (settings() |> deliverOn(worker)).start(next: { settings in
             _ = try? self.openStore(settings)
+            #if DEBUG
+            self.addMadeUpRecords()
+            #endif
+            self.noteRunning()
         })
+    }
+
+    private func noteRunning() {
+        guard AssistantSettings().isEnabled, let store, (try? store.noteRunning()) == true else { return }
+        note(added)
+    }
+
+    private func settings() -> Signal<ArchiveSettings?, NoError> {
+        return context.get() |> take(1) |> mapToSignal { ArchiveSettings.load($0.accountManager) }
+    }
+
+    private func note(_ change: ValuePromise<Int>) {
+        worker.async {
+            self.changes += 1
+            change.set(self.changes)
+        }
     }
 
     func observe(_ transaction: Transaction, _ change: AssistantMessageHook.Change, _ messages: [Message]) {
@@ -86,7 +142,7 @@ private final class ArchiveRecorder {
         if let store { return store }
         guard let settings else { throw NSError(domain: "ArchiveSettings", code: 0) }
         do {
-            let opened = try ArchiveStore(directory: root.appendingPathComponent("assistant-archive", isDirectory: true), key: settings.databaseKey, keepDays: Int(settings.keepDays))
+            let opened = try ArchiveStore(directory: directory, key: settings.databaseKey, keepDays: Int(settings.keepDays))
             store = opened
             return opened
         } catch {
@@ -105,7 +161,7 @@ private final class ArchiveRecorder {
         let answers = context.get() |> take(1) |> mapToSignal { context in self.answers(context, batch.account, chats) } |> deliverOn(worker)
         return answers |> mapToSignal { answers in
             if let answers {
-                self.write(batch, candidates.map { $0.checked(answers.rules[$0.chat], hiddenChats: answers.hiddenChats) }, settings: answers.settings)
+                self.write(batch, candidates.map { $0.checked(answers.rules[$0.chat], hiddenChats: answers.hiddenChats, choices: answers.settings?.choices ?? []) }, settings: answers.settings)
             } else {
                 os_log("The archive did not save %d messages, no answer", type: .error, candidates.count)
             }
@@ -157,27 +213,62 @@ private final class ArchiveRecorder {
     }
 
     private func write(_ batch: ArchiveBatch, _ candidates: [ArchiveCandidate], settings: ArchiveSettings?) {
-        let messages = candidates.filter { $0.skip == nil }.map(\.message)
+        let messages = AssistantSettings().isEnabled ? candidates.filter { $0.skip == nil }.map(\.message) : []
         let began = CACurrentMediaTime()
         var added = 0
         if !messages.isEmpty {
             do {
+                func save() throws -> Int {
+                    let store = try openStore(settings)
+                    noteRunning()
+                    return try store.save(messages, as: batch.change.kind)
+                }
                 do {
-                    added = try openStore(settings).save(messages, as: batch.change.kind)
+                    added = try save()
                 } catch {
                     store = nil
-                    added = try openStore(settings).save(messages, as: batch.change.kind)
+                    added = try save()
                 }
             } catch {
                 os_log("The archive did not save %d messages, error %d", type: .error, messages.count, (error as NSError).code)
             }
         }
+        if !messages.isEmpty { note(self.added) }
         #if DEBUG
         report(batch, candidates, added: added, spentSaving: CACurrentMediaTime() - began)
         #endif
     }
 
     #if DEBUG
+    private func addMadeUpRecords() {
+        guard ApiEnvironment.isolatedTestProfile != nil, let count = ProcessInfo.processInfo.environment["MESSENGER_ARCHIVE_SEED"].flatMap(Int32.init), let store, (try? store.totals().versions) == 0 else { return }
+        let account = OfflineAccountSeed.selfId.toInt64()
+        let people: [(Int64, String)] = [(OfflineAccountSeed.friendId.toInt64(), "Alice Cooper"), (7_770_010, "Sardor"), (7_770_011, "Dilnoza"), (7_770_012, "Bekzod")]
+        let texts = [
+            ("Narxi 4 200 000 so'm, yetkazish bepul.", "Narxi 4 800 000 so'm, yetkazish bepul."),
+            ("Yoqmasa 3 kun ichida pulini to'liq qaytaraman.", nil),
+            ("Встреча в 15:00, адрес прежний.", "Встреча в 14:00, адрес прежний."),
+            ("Долг верну в пятницу, как договаривались.", nil),
+            ("The report is due tomorrow", "The report is due today"),
+        ]
+        let now = Date()
+        for index in 0 ..< count {
+            let (chat, name) = people[Int(index) % people.count]
+            let (before, after) = texts[Int(index) % texts.count]
+            let media: [ArchivedMedia] = index % 9 == 1 ? [.init(kind: .photo)] : index % 9 == 3 ? [.init(kind: .file, name: "contract.pdf")] : []
+            let time = now.addingTimeInterval(Double(index - count) * 600)
+            func message(_ text: String) -> ArchivedMessage {
+                ArchivedMessage(id: .init(account: account, chat: chat, message: 1_000_000 + index), author: chat, authorName: name, chatTitle: name, isIncoming: index % 7 != 1, sentAt: Int32(time.timeIntervalSince1970) - 180, text: index % 50 == 3 ? text + " №\(index)" : text, media: media)
+            }
+            _ = try? store.save([message(before)], as: after == nil ? (index % 15 == 1 ? .missing : .deleted) : .edited, now: time)
+            if let after { _ = try? store.save([message(after)], as: .deleted, now: time.addingTimeInterval(60)) }
+        }
+        for hours in [30.0, 20, 9] {
+            try? store.noteRunning(now: now.addingTimeInterval(-hours * 3_600))
+        }
+        note(replaced)
+    }
+
     private func report(_ batch: ArchiveBatch, _ candidates: [ArchiveCandidate], added: Int, spentSaving: Double) {
         guard ProcessInfo.processInfo.environment["MESSENGER_ARCHIVE_TEST"] == "1" else { return }
         let totals = try? store?.totals()
@@ -209,4 +300,127 @@ private final class ArchiveRecorder {
         handle.closeFile()
     }
     #endif
+}
+
+extension ArchiveRecorder {
+    var hooks: AssistantUIHooks {
+        return AssistantUIHooks(page: { context, request in
+            self.page(context.account, request)
+        }, pauses: {
+            combineLatest(self.added.get(), self.replaced.get()) |> mapToSignal { _ in self.read { try $0.pauses() } } |> map { $0 ?? [] }
+        }, changes: { _ in
+            self.added.get() |> map { _ in }
+        }, access: { context in
+            combineLatest(HiddenChatsContext.context(for: context.account).visibility, self.replaced.get()) |> map { _ in }
+        }, isLocked: {
+            (NSApp.delegate as? AppDelegate)?.isPasscodeLocked ?? .single(false)
+        }, state: {
+            combineLatest(self.added.get(), self.replaced.get()) |> mapToSignal { _ in self.state() }
+        }, change: { change in
+            self.change(change)
+        }, setImportant: { isImportant, version in
+            _ = self.read { try $0.setImportant(isImportant, version: version) }.start()
+        }, openChat: { context, id, sentAt in
+            self.openChat(context.concrete, id, sentAt: sentAt)
+        }, confirm: { context, navigation, reason, completion in
+            LockCheck.pass(context: context, navigation: navigation, reason: reason, completion: completion)
+        })
+    }
+
+    private func read<Result>(_ work: @escaping (ArchiveStore) throws -> Result) -> Signal<Result?, NoError> {
+        return Signal { subscriber in
+            self.worker.async {
+                guard self.store != nil || FileManager.default.fileExists(atPath: self.directory.path) else {
+                    subscriber.putNext(nil)
+                    subscriber.putCompletion()
+                    return
+                }
+                _ = (self.settings() |> deliverOn(self.worker)).start(next: { settings in
+                    subscriber.putNext(try? work(self.openStore(settings)))
+                    subscriber.putCompletion()
+                })
+            }
+            return EmptyDisposable
+        }
+    }
+
+    private func page(_ account: Account, _ request: ArchiveRequest) -> Signal<ArchivePage, NoError> {
+        let peerId = account.peerId.toInt64()
+        return archivePage(request, read: { last, limit in
+            self.read { try $0.events(account: peerId, chat: request.chat, after: last, limit: limit) } |> map { $0 ?? [] }
+        }, check: { events in
+            let visibility = HiddenChatsContext.context(for: account).visibility |> take(1)
+            let stored = account.postbox.transaction { ArchiveCheck($0, events) }
+            return combineLatest(stored, visibility) |> map { stored, visibility in
+                stored.entries(events, hiddenChats: visibility.hiddenPeerIds.union(visibility.privatePeerIds ?? []))
+            }
+        })
+    }
+
+    private func state() -> Signal<AssistantArchiveState, NoError> {
+        return settings() |> map { settings in
+            let preferences = ArchivePreferences(isOn: AssistantSettings().isEnabled, keepDays: Int(settings?.keepDays ?? 365), choices: settings?.choices ?? [])
+            return AssistantArchiveState(preferences: preferences, hasFile: FileManager.default.fileExists(atPath: self.directory.path), hasUnreadableFile: ArchiveStore.hasUnreadableFile(in: self.directory))
+        }
+    }
+
+    private func change(_ change: ArchivePreferenceChange) {
+        _ = (state() |> take(1)).start(next: { state in
+            var preferences = state.preferences
+            change.apply(to: &preferences)
+            if preferences.isOn != state.preferences.isOn {
+                AssistantSettings().isEnabled = preferences.isOn
+                if preferences.isOn {
+                    self.start()
+                    self.openNow()
+                } else {
+                    self.stop()
+                }
+            }
+            let update = self.context.get() |> take(1) |> mapToSignal { context in
+                ArchiveSettings.update(context.accountManager) {
+                    $0.apply(preferences)
+                    if change == .deleteEverything { $0.databaseKey = ArchiveStore.makeKey() }
+                }
+            }
+            _ = (update |> deliverOn(self.worker)).start(next: { settings in
+                if change == .deleteEverything {
+                    self.deleteEverything(settings)
+                } else if FileManager.default.fileExists(atPath: self.directory.path) {
+                    try? self.openStore(settings).keep(days: preferences.keepDays)
+                }
+                self.note(self.replaced)
+            })
+        })
+    }
+
+    private func deleteEverything(_ settings: ArchiveSettings?) {
+        do {
+            if let store {
+                try store.deleteEverything()
+            } else if FileManager.default.fileExists(atPath: directory.path) {
+                try FileManager.default.removeItem(at: directory)
+            }
+        } catch {
+            os_log("The archive was not deleted, error %d", type: .error, (error as NSError).code)
+        }
+        store = nil
+        if AssistantSettings().isEnabled {
+            _ = try? openStore(settings)
+            noteRunning()
+        }
+    }
+
+    private func openChat(_ context: AccountContext, _ id: ArchivedMessage.ID, sentAt: Int32) {
+        let chat = PeerId(id.chat)
+        let target = context.account.postbox.transaction { transaction -> MessageId? in
+            let message = MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id.message)
+            return transaction.messageExists(id: message) ? message : transaction.findClosestMessageIdByTimestamp(peerId: chat, timestamp: sentAt)
+        }
+        _ = (target |> deliverOnMainQueue).start(next: { message in
+            confirmLockdownChatNavigation(context: context, peerId: chat) {
+                context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(chat), focusTarget: message.flatMap { .init(messageId: $0) }))
+            }
+        })
+    }
 }

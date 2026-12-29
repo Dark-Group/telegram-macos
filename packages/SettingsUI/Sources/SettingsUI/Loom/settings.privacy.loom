@@ -94,6 +94,8 @@ component SecurityCard() {
         IconRow(id: "globalTimer", icon: "icon.privacy.autoDelete", title: l10n("PrivacySettings.GlobalTimer"), value: globalTimer(), loading: !data.loaded || data.privacy == nil, shimmerWidth: 56).onTap { privacySecurity.open("globalTimer") }
     }
     Footer(text: l10n("PrivacySettings.GlobalTimer.Info"), tight: true)
+    SectionGap()
+    Card { LinkRow(title: l10n("Assistant.Settings.Title"), id: "assistantArchive").onTap { ui.open("assistant.settings", [:], "push") } }
 }
 
 component LoginEmailCard() {

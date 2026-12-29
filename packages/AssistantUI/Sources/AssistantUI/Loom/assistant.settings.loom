@@ -1,0 +1,46 @@
+title "Assistant.Settings.Title"
+meta ready = "data"
+
+import assistantArchive
+import ui
+
+state data = ["ready": false, "isOn": false, "keepDays": 365, "keepChoices": [], "chosen": nil, "hasFile": false] from assistantArchive.settings()
+state wantedDays = 0
+
+func period(days) = l10n("Timer.Months_other", days >= 365 ? 12 : floor(days / 30))
+
+on keepPicked(days) {
+    if days < data.keepDays {
+        wantedDays = days
+        ui.confirm("keepConfirmed", l10n("Assistant.Settings.Keep"), l10n("Assistant.Settings.KeepLess", period(days)), l10n("Assistant.Settings.KeepLessButton"), true)
+    } else {
+        assistantArchive.change("keepDays", days)
+    }
+}
+on keepConfirmed() { assistantArchive.change("keepDays", wantedDays) }
+on chatsPicked(id) { assistantArchive.change(id) }
+on deleteConfirmed() { assistantArchive.change("deleteEverything") }
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card {
+            SwitchRow(title: l10n("Assistant.Settings.Save"), on: data.isOn, id: "save", controlled: true).onTap { assistantArchive.change(data.isOn ? "off" : "on") }
+            if data.isOn {
+                RowSeparator()
+                Row(id: "chats") { RowTitle(text: l10n("Assistant.Settings.Chats")); Spacer(); RowValue(text: data.chosen == nil ? l10n("Assistant.Settings.AllChats") : l10n("Assistant.Settings.Chosen", str(data.chosen))) }
+                    .onTap { ui.menu("chatsPicked", [["title": l10n("Assistant.Settings.AllChats"), "id": "allChats", "checked": data.chosen == nil], ["title": l10n("Assistant.Settings.PickChats"), "id": "chooseChats", "checked": data.chosen != nil]]) }
+            }
+            RowSeparator()
+            Row(id: "keep") { RowTitle(text: l10n("Assistant.Settings.Keep")); Spacer(); RowValue(text: period(data.keepDays)) }
+                .onTap { ui.menu("keepPicked", data.keepChoices.map(d => ["title": period(d), "id": d, "checked": d == data.keepDays])) }
+        }
+        Footer(text: l10n("Assistant.Settings.Info"), tight: true)
+        if data.hasFile {
+            SectionGap()
+            Card { LinkRow(title: l10n("Assistant.Settings.Show"), id: "show").onTap { ui.open("assistant.archive", [:], "push") } }
+            SectionGap()
+            Card { ActionRow(title: l10n("Assistant.Settings.Delete"), id: "delete", color: "red").onTap { ui.confirm("deleteConfirmed", l10n("Assistant.Settings.Delete"), l10n("Assistant.Settings.DeleteInfo"), l10n("Assistant.Settings.Delete"), true) } }
+        }
+    }
+}

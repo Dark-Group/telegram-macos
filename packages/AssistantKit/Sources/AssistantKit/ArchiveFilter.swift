@@ -22,6 +22,7 @@ public struct ArchiveCandidate {
     public var isCopyProtected = false
     public var isInHiddenChat = false
     public var areChatSettingsUnknown = false
+    public var isChatNotChosen = false
     public var content: Content
     public var replacement: Content?
 
@@ -34,7 +35,7 @@ public struct ArchiveCandidate {
 }
 
 public enum ArchiveSkip: String, CaseIterable {
-    case notRegular, service, secretChat, channel, savedMessages, unknownChat, expiring, autoDeleteChat, copyProtected, hiddenChat, unknownSettings, ownEdit, sameContent
+    case notRegular, service, secretChat, channel, savedMessages, unknownChat, expiring, autoDeleteChat, copyProtected, hiddenChat, notChosen, unknownSettings, ownEdit, sameContent
 }
 
 extension ArchiveCandidate {
@@ -52,6 +53,7 @@ extension ArchiveCandidate {
         if isInAutoDeleteChat { return .autoDeleteChat }
         if isCopyProtected { return .copyProtected }
         if isInHiddenChat { return .hiddenChat }
+        if isChatNotChosen { return .notChosen }
         if let replacement {
             if !message.isIncoming { return .ownEdit }
             if replacement == content { return .sameContent }

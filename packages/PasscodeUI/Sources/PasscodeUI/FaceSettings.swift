@@ -11,16 +11,8 @@ enum FaceSettings {
                 commit(change, accountManager: accountManager)
                 return
             }
-            guard #available(macOS 10.15, *), usesTouchId else {
-                askPasscode()
-                return
-            }
-            StrictTouchId.read(StrictTouchId.vault(StrictTouchId.rootPath(accountManager)), context: StrictTouchId.context(), reason: L.passcode.faceChangeReason) { result in
-                switch result {
-                case .success: commit(change, accountManager: accountManager)
-                case .failure(.cancelled): break
-                case .failure: askPasscode()
-                }
+            LockCheck.askForKey(accountManager, usesTouchId: usesTouchId, reason: L.passcode.faceChangeReason, askPasscode: askPasscode) {
+                commit(change, accountManager: accountManager)
             }
         })
     }

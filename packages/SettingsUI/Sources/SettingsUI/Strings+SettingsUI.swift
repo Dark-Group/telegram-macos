@@ -152,6 +152,10 @@ enum L {
         static var unmutedChatsTitle: String { Localization.translate(key: "Archive.UnmutedChats.Title", hash: 0x369093f3a0e0e6b3) }
     }
 
+    enum assistant {
+        static var settingsTitle: String { Localization.translate(key: "Assistant.Settings.Title", hash: 0x1012709a06ac5e80) }
+    }
+
     enum autoNight {
         static var settingsDisabled: String { Localization.translate(key: "AutoNight.Settings.Disabled", hash: 0x745ee873b24bce8a) }
         static var settingsFrom: String { Localization.translate(key: "AutoNight.Settings.From", hash: 0x4308647ea1be2e17) }

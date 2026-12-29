@@ -65,10 +65,22 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | S3 (patch) | `TelegramCore/Sources/State/Sync/StateReplay+Messages.swift` | One line each in `applyDeleteMessagesWithGlobalIds`, `applyDeleteMessages`, `applyEditMessage` |
 | S3 (patch) | `TelegramCore/Sources/State/StoredMessageConfirmation.swift` | One line in `deleteStoredMessagesAsReceivedDeletion` |
 | S3 (patch) | `TelegramCore/Sources/State/HistoryViewStateValidation.swift` | One line each in `syncCoreHistoryValidationStoreAnswer` (edits) and `syncCoreHistoryValidationCommit` (deletions): supergroups after a long absence |
+| S4 | `Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift` | One line at the end of `refreshHooks()`: `addAssistantMenus()` adds our item to the menu of a chat and to the menu above the chat list |
+| S4 | `Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift` | Two lines: while the archive is open, a connected agent (Dictator) cannot read the page. It is named as a protected screen, like the passcode |
+| S4 | `packages/Localization/Sources/Localization/LocalizableExtension.swift` | One line in `_LocalizedStringFor`: keys that begin with `Assistant.` are looked up in the language files of the app, because Telegram's servers do not know them |
+| S4 | `Telegram-Mac/ru.lproj/Localizable.strings`, `Telegram-Mac/en.lproj/Localizable.strings` | Keys `Assistant.*` at the end, UTF-16 |
+| S4 | `packages/SettingsUI/Sources/SettingsUI/Loom/settings.privacy.loom` | One row that opens our settings, after the security card; `Strings+SettingsUI.swift` is generated |
+| S4 | `packages/PasscodeUI/Sources/PasscodeUI/PasscodeControllers.swift`, `PasscodeLoomLibrary.swift` | Mode `confirm`: asks for the passcode and changes nothing |
+| S4 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | Library `assistantArchive` |
+| S4 | `Telegram.xcodeproj/project.pbxproj` | Nine lines in six places that link `packages/AssistantUI` |
+| S4 | `tools/lint-deps.allow.json` | Three lines: why `AssistantUI` needs its dependencies |
+| S4 (patch) | `TelegramCore/Sources/State/AssistantMessageHook.swift` (our file) | The observer is read and changed under a lock, because the switch now works without a restart |
 
 New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`, and since L3 `FaceGuard.swift`, `FaceSettings.swift`, `FaceWatch.swift`, `FaceHistoryLoomLibrary.swift`, `UnlockRule.swift`, `PrivacyShield.swift`, `PrivacyCover.swift`, `Loom/passcode.shield.loom`, `Loom/settings.face_history.loom`. New in the app: `Telegram-Mac/packages-integration/hooks/PrivacyShieldInstall.swift`, `AssistantHooksInstall.swift` (S2). New packages: `packages/FaceCheck` and `packages/AssistantKit` (S2), both without Telegram imports. New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
 
 New in S3: `Telegram-Mac/packages-integration/hooks/AssistantArchiveMapping.swift` (turns Telegram's messages into records and fills in the filters; the tests in `scripts/assistant-core-tests` compile this file too), `scripts/assistant-core.patch`, which also adds one file to the core, `TelegramCore/Sources/State/AssistantMessageHook.swift`; in `packages/AssistantKit` the targets `ArchiveDatabase` (Objective-C, the only code that calls SQLCipher) and the files `ArchiveStore.swift`, `ArchiveFilter.swift`, `ArchivedMessage.swift`. Shared data key 1002 in the account manager belongs to us as well.
+
+New in S4: `packages/AssistantUI` (the archive window `assistant.archive`, our settings `assistant.settings`, their library and `AssistantUIHooks`, which the app fills in), `packages/PasscodeUI/Sources/PasscodeUI/LockCheck.swift` (the finger or the passcode before a change that makes the protection weaker, now shared by the lock settings and the archive), `packages/LoomTelegram/Tests/LoomTelegramTests/AssistantArchiveFlowTests.swift`; in `packages/AssistantKit` the files `ArchiveEvent.swift`, `ArchiveDiff.swift` and `ArchivePreferences.swift`.
 
 ### The hook in the core
 
@@ -109,7 +121,6 @@ The project file, menu file, entitlements and `Info.plist` files cannot keep the
 | Stage | File | Change | Upstream commits to the file in 90 days |
 |---|---|---|---|
 | S5 | `packages/ChatUI/.../ChatController.swift` | Merge archived messages into the list | **42**, the most likely conflict |
-| S6 | `Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift` | One line at the end of `refreshHooks()` | 3 |
 | S8 | `packages/ChatUI/.../ChatInputView.swift` | Show the strip without `/` | 13 |
 
 ## Merging a Telegram update
@@ -150,7 +161,7 @@ Steps 1 to 5 are rehearsed. Steps 6 and 7 are not: the rehearsal had no submodul
    - "Deleted by them, changed by us" means that Telegram moved the code. Find its new place and put the hook there. Never just accept the deletion: the hook disappears without an error.
 5. Check, still without a build:
    - No conflict marks: `git grep -nE '^(<<<<<<<|>>>>>>>) '`.
-   - No hook lost: compare `git grep -c ASSISTANT-HOOK -- . ':!docs'` with the same command on `main` (114 marks in 26 files after S2), then go through the table above for the files that cannot hold a mark.
+   - No hook lost: compare `git grep -c ASSISTANT-HOOK -- . ':!docs'` with the same command on `main` (134 marks in 32 files after S4), then go through the table above for the files that cannot hold a mark.
    - No new target or service under Telegram's name. The first command must print nothing, the second only `LocalAgentHooksInstall.swift` (Dictator):
 
      ```bash
