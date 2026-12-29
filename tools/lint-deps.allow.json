@@ -9,6 +9,7 @@
   "AppLabs -> PasscodeUI": "The startup labs show the database upgrade and passcode strength screens",
   "AppLabs -> PeerInfoUI": "The session-soak lab opens peer details and gifts and checks controller lifetimes",
   "AppLabs -> SettingsUI": "Parity scenes use the existing settings controller and the monochrome lab renders real theme thumbnails",
+  "ArchiveDatabase -> sqlcipher": "The archive is encrypted with SQLCipher, and AssistantKit stays free of Telegram code, so it cannot take SQLCipher from SharedCore.",
   "AssistantStudio -> LoomDeveloperBridge": "Project files use descriptor-relative bounded reads and atomic writes for local developer tools",
   "AuthUI -> FilePanelHooks": "Calls the app's file panels or uses their supported file extensions.",
   "AuthUI -> PeerAvatarHooks": "Uses the shared peer avatar source or its image names.",

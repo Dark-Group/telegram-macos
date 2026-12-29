@@ -83,7 +83,7 @@
 	<key>NSCameraReactionEffectGesturesEnabledDefault</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Messenger uses the camera for video messages and calls, and to check your face if you turn that on. Pictures for the face check are never saved.</string>
+	<string>Messenger uses the camera for video messages and calls, and to check your face if you turn that on. Pictures from the face check are kept encrypted in its history, only on this Mac, and are deleted after the time you choose.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>We need access to your Downloads folder so that you can save files from chats.</string>
 	<key>NSHumanReadableCopyright</key>

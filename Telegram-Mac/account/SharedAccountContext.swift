@@ -556,7 +556,7 @@ class SharedAccountContext {
                     }
                     
                     if self.activeAccountsValue!.primary == nil && self.activeAccountsValue!.currentAuth == nil {
-                        self.beginNewAuth(testingEnvironment: ApiEnvironment.isolatedTestProfile != nil)
+                        self.beginNewAuth(testingEnvironment: ApiEnvironment.isolatedTestProfile != nil && ProcessInfo.processInfo.environment["MESSENGER_REAL_SERVERS"] != "1") // ASSISTANT-HOOK
                     }
                     
                     if (authAccount != nil || self.activeAccountsValue!.primary != nil) && !self.cleaningUpAccounts {

@@ -1,0 +1,1 @@
+../../../Telegram-Mac/packages-integration/hooks/AssistantArchiveMapping.swift

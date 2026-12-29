@@ -2,13 +2,53 @@
 
 Updated: 2026-12-29
 
-**Now:** S2 (our module is attached, an update is rehearsed) is built on the branch `s2-assistant-kit`. S1 and L1 to L3 are merged into `main`.
+**Now:** S3 (deleted and edited messages are saved) is built on the branch `s3-archive-data` and tested with real messages. Two rows wait for a second account. The archive is off in the user's own Messenger until the switch is turned on. S1, L1 to L3 and S2 are merged into `main`.
 
 L3 (lock with the face check, blur, presence): the lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use.
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** S3. Whatever normal use shows about L3 is fixed first.
+**Next:** S4. Whatever normal use shows about L3 is fixed first.
+
+## S3: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/AssistantKit`: store, filters, retention, format of the file | 21 of 21 |
+| `scripts/assistant-core-tests`: the hook in the real core against Telegram's fake server, filters and kinds of media with Telegram's types | 15 of 15 on the new sync path, 14 of 14 on the old one (one does not apply there) |
+| Two independent reviews of the code | 10 and 6 findings; 15 fixed, one is a known limit in DECISIONS.md |
+| Both patches applied, applied again, removed, applied again on a copy of the core | the core is unchanged after removing |
+| The archive in the real app, test profile `s3test` | the file is encrypted from the first byte and opens again at the next launch |
+| 1,000 deletions at once, in Telegram's transaction | 25 ms instead of 20 ms, 9 runs each |
+| 1,000 deletions at once, saving on our own queue | 53 to 68 ms |
+| Launch with the offline account, archive off / on, 4 runs each | window after 0.37 to 0.61 s / 0.32 to 0.78 s; 45 to 46 MB / 45 MB, once 60 MB |
+
+Manual list, 2026-12-29, the user's own account in the test profile `s3real`, another person for the private chat:
+
+| Row | Result |
+|---|---|
+| Delete one | passed: text, sticker, voice message |
+| Delete many at once | passed: five messages |
+| Album | passed: deleted by the user, and by the other person; a changed caption saves the old one |
+| Edit twice, by the other person | passed: both old texts saved |
+| Edit only a reaction | passed: not saved |
+| Deletion by the other person | passed |
+| Deletion while the app is closed | passed: all five saved 4 seconds after the next launch |
+| Deletion of our own message in this app | passed: not saved |
+| Our own edit | passed: not saved |
+| Chat with auto-delete | passed: not saved |
+| Edits in broadcast channels | passed: not saved |
+| Photo that can be viewed once | no such event arrived in the test, so by tests of the code only |
+| Whole chat deleted for both sides | **not tested**: the user's chat with that person must not be deleted. Waits for another account |
+| Two accounts | **not tested** by hand, by unit tests only. Waits for another account |
+| Secret chat, chat with copy protection, hidden chat | by tests of the code only |
+| Launch with the signed-in account, archive on, 4 runs | window after 0.34 to 0.50 s, 58 to 61 MB |
+| Launch with the signed-in account, archive off | 8 launches: 3 times a window after 0.36 to 0.39 s, once after 0.85 s, 57 to 62 MB. In the other launches the window did not reach the screen within 15 s although the app was running, probably because another desktop was in front |
+| Sending | **not measured**: nothing is inserted in the code that sends, and S1 has no figure to compare with. The five messages of the test were sent from another device |
+
+The first test with the real account crashed the test window (a message with a file); fixed, and covered by a test since then.
+
+How to run it: start the app with `TG_ISOLATED_PROFILE=<name>`, `MESSENGER_REAL_SERVERS=1` (to sign in with a real account) and `MESSENGER_ARCHIVE_TEST=1` after turning the switch on (see S2). Every change adds a line with counts, flags and times to `archive-log.jsonl` in the profile folder, never texts or names.
 
 ## S2: what is tested
 
@@ -165,7 +205,6 @@ Four launches each. The signed-in runs were on an idle Mac, the sign-in runs sho
 
 ## Known limits
 - `LoomTelegramUITests` does not compile in Telegram's own code (`RevealThinkingTests.swift` uses `TextBox.revealPath`, which the pinned Loom does not have), so `swift test` in `packages/LoomTelegram` fails. The lock tests were run from a temporary package that contains only them. `tools/tests/passcode-integration/run.py` is outdated too: it looks for code that `AppDelegate.swift` no longer has.
-- The camera text in `Telegram-Mac/Info.plist` says "Pictures for the face check are never saved". Since L3 the history of the face check saves pictures (K19), so the text is wrong.
 - The next Telegram release may move the lock to other files, see the end of [HOOKS.md](HOOKS.md).
 - The share extension has its own passcode field, without the waiting time after wrong passcodes.
 - A bot's mini app can save a token whose dialog accepts the Mac password (`.userPresence` in `WebAppBiometricTokenStore.swift`). It does not open Messenger.
@@ -193,7 +232,6 @@ Four launches each. The signed-in runs were on an idle Mac, the sign-in runs sho
 Mac16,8, Apple M4 Pro, 24 GB memory, macOS 27.2.1, Xcode 27.2, about 43 GB free after the build. Installed in S1: git-lfs, cmake, ninja, meson, nasm, yasm, automake, zlib, Rust (rustup, shell profiles not changed), Xcode's Metal toolchain. `openssl@1.1` no longer exists in Homebrew and no build script uses it. The build also downloaded its own pinned Lean toolchain to `~/Library/Caches/TelegramBuild`.
 
 ## Needed from the user
-- For S3: the user's phone, to delete and edit messages. For edits and deletions by the other side, another person for 10 to 15 minutes.
-- A second Telegram account for the postponed S1 test.
+- A second Telegram account: for the postponed S1 test, and for two rows of S3 (whole chat deleted for both sides, two accounts).
 
 Already received: API ID and hash in `Telegram-Mac/Secrets.xcconfig` (format checked, never print them), the app name, permission to install the tools.
