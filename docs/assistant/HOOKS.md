@@ -55,8 +55,10 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | L3 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`, `TelegramLibraryAccessors.swift` | Libraries `faceHistory` and `privacyShield`, new actions |
 | L3 | `packages/LoomTelegram/Tests/LoomTelegramTests/PasscodeLockFlowTests.swift`, `PasscodeSettingsFlowTests.swift` | Tests of the above |
 | L3 | `Telegram-Mac/en.lproj/Localizable.strings` | New keys at the end, two keys of L2 removed; `Strings+PasscodeUI.swift` is generated |
+| S2 | `Telegram-Mac/app/main.swift` | One line: `installAssistantHooks()` |
+| S2 | `Telegram.xcodeproj/project.pbxproj` | 13 lines in eight places that add `AssistantHooksInstall.swift` and link `packages/AssistantKit` |
 
-New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`, and since L3 `FaceGuard.swift`, `FaceSettings.swift`, `FaceWatch.swift`, `FaceHistoryLoomLibrary.swift`, `UnlockRule.swift`, `PrivacyShield.swift`, `PrivacyCover.swift`, `Loom/passcode.shield.loom`, `Loom/settings.face_history.loom`. New in the app: `Telegram-Mac/packages-integration/hooks/PrivacyShieldInstall.swift`. New package: `packages/FaceCheck` (no Telegram imports). New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
+New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`, and since L3 `FaceGuard.swift`, `FaceSettings.swift`, `FaceWatch.swift`, `FaceHistoryLoomLibrary.swift`, `UnlockRule.swift`, `PrivacyShield.swift`, `PrivacyCover.swift`, `Loom/passcode.shield.loom`, `Loom/settings.face_history.loom`. New in the app: `Telegram-Mac/packages-integration/hooks/PrivacyShieldInstall.swift`, `AssistantHooksInstall.swift` (S2). New packages: `packages/FaceCheck` and `packages/AssistantKit` (S2), both without Telegram imports. New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
 
 The project file, menu file, entitlements and `Info.plist` files cannot keep the marker, so this list is their only record.
 
@@ -68,8 +70,6 @@ The project file, menu file, entitlements and `Info.plist` files cannot keep the
 
 | Stage | File | Change | Upstream commits to the file in 90 days |
 |---|---|---|---|
-| S2 | `Telegram-Mac/app/main.swift` | One line: install our hooks | 7 |
-| S2 | `Telegram.xcodeproj/project.pbxproj` | Link our packages | 8 |
 | S3 | `scripts/prepare-telegram-ios.sh` | Apply and reverse our core patch | 3 |
 | S3 | `TelegramCore/.../StateReplay+Messages.swift` (patch) | Three insertions | 9 |
 | S3 | `TelegramCore/.../StoredMessageConfirmation.swift` (patch) | One insertion | 5 |
@@ -78,8 +78,91 @@ The project file, menu file, entitlements and `Info.plist` files cannot keep the
 | S8 | `packages/ChatUI/.../ChatInputView.swift` | Show the strip without `/` | 13 |
 
 ## Merging a Telegram update
-Filled in after the rehearsal in S2. New Telegram targets arrive with Telegram's identifiers, so after a merge this must print nothing:
 
-```bash
-grep -nE 'ru\.keepcoder|6N38VWS5BX' Telegram.xcodeproj/project.pbxproj Telegram-Mac/*.entitlements TelegramShare/*.entitlements packages/ApiCredentials/Sources/ApiCredentials/Config.swift
-```
+`master` is an exact copy of `upstream/master`, `main` is ours. Checked on 2026-12-29: `master` = `upstream/master` = `46a3378ec` (13.5.0), and `main` is that commit plus the pull requests 1 to 4.
+
+### Steps
+
+Steps 1 to 5 are rehearsed. Steps 6 and 7 are not: the rehearsal had no submodules and no build.
+
+1. Look at what is new, and at the conflicts, without changing anything:
+
+   ```bash
+   git fetch upstream && git log --oneline master..upstream/master && git merge-tree --write-tree --name-only --messages main upstream/master | grep CONFLICT
+   ```
+
+   The same command with `upstream/loom`, Telegram's development branch, shows early what a later release may bring.
+2. Move the copy: `git fetch upstream master:master`. Push it with `git push origin master` after the user agrees.
+3. Merge in a temporary worktree, because the local Xcode 27 changes in the main folder would block it. It takes 211 MB and 6 seconds, and needs no submodules:
+
+   ```bash
+   GIT_LFS_SKIP_SMUDGE=1 git worktree add -b merge/<date> <folder outside the project> main
+   ```
+
+   Then run `git merge master` in that folder.
+4. Solve the conflicts. The rule: take Telegram's new text and put our lines (`ASSISTANT-HOOK` and the list above) back into it.
+   - `Localizable.strings` is UTF-16, so git calls it binary and always reports a conflict. Our part is only new keys, so both sides are kept (run in the worktree, with `T` set to an empty temporary folder):
+
+     ```bash
+     S=Telegram-Mac/en.lproj/Localizable.strings
+     for i in 1 2 3; do git show ":$i:$S" | iconv -f UTF-16 -t UTF-8 > "$T/$i"; done
+     git merge-file -p --union "$T/2" "$T/1" "$T/3" > "$T/out"
+     (printf '\377\376'; iconv -f UTF-8 -t UTF-16LE "$T/out") > "$S"
+     plutil -lint "$S"
+     ```
+
+     If we ever change or remove one of Telegram's keys, look at that key by hand.
+   - "Deleted by them, changed by us" means that Telegram moved the code. Find its new place and put the hook there. Never just accept the deletion: the hook disappears without an error.
+5. Check, still without a build:
+   - No conflict marks: `git grep -nE '^(<<<<<<<|>>>>>>>) '`.
+   - No hook lost: compare `git grep -c ASSISTANT-HOOK -- . ':!docs'` with the same command on `main` (114 marks in 26 files after S2), then go through the table above for the files that cannot hold a mark.
+   - No new target or service under Telegram's name. The first command must print nothing, the second only `LocalAgentHooksInstall.swift` (Dictator):
+
+     ```bash
+     grep -nE 'ru\.keepcoder|6N38VWS5BX' Telegram.xcodeproj/project.pbxproj Telegram-Mac/*.entitlements TelegramShare/*.entitlements packages/ApiCredentials/Sources/ApiCredentials/Config.swift
+     git grep -nE '"[^"]*(ru\.keepcoder|6N38VWS5BX)' -- 'Telegram-Mac/*.swift' 'TelegramShare/*.swift' 'packages/*/Sources/*.swift'
+     ```
+
+   - New files that download, update or report something are never a conflict, so read their names: `git diff --diff-filter=A --name-only <old master> master -- Telegram-Mac packages`. The update of Loom screens and the crash report card came to us this way.
+   - `plutil -lint Telegram.xcodeproj/project.pbxproj`, `python3 -B tools/l10n gen`, `python3 -B tools/lint-deps`.
+6. Commit, remove the worktree, and in the main folder: `scripts/xcode27.sh revert`, `scripts/prepare-telegram-ios.sh --reverse`, `git switch merge/<date>`, `git submodule update --init --recursive`. Then prepare and build as in STATE.md. If `core-xprojects` or the submodules changed, `configure_frameworks.sh` runs again (about 20 minutes).
+7. Run the tests of `AssistantKit`, `FaceCheck` and `PasscodeUI`, the screen tests of the lock, and try the lock by hand in a test profile. Then a pull request from `merge/<date>` into `main`.
+
+### Rehearsal, 2026-12-29
+
+Our changes were put on an older Telegram commit, then `46a3378ec` was merged into it.
+
+| | From 2026-12-02 (`4c5b2955a`) | From 2026-11-18 (`38309ec95`) |
+|---|---|---|
+| Our stages in it | S1, L1, L2, L3, S2 | S1 and S2; the files of the lock that L1 to L3 change did not exist yet |
+| Files of Telegram that we change / changed by Telegram since then | 46 / 30 | 46 / 38 |
+| `git merge` itself | 1 s | 3 s |
+| Conflicts | 18 files | 8 files, 6 places in the project file |
+| Conflicts solved after | 44 s | 23 s |
+| Result | the same as the real `main`, except the descriptions in `TelegramLibraries.json` | the same as the real `main`, except what belongs to L1 to L3 and to files that Telegram added later |
+
+**The times are a lower limit, not a forecast.** They were solved by an AI session with a script, the right answer was already known from `main`, and there was no build and no test. A real update also needs a build (2.5 minutes when little changed, 10 minutes in full), perhaps 20 minutes for the frameworks, and the tests by hand.
+
+Several weeks back is not possible for the lock: Telegram moved the lock to new files between 2026-11-30 and 2026-12-02. That is why there are two starting points.
+
+| Conflict | Stage | How it was solved |
+|---|---|---|
+| `main.swift` | L3, S2 | Both sides kept: Telegram added its own line in the same place |
+| `project.pbxproj` | S1, S2 | Telegram's text, our identifiers replaced in the whole file, our lines added again |
+| `common.xcconfig`, `.gitignore`, `CLAUDE.md`, `MainMenu.xib` | S1 | Both sides kept, or our one word put back |
+| `WidgetEngineInstall.swift` | S1 | Telegram's new call with our service name |
+| `AppUpdateViewController.swift` | S1 | Telegram's new function, with our line that turns updates off moved into it |
+| `Localizable.strings` | L1 to L3 | The command above |
+| `TelegramLibraries.swift` | L1 to L3 | Telegram's text. The descriptions had moved to `TelegramLibraries.json`, and git did not say that ours were missing there |
+| 8 files in `packages/PasscodeUI`, 3 flow tests | L1 to L3 | Telegram's text, our fields and functions added again |
+| `lint-deps.allow.json` | L2 | Our line added again |
+
+**What causes conflicts most often:**
+1. The lock (L1 to L3): 14 of the 18 conflicts. We change the inside of Telegram's screens there.
+2. `Localizable.strings`: every update (15 commits of Telegram in 90 days), but solved by one command.
+3. `main.swift` and `project.pbxproj` (7 and 8 commits in 90 days): small, solved in seconds. The eight places that S2 needs in the project file caused no conflict from 2026-12-02 and four from 2026-11-18.
+4. New files of ours (`FaceCheck`, `AssistantKit`, the hook files) never had a conflict. So new code belongs in our own packages, with one line in a file of Telegram.
+
+### What comes next
+
+`upstream/master` has nothing newer than our copy. But `upstream/loom` has moved far ahead (build 283875, we have 283726), and Telegram's releases are made from it. A trial merge with it on 2026-12-29, nothing kept, gave 55 conflicts: 20 files that we change are deleted or moved there, and 21 of our own files lie in a folder that moved. The reason is that `packages/PasscodeUI` went into `packages/FeatureScreensUI`, and the lock and the updater were split into other files. If the next release looks like this, L1 to L3 have to be fitted into the new lock by hand. That is far more work than in the rehearsal, so look at it with step 1 before S11, and expect the working day that S11 allows to be needed.

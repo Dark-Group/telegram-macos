@@ -110,7 +110,7 @@ Chosen by the user:
 - 2026-12-29: no coloured light, at most one movement, and unlocking has to be fast. A better model has to tell a live face from a picture or a screen.
 - 2026-12-29: memory stays as it is. The target of the plan (at most 100 MB more) is not met and stays marked so. No more work on it, and L2 does not wait for it.
 - 2026-12-29: no tests with a lamp behind, with a printed photo, with a tablet or laptop and with a virtual camera. They stay marked "not tested".
-- The recordings made for the tests are kept until the whole task is closed.
+- The recordings made for the tests are not kept: the user had them moved to the Trash on 2026-12-29. A new idea for the face check needs new recordings.
 
 **Before Messenger is shared with anybody:** the recognition weights (InsightFace `w600k_r50`) are licensed for non-commercial research only. Switch to another model, for example SFace (Apache-2.0), or get a licence from InsightFace. Until then the weights stay on this Mac.
 
@@ -138,3 +138,13 @@ What stays uncertain:
 - Recordings are how new ideas are tested: record once, then `FaceLab measure` and `FaceLab simulate`. A model must be judged on a recording it has not seen.
 
 Open for L3: a program that runs as the same macOS user can read the file `face-template` while the Mac is unlocked, and replace it with one of its own. While the Mac is locked the key refuses (seen: error -25308). The finger is still needed for the lock, but a face alone removes the blur. L3 should keep a digest of the template in Telegram's encrypted settings, as L1 does with the counter of wrong passcodes.
+
+## Made during S2, 2026-12-29
+
+| Decision | Why |
+|---|---|
+| The switch is `assistant.enabled` in `UserDefaults` and is off until it is turned on. There is no row in the settings yet | `AssistantKit` has no Telegram imports, so it cannot use Telegram's encrypted settings, and an empty module needs no row. S4 adds the first screen |
+| When the switch is on, the hook only writes "AssistantKit is on" to the system log | It is the one way to see that the module is attached until S3 connects the archive. It uses `os_log`, because macOS hides the text of `NSLog` |
+| An update is merged in a temporary worktree on a branch `merge/<date>` | The local Xcode 27 changes in the main folder would block the merge, and the conflicts need no submodules and no build |
+| The strings file is merged with a command from HOOKS.md, not with a script or a git setting | It is five lines, used once per update |
+| The key of the archive goes to the login Keychain, not to a file with a Secure Enclave key (proposal for S3) | Telegram keeps the key of its own database there in the same Debug build, and it was tested, see STATE.md |

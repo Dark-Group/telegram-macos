@@ -582,6 +582,8 @@
 		55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */; };
 		4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */; };
 		A55157A0C3000000000000B1 /* PrivacyShieldInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000000F1 /* PrivacyShieldInstall.swift */; };
+		A55157A0C3000000000000B2 /* AssistantHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */; };
+		A55157A0C3000000000000B3 /* AssistantKit in Frameworks */ = {isa = PBXBuildFile; productRef = A55157A0C3000000000000D3 /* AssistantKit */; };
 		C0DEBACC1000000000000001 /* AccountResetSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEBACC1000000000000003 /* AccountResetSupport */; };
 		C0DEBACC1000000000000002 /* AccountResetSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEBACC1000000000000004 /* AccountResetSupport */; };
 		A1F07F012785099447DB8445 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7EEE433AF227EE4899CEA34 /* main.swift */; };
@@ -978,6 +980,8 @@
 		8F8A6D0AEE41736F5602A06E /* FeatureNavigationHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FeatureNavigationHooksInstall.swift; sourceTree = "<group>"; };
 		47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PasscodeUIHooksInstall.swift; sourceTree = "<group>"; };
 		A55157A0C3000000000000F1 /* PrivacyShieldInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PrivacyShieldInstall.swift; sourceTree = "<group>"; };
+		A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssistantHooksInstall.swift; sourceTree = "<group>"; };
+		A55157A0C3000000000000F3 /* AssistantKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AssistantKit; path = packages/AssistantKit; sourceTree = "<group>"; };
 		0F8B44C354B3DF133BD84163 /* InputTextViewHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputTextViewHooksInstall.swift; sourceTree = "<group>"; };
 		161B04EAF32DFAF90529A800 /* PremiumUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PremiumUI; path = packages/PremiumUI; sourceTree = "<group>"; };
 		170C7DFA984F778273587EA7 /* ChatHistoryModel */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChatHistoryModel; path = packages/ChatHistoryModel; sourceTree = "<group>"; };
@@ -2061,6 +2065,7 @@
 				5105D43394A54BCB8773E53C /* QrStudioUI in Frameworks */,
 				CDD79D2994CF4729A411C9B0 /* NewsUI in Frameworks */,
 				A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */,
+				A55157A0C3000000000000B3 /* AssistantKit in Frameworks */,
 				30DECBEE8AA74A1A56AEF60F /* HTMLBubbles in Frameworks */,
 				B2011E3EB7D84C48A0B9509D /* CrashRecoveryUI in Frameworks */,
 				3BB55391663A45FAB170C65D /* LockdownMode in Frameworks */,
@@ -2795,6 +2800,7 @@
 				3735CDD1DC42418CBDF358F5 /* QrStudioUI */,
 				F8E0981226904E24BA172FF8 /* NewsUI */,
 				A1A11A1A0000000000000002 /* AppAnalytics */,
+				A55157A0C3000000000000F3 /* AssistantKit */,
 				7110771E0000000000000001 /* TLottie */,
 				5C94B84ADCF6712D513310F8 /* HTMLBubbles */,
 				CDDA54A8CE97AA908186682D /* twidget */,
@@ -3518,6 +3524,7 @@
 				0F8B44C354B3DF133BD84163 /* InputTextViewHooksInstall.swift */,
 				47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */,
 				A55157A0C3000000000000F1 /* PrivacyShieldInstall.swift */,
+				A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */,
 				8F8A6D0AEE41736F5602A06E /* FeatureNavigationHooksInstall.swift */,
 				56476F0CAFE1B8E84B91B0D2 /* InstantPageRenderHooksInstall.swift */,
 				A290137C51BC0DCC4E64A4B0 /* LottieRenderHooksInstall.swift */,
@@ -3946,6 +3953,7 @@
 				019B2BAFB79C48F1A4A5666E /* QrStudioUI */,
 				0CE0935947C44FDC8D1C5C6D /* NewsUI */,
 				A1A11A1A0000000000000003 /* AppAnalytics */,
+				A55157A0C3000000000000D3 /* AssistantKit */,
 				589657F73B10CCEC8FF11AAC /* HTMLBubbles */,
 				A49FDE6EE2CE45CC94854F90 /* CrashRecoveryUI */,
 				470AC9EF2F8640D086DF4818 /* LockdownMode */,
@@ -5017,6 +5025,7 @@
 				6F8DA2D846E96CEBED63EB62 /* LocalAgentHooksInstall.swift in Sources */,
 				4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */,
 				A55157A0C3000000000000B1 /* PrivacyShieldInstall.swift in Sources */,
+				A55157A0C3000000000000B2 /* AssistantHooksInstall.swift in Sources */,
 				E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */,
 				55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */,
 				CC11FAB07FF8D44C77390F52 /* ColdStartStrings.swift in Sources */,
@@ -7682,6 +7691,10 @@
 		A1A11A1A0000000000000003 /* AppAnalytics */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AppAnalytics;
+		};
+		A55157A0C3000000000000D3 /* AssistantKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AssistantKit;
 		};
 		8C849FFE3CF443CEAAFD9A65 /* GroupsInCommonUI */ = {
 			isa = XCSwiftPackageProductDependency;

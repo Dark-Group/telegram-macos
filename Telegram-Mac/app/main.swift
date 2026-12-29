@@ -65,6 +65,7 @@ installAppActions()
 installLocalAgentHooks()
 installPasscodeUIHooks()
 installPrivacyShield() // ASSISTANT-HOOK
+installAssistantHooks() // ASSISTANT-HOOK
 installNotificationListenerHooks()
 installFilePanelsHooks()
 installTelegramLinksHooks()

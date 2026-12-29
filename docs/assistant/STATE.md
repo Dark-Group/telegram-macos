@@ -2,11 +2,50 @@
 
 Updated: 2026-12-29
 
-**Now:** L3 (lock with the face check, blur, presence) is built on the branch `l3-lock-blur`. The lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use. L2 is merged.
+**Now:** S2 (our module is attached, an update is rehearsed) is built on the branch `s2-assistant-kit`. S1 and L1 to L3 are merged into `main`.
+
+L3 (lock with the face check, blur, presence): the lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use.
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** S2. Whatever normal use shows about L3 is fixed first.
+**Next:** S3. Whatever normal use shows about L3 is fixed first.
+
+## S2: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/AssistantKit` | 1 of 1, 12 s with an empty cache, without building the app |
+| `python3 -B tools/lint-deps` | "deps ok", nothing new |
+| Build of the app with the module | succeeded, 2 min 28 s |
+| Test profile `s2test` with the offline account | the chat list opens and looks as before |
+| Switch off, then on | passed: "AssistantKit is on" is in the system log only when the switch is on |
+| Launch at the sign-in screen, no account, 4 runs | window after 0.34 to 0.40 s, 38 MB after 10 s; 82 MB in the first run of a new profile. Baseline: 1.00 to 1.62 s, 75 to 81 MB |
+| Launch with the offline account, 4 runs after the first | window after 0.35 to 0.41 s, 43 to 44 MB; the very first launch after the build 3.32 s, 90 MB |
+| Launch with the user's own account | not measured: the user's Messenger is not touched |
+| Rehearsal of a Telegram update | done, numbers and steps in [HOOKS.md](HOOKS.md#merging-a-telegram-update) |
+
+The launches of S2 were started in the background (`activates = false`), so they do not prove that Messenger became faster, only that it did not become slower.
+
+The switch has no row in the settings yet. To turn it on in a test profile, and to see the answer in the system log:
+
+```bash
+defaults write org.darkgroup.messenger.isolated.<profile> assistant.enabled -bool YES
+```
+
+### Answers for S3
+
+**Does the Debug signature allow a Keychain item for the database key? Yes, in the login Keychain.** Tested with a small program signed with the same certificate, bundle ID and entitlements as the app:
+
+| Try | Result |
+|---|---|
+| Data protection Keychain (`kSecUseDataProtectionKeychain`) | refused, -34018: a required entitlement is not present. The Debug build has no provisioning profile |
+| Login Keychain: add, read | works, no question |
+| Read by a second, different build with the same signature | works, no question |
+| Read by a program with another signature | refused, -25293. Questions were switched off in the test; normally macOS asks the user for the Mac password, so whoever knows it can read the item |
+
+Telegram's own database key is stored the same way, and its items are in the login Keychain of this Mac for every profile of our Debug build: `readDatabaseDeviceKey` in `Telegram-Mac/account/AccountManagerSetup.swift` uses the data protection Keychain when the entitlement is there and the login Keychain when not. S3 can follow it, no Secure Enclave file is needed. Two limits: such an item cannot ask for a finger, and if the signing certificate changes, macOS may ask the user for the Mac password once.
+
+**Does `sqlcipher` build as a dependency under `swift test`? Yes.** A temporary package of the same shape as `AssistantKit`, with `.package(path: "../../submodules/telegram-ios/submodules/sqlcipher")` and the product `sqlcipher`, built and passed in 10 s: SQLCipher 4.21.0 community, a file written with a raw 256-bit key, a wrong key refused (error 26), the text not readable in the file, FTS5 available. No build of the app is needed. Not tried: the same dependency inside the app, where Postbox already links `sqlcipher`.
 
 ## L3: what is tested
 
@@ -107,7 +146,7 @@ PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CMAKE_POLICY_VERSION_MINIMUM=3.5
 The app:
 
 ```bash
-PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_PROFILE_RELEASE_STRIP=none xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -skipMacroValidation MACOSX_DEPLOYMENT_TARGET=12.0 build | grep -E "error:|BUILD"
+PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_PROFILE_RELEASE_STRIP=none xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -skipMacroValidation MACOSX_DEPLOYMENT_TARGET=12.0 build | grep -E "error:|\*\* BUILD"
 ```
 
 Never save or paste the full log: Xcode prints the API ID and hash in it. For tests start the app with `TG_ISOLATED_PROFILE=<name>`, so the user's own session is not touched.
@@ -126,6 +165,8 @@ Four launches each. The signed-in runs were on an idle Mac, the sign-in runs sho
 
 ## Known limits
 - `LoomTelegramUITests` does not compile in Telegram's own code (`RevealThinkingTests.swift` uses `TextBox.revealPath`, which the pinned Loom does not have), so `swift test` in `packages/LoomTelegram` fails. The lock tests were run from a temporary package that contains only them. `tools/tests/passcode-integration/run.py` is outdated too: it looks for code that `AppDelegate.swift` no longer has.
+- The camera text in `Telegram-Mac/Info.plist` says "Pictures for the face check are never saved". Since L3 the history of the face check saves pictures (K19), so the text is wrong.
+- The next Telegram release may move the lock to other files, see the end of [HOOKS.md](HOOKS.md).
 - The share extension has its own passcode field, without the waiting time after wrong passcodes.
 - A bot's mini app can save a token whose dialog accepts the Mac password (`.userPresence` in `WebAppBiometricTokenStore.swift`). It does not open Messenger.
 - Only Debug was built. Release was not tried: its entitlements (keychain groups, maps, associated domains) probably need our identifiers registered in the user's Apple account.
@@ -152,6 +193,7 @@ Four launches each. The signed-in runs were on an idle Mac, the sign-in runs sho
 Mac16,8, Apple M4 Pro, 24 GB memory, macOS 27.2.1, Xcode 27.2, about 43 GB free after the build. Installed in S1: git-lfs, cmake, ninja, meson, nasm, yasm, automake, zlib, Rust (rustup, shell profiles not changed), Xcode's Metal toolchain. `openssl@1.1` no longer exists in Homebrew and no build script uses it. The build also downloaded its own pinned Lean toolchain to `~/Library/Caches/TelegramBuild`.
 
 ## Needed from the user
-- A second Telegram account for the postponed S1 test and for the manual tests of S3.
+- For S3: the user's phone, to delete and edit messages. For edits and deletions by the other side, another person for 10 to 15 minutes.
+- A second Telegram account for the postponed S1 test.
 
 Already received: API ID and hash in `Telegram-Mac/Secrets.xcconfig` (format checked, never print them), the app name, permission to install the tools.
