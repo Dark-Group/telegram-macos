@@ -7,7 +7,7 @@ meta swipeBackUsesDistanceThreshold = true
 import passcodeSettings
 import ui
 
-state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "macPassword": false, "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
+state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "macPassword": false, "faceTest": false, "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
 
 func duration(t) = t < 60 ? l10n("Timer.Seconds_other", t) : t < 3600 ? l10n("Timer.Minutes_other", floor(t / 60)) : t < 86400 ? l10n("Timer.Hours_other", floor(t / 3600)) : l10n("Timer.Days_other", floor(t / 86400))
 func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", duration(t))
@@ -58,6 +58,15 @@ SettingsScreen {
             }
             if data.biometric && data.useTouchId {
                 Footer(text: l10n(data.macPassword ? "Passcode.AllowMacPassword.On" : "Passcode.AllowMacPassword.Off"), tight: true)
+            }
+            if data.faceTest {
+                SectionGap()
+                Header(text: l10n("Passcode.Face"), tight: true)
+                Card {
+                    LinkRow(title: l10n("Passcode.Face.SetUp"), id: "face").onTap { if data.useTouchId && !data.macPassword { passcodeSettings.open("face") } else { ui.info(l10n("Passcode.Face.NeedsTouchId")) } }
+                    RowSeparator()
+                    LinkRow(title: l10n("Passcode.Face.Test"), id: "faceTest").onTap { passcodeSettings.openFaceTest() }
+                }
             }
             if data.walletAvailable {
                 SectionGap()

@@ -57,6 +57,22 @@ enum L {
         static var controllersWalletResetConsequence: String { Localization.translate(key: "Passcode.Controllers.WalletResetConsequence", hash: 0x3c42875100538c78) }
         static var controllersWalletResetHeader: String { Localization.translate(key: "Passcode.Controllers.WalletResetHeader", hash: 0x69b75d9186546a16) }
         static var enterPasscodePlaceholder: String { Localization.translate(key: "Passcode.EnterPasscodePlaceholder", hash: 0xcd5a43490eba4231) }
+        static var face: String { Localization.translate(key: "Passcode.Face", hash: 0xdbbbaf97a913b59d) }
+        static var faceAgain: String { Localization.translate(key: "Passcode.Face.Again", hash: 0x8b4b7ae71a7bc7cf) }
+        static var faceDelete: String { Localization.translate(key: "Passcode.Face.Delete", hash: 0x2bd58a881632603b) }
+        static var faceDeleteInfo: String { Localization.translate(key: "Passcode.Face.DeleteInfo", hash: 0x1dda0071d5715748) }
+        static var faceInfo: String { Localization.translate(key: "Passcode.Face.Info", hash: 0xfa4e54e30867f0eb) }
+        static var faceMore: String { Localization.translate(key: "Passcode.Face.More", hash: 0xd0c0645a59600d77) }
+        static var faceNeedsTouchId: String { Localization.translate(key: "Passcode.Face.NeedsTouchId", hash: 0x712b238679b825d8) }
+        static var facePoseStraight: String { Localization.translate(key: "Passcode.Face.Pose.straight", hash: 0xdf285df3d3e7458f) }
+        static var facePrivacy: String { Localization.translate(key: "Passcode.Face.Privacy", hash: 0x2be2bc7345fd5f91) }
+        static var faceReady: String { Localization.translate(key: "Passcode.Face.Ready", hash: 0xd31b2609f3403f15) }
+        static var faceSaved: String { Localization.translate(key: "Passcode.Face.Saved", hash: 0xaac33f864f76a2f6) }
+        static var faceSetUp: String { Localization.translate(key: "Passcode.Face.SetUp", hash: 0x16c13171405c4f79) }
+        static var faceSetUpReason: String { Localization.translate(key: "Passcode.FaceSetUpReason", hash: 0x7e68b1f13571564a) }
+        static var faceStart: String { Localization.translate(key: "Passcode.Face.Start", hash: 0xf008d24036b95f10) }
+        static var faceStop: String { Localization.translate(key: "Passcode.Face.Stop", hash: 0x2996d1e3d9568acc) }
+        static var faceTest: String { Localization.translate(key: "Passcode.Face.Test", hash: 0x844a7aec1d524ad4) }
         static var lockControllerCheckingPasscode: String { Localization.translate(key: "Passcode.LockController.CheckingPasscode", hash: 0xbdfb489f7c1a3658) }
         static var lockControllerEncryptionKeyDamaged: String { Localization.translate(key: "Passcode.LockController.EncryptionKeyDamaged", hash: 0x6a57c562fc7c255c) }
         static var lockControllerEraseConfirmation: String { Localization.translate(key: "Passcode.LockController.EraseConfirmation", hash: 0xa12136e016ea7d29) }
@@ -94,6 +110,7 @@ enum L {
         static var enterPasscodePlaceholder: String { Localization.translate(key: "PasscodeController.EnterPasscode.Placeholder", hash: 0xc6a3802bc99ae09e) }
         static var errorCurrent: String { Localization.translate(key: "PasscodeController.Error.Current", hash: 0x2a5a223930dc35ee) }
         static var errorDifferent: String { Localization.translate(key: "PasscodeController.Error.Different", hash: 0x5528ccad4d129419) }
+        static var faceInfo: String { Localization.translate(key: "PasscodeController.Face.Info", hash: 0x03a9edb441e61f90) }
         static var headerCurrent: String { Localization.translate(key: "PasscodeController.Header.Current", hash: 0x74e232644ed6abc4) }
         static var headerNew: String { Localization.translate(key: "PasscodeController.Header.New", hash: 0x3cd5614eb72494b0) }
         static var installTitle: String { Localization.translate(key: "PasscodeController.Install.Title", hash: 0x7e6f70325a29e8b3) }

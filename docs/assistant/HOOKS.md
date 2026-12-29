@@ -35,8 +35,16 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | L1 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | Descriptions of the changed functions |
 | L1 | `packages/LoomTelegram/Tests/LoomTelegramTests/Passcode*FlowTests.swift` | Tests of the above |
 | L1 | `Telegram-Mac/en.lproj/Localizable.strings` | 16 new keys at the end; `Strings+PasscodeUI.swift` is generated |
+| L2 | `.gitignore` | Model weights and the numbers of the face check are never committed |
+| L2 | `Telegram-Mac/Info.plist` | Camera text also names the face check; hand gestures start no camera effects by default |
+| L2 | `packages/PasscodeUI/Package.swift`, `tools/lint-deps.allow.json` | Dependency on our package `FaceCheck` |
+| L2 | `.../PasscodeControllers.swift`, `.../PasscodeLoomLibrary.swift`, `Loom/settings.passcode.loom` | Mode `face`: passcode and finger before the face is saved |
+| L2 | `.../PasscodeSettingsLoomLibrary.swift`, `.../PasscodeLoomScreens.swift`, `Loom/settings.passcode_settings.loom` | Two rows and two screens, only with `MESSENGER_FACE_TEST=1` |
+| L2 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`, `TelegramLibraryAccessors.swift` | Library `faceCheck`, action `passcodeSettings.openFaceTest` |
+| L2 | `packages/LoomTelegram/Tests/LoomTelegramTests/PasscodeSettingsFlowTests.swift` | Test of the rows |
+| L2 | `Telegram-Mac/en.lproj/Localizable.strings` | New keys at the end; `Strings+PasscodeUI.swift` is generated |
 
-New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
+New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`. New package: `packages/FaceCheck` (no Telegram imports). New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
 
 The project file, menu file, entitlements and `Info.plist` files cannot keep the marker, so this list is their only record.
 

@@ -135,6 +135,20 @@ enum StrictTouchId {
     }
 
     @available(macOS 10.15, *)
+    static func confirm(_ passcode: String, rootPath: String, completion: @escaping (PasscodeCredentialSyncError?) -> Void) {
+        read(vault(rootPath), context: context(), reason: L.passcode.faceSetUpReason) { result in
+            switch result {
+            case let .success(saved):
+                completion(saved == passcode ? nil : .invalidCode)
+            case .failure(.cancelled):
+                completion(.touchIdCancelled)
+            case .failure:
+                completion(.touchIdUnavailable)
+            }
+        }
+    }
+
+    @available(macOS 10.15, *)
     static func turnOn(passcode: String, accountManager: AccountManager<TelegramAccountManagerTypes>, completion: @escaping (PasscodeCredentialSyncError?) -> Void) {
         let rootPath = rootPath(accountManager)
         queue.async {

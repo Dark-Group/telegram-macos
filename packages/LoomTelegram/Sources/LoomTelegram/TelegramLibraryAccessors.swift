@@ -226,6 +226,7 @@ extension LoomTelegramLibraries {
     public static let paidPrice = library("paidPrice")
     public static let passcode = library("passcode")
     public static let passcodeSettings = library("passcodeSettings")
+    public static let faceCheck = library("faceCheck")
     public static let passkeys = library("passkeys")
     public static let passport = library("passport")
     public static let password = library("password")
