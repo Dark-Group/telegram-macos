@@ -80,8 +80,10 @@
 	</dict>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Telegram records the sound of your calls on this Mac when you turn on call summaries for the AI Assistant.</string>
+	<key>NSCameraReactionEffectGesturesEnabledDefault</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>We need access to your camera so that you can record video messages.</string>
+	<string>Messenger uses the camera for video messages and calls, and to check your face if you turn that on. Pictures for the face check are never saved.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>We need access to your Downloads folder so that you can save files from chats.</string>
 	<key>NSHumanReadableCopyright</key>

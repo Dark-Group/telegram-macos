@@ -1,0 +1,41 @@
+title "Passcode.Face"
+meta ready = "data"
+
+import faceCheck
+import ui
+
+state data = ["hasTemplate": false, "running": false, "hint": "find", "action": nil, "pose": nil, "progress": 0, "likeness": 0, "live": 0, "verdict": nil, "saved": false, "failure": nil, "seconds": 0, "remaining": 0, "results": []] from faceCheck.state()
+
+func hintText(hint) = l10n("Passcode.Face.Hint." + hint)
+func poseText(pose) = l10n("Passcode.Face.Pose." + pose)
+func status() = data.failure != nil ? l10n("Passcode.Face.Failure." + data.failure) : (data.running ? (data.hint == "hold" && data.pose != nil ? poseText(data.pose) : hintText(data.hint)) : (data.saved ? l10n("Passcode.Face.Saved") : l10n(data.hasTemplate ? "Passcode.Face.Ready" : "Passcode.Face.Info")))
+
+on removeConfirmed() { faceCheck.remove() }
+
+SettingsScreen {
+    SectionGap()
+    ZStack(alignment: .bottom) {
+        Media("faceCheck:preview").fillWidth().fillHeight().accessibility(role: "none")
+        if data.running {
+            ZStack(alignment: .leading) {
+                Rect().fillWidth().frame(height: 4).background(.white, opacity: 0.3).cornerRadius(2)
+                Rect().frame(width: "\(data.progress * 100)%", height: 4).background(.accent).cornerRadius(2)
+            }.fillWidth().margin(leading: 20, trailing: 20, bottom: 14)
+        }
+    }.frame(height: 340).fillWidth().margin(leading: 20, trailing: 20)
+    Text(status()).font(size: 18, weight: .semibold).color(data.failure != nil ? .red : .text).textAlign(.center).fillWidth().padding(h: 30, top: 14, bottom: 14).id("status")
+    Card {
+        if data.running {
+            ActionRow(title: l10n("Passcode.Face.Stop"), id: "stop").onTap { faceCheck.stop() }
+        } else {
+            ActionRow(title: l10n(data.hasTemplate ? "Passcode.Face.Again" : "Passcode.Face.Start"), id: "start").onTap { faceCheck.start("enroll") }
+            if data.hasTemplate {
+                RowSeparator()
+                ActionRow(title: l10n("Passcode.Face.More"), id: "more").onTap { faceCheck.start("enrollMore") }
+                RowSeparator()
+                ActionRow(title: l10n("Passcode.Face.Delete"), id: "delete", color: "red").onTap { ui.confirm("removeConfirmed", l10n("Passcode.Face.Delete"), l10n("Passcode.Face.DeleteInfo"), l10n("Passcode.Face.Delete")) }
+            }
+        }
+    }
+    Footer(text: l10n("Passcode.Face.Privacy"), tight: true)
+}

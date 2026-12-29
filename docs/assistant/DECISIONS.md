@@ -59,6 +59,14 @@ Chosen by the user:
 | K12 | Order: L1, then L2 and L3 at once, before S2 and the archive |
 | K13 | The lock never asks for the finger by itself, not after locking and not after the Mac wakes up. The user asks for it with the button or with the Return key in the empty passcode field. Applied to the lock at launch as well |
 
+Chosen by the user on 2026-12-29, for L3:
+
+| # | Decision |
+|---|---|
+| K14 | When a passcode is set, the face check appears next to Touch ID in the settings. Each has its own switch, and either can be on without the other |
+| K15 | If the face check is on, the lock asks for the face **together with** Touch ID or the passcode. The face alone never opens the lock |
+| K16 | While Messenger is in use and not locked yet: when the user is away or another person is there, the window is blurred and asks for the face only. When the time for the lock comes, it locks, and then K15 applies |
+
 Proposed with the plan and shown to the user, who can still change them:
 
 | # | Proposal | Why |
@@ -70,7 +78,14 @@ Proposed with the plan and shown to the user, who can still change them:
 | K8 | Another person next to the user does not blur | Otherwise it would blur all day at work |
 | K9 | No Apple Watch | One more device that opens the archive |
 
-Still needed from the user: consent to download the two face models at the start of L2, and a new Mac password.
+Still needed from the user: a new Mac password.
+
+## Work app next to Messenger, 2026-12-28
+
+Chosen by the user:
+- The work app becomes a separate Mac app in its own project. It is not a module inside Messenger.
+- Messenger gets only stage V1, after S6: a menu item that passes the text of one message to another app. The user types the name of that app in the settings, so this repository does not name it.
+- No other stage waits for V1.
 
 ## Made during L1, 2026-12-28
 
@@ -84,3 +99,39 @@ Still needed from the user: consent to download the two face models at the start
 | The waiting time counts from the start of the Mac, not by its clock, and begins again after a restart | The clock can be changed by anyone who knows the Mac password |
 | The finger works during the waiting time | macOS limits wrong fingers itself |
 | Saving and deleting is done in `PasscodeLoomLibrary`, not in `PasscodeUIHooksInstall` as the plan says | Every passcode change already goes through that one place |
+
+## Face check (L2), 2026-12-28 and 2026-12-29
+
+Chosen by the user:
+- The models of the user's own face recognition project instead of SFace. The recognition model stayed. Its liveness model was replaced after the measurements.
+- 2026-12-29: no coloured light, at most one movement, and unlocking has to be fast. A better model has to tell a live face from a picture or a screen.
+- 2026-12-29: memory stays as it is. The target of the plan (at most 100 MB more) is not met and stays marked so. No more work on it, and L2 does not wait for it.
+- 2026-12-29: no tests with a lamp behind, with a printed photo, with a tablet or laptop and with a virtual camera. They stay marked "not tested".
+- The recordings made for the tests are kept until the whole task is closed.
+
+**Before Messenger is shared with anybody:** the recognition weights (InsightFace `w600k_r50`) are licensed for non-commercial research only. Switch to another model, for example SFace (Apache-2.0), or get a licence from InsightFace. Until then the weights stay on this Mac.
+
+How the check works now: the camera sees a straight face for about half a second. In that time the recognition model compares it with the saved face, the liveness model looks at the face and its surroundings, and an object detector looks for a phone or a screen around the face. The quick check ends here. The full check then shows one arrow (left, right or up). A fake never sees an arrow.
+
+| Decision | Why |
+|---|---|
+| No coloured light | By day the face does not reflect the screen: the full check refused the user 40 times out of 40. An attacker can always switch on a lamp, so the light could not be a required layer |
+| One movement, and a wrong one ends the attempt | A recorded video moves in its own order. The price: a real mistake of the user also ends it |
+| Liveness: the two models of Silent-Face-Anti-Spoofing (Apache-2.0) with a last layer fitted to this camera (`scripts/face-model/train_live.py`) | The first liveness model called a selfie on a phone live. Two other public models were compared and were worse. The fitted layer was better in every test on recordings it had not seen |
+| The fitted layer (`live-head.json`) is not in git | It is made from pictures of the user. Without it the check uses the answers of the two models as they are |
+| An object detector, D-FINE small (Apache-2.0), looks for a phone or screen around the face in every third frame | A phone held in front of the face at 40 to 60 cm fooled the liveness models: the pixels of the screen are not visible at that distance, but the phone is |
+| The width of the body, the colours of the room and Apple's own picture labels are not used | They worked in one recording and failed in another |
+| Models run on the processor only, outside the app bundle, in `~/Library/Application Support/org.darkgroup.messenger/FaceModels` | Small memory (30 MB for everything), and a build given to somebody else can never contain them |
+| Faces are found with Apple's Vision; the nose tip is `noseCrest[3]` | No new dependency. The vectors agree with the original pipeline |
+| The picture is cut with Core Graphics and scaled with VideoToolbox, not Core Image | Core Image keeps about 70 MB of graphics memory |
+| When the face is lost or a second one appears, the check starts from the beginning within the same time | Nothing seen before counts, and a glance aside does not end the attempt |
+| The face template is a file `face-template` in the profile folder, encrypted with a Secure Enclave key that needs no finger, and it names the recognition model | The quick check runs without a finger. After a model change the face must be learned again |
+| Limits: match 0.5, liveness 0.5, phone 0.1 | From our own measurements |
+| Hand gestures start no camera effects by default (`NSCameraReactionEffectGesturesEnabledDefault`) | Hearts over the picture would disturb the check. It also applies to calls; the user can turn it on in the menu bar |
+| Both screens are hidden behind `MESSENGER_FACE_TEST=1` | Nothing uses the face before L3 |
+
+What stays uncertain:
+- The liveness layer and the detector were tuned with one phone. Another phone, a tablet, a big screen or a printed photo may behave differently. The lock needs the finger anyway; the blur does not.
+- Recordings are how new ideas are tested: record once, then `FaceLab measure` and `FaceLab simulate`. A model must be judged on a recording it has not seen.
+
+Open for L3: a program that runs as the same macOS user can read the file `face-template` while the Mac is unlocked, and replace it with one of its own. While the Mac is locked the key refuses (seen: error -25308). The finger is still needed for the lock, but a face alone removes the blur. L3 should keep a digest of the template in Telegram's encrypted settings, as L1 does with the counter of wrong passcodes.

@@ -35,6 +35,15 @@ public enum PasscodeLoomScreens {
             let installsForWallet = arguments.native("installsForWallet", as: Bool.self) ?? false
             return LoomScreenConfiguration(libraries: PasscodeSettingsLoomLibrary.make(context: context, installsForWallet: installsForWallet))
         }
+        if #available(macOS 14.0, *), FaceCheckAccess.isTestEnabled { // ASSISTANT-HOOK
+            for id in ["settings.face", "settings.face_test"] {
+                LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in
+                    guard let context = arguments.context else { return nil }
+                    let screen = FaceCheckScreen(rootPath: StrictTouchId.rootPath(context.sharedContext.accountManager))
+                    return LoomScreenConfiguration(libraries: screen.libraries, media: { screen.media($0, $1) })
+                }
+            }
+        }
     }
 
     static func ensureRegistered() {

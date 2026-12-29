@@ -227,6 +227,8 @@ component PasscodeForm() {
         Footer(text: l10n(needsSpareKey ? "PasscodeController.TouchId.SpareKey" : "PasscodeController.TouchId.Info"), bold: false)
     } else if mode == "macPassword" {
         Footer(text: l10n("PasscodeController.MacPassword.Info"), bold: false)
+    } else if mode == "face" {
+        Footer(text: l10n("PasscodeController.Face.Info"), bold: false)
     } else {
         if mode == "disable" && walletProtectionEnabled {
             Footer(text: l10n("PasscodeController.WalletDisableWarning"), bold: false)

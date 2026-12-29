@@ -43,3 +43,14 @@ packages/*/Sources/Loom/*.loomb
 packages/*/Sources/*/Loom/*.loomb
 .claude/settings.local.json
 /Telegram-Mac/Secrets.xcconfig
+# ASSISTANT-HOOK: face check models and numbers are never committed
+*.onnx
+*.mlmodel
+*.mlmodelc/
+*.mlpackage/
+*.npz
+*.pth
+*.safetensors
+live-head.json
+face-check-log.jsonl
+face-template

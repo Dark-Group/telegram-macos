@@ -1,10 +1,36 @@
 # State
 
-Updated: 2026-12-28
+Updated: 2026-12-29
 
-**Now:** L1 (Touch ID without the Mac password) is finished in code, on the branch `l1-touch-id` with a pull request into `main`, and runs in the user's own Messenger. It is **not closed** until the last manual test, a restart of the Mac, is done. S1 is merged into `main`; only its test with a second account is left, and it was postponed.
+**Now:** L2 (face check) is built on the branch `l2-face-check` and measured. The user accepted it with the exceptions in the table. Nothing in Messenger uses the face yet.
 
-**Next:** the restart test, then L2 and L3, then S2.
+L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
+
+**Next:** L3, then S2.
+
+## L2: what is measured
+
+| What | Target | Result |
+|---|---|---|
+| Two different people taken for one | at most 1 in 10,000 | about 1 in 318,000 (LFW, 16.5 million pairs) |
+| Strangers against the user's face | none | none of 13,231 photos |
+| Relatives | none | none of 20 tries, one person |
+| User refused, by day | at most 5% | quick 0 of 30, full 0 of 30 |
+| Phone in front of the face, live | none | 0 of 27 |
+| Phone attacks on recordings, simulated | none | 0 of 2,115 full, 0 of 705 quick (three recordings of one phone) |
+| Time, full / quick | 4 s / 1.5 s | 2.1 s / 1.2 s |
+| Memory during and after the check | at most 100 MB more, then back | not met: short peaks of about 350 MB more when the camera starts, 60 MB more 15 s after a long series. Accepted by the user |
+| Evening with the final version, lamp or window behind, glasses, printed photo, tablet or laptop, real virtual camera | see PLAN.md | not tested |
+
+Tests: `swift test` in `packages/FaceCheck` 28 of 28, in `packages/PasscodeUI` 60 of 60; screen tests of the lock and the face check 43 of 43 (run from a temporary package, see Known limits).
+
+How to run it:
+
+```bash
+scripts/face-model.sh
+```
+
+Then start the app with `TG_ISOLATED_PROFILE=<name>`, `TG_OFFLINE_SEED=<any folder>` and `MESSENGER_FACE_TEST=1`. Set a passcode, turn Touch ID on, then Settings > Privacy > Passcode Lock > Face Check. The test screen writes `face-check-log.jsonl` into the profile folder: numbers only, never pictures. `FaceLab` in `packages/FaceCheck` turns a recording into numbers (`measure`), starts every check at every quarter of a second of it (`simulate`), repeats saved decisions with other limits (`replay`), compares the saved face with strangers (`strangers`) and shows memory and time (`memory`). `scripts/face-model/train_live.py` fits the last layer of the liveness model to the camera.
 
 ## L1: what is tested
 
@@ -27,7 +53,7 @@ Manual tests, in the test profile `l1test` with the offline account first:
 | A finger added in System Settings does not open the app | passed: after the second fingerprint was added the key refused (`CryptoTokenKit -3`, unable to compute shared secret), the app asked for the passcode and saved a new copy only after it |
 | Return in the empty passcode field asks for the finger; nothing is asked by itself (K13, changed after the tests above) | passed in the user's own Messenger, at launch and after Cmd+L |
 | Restart of the app | passed |
-| Restart of the Mac | not done |
+| Restart of the Mac | passed on 2026-12-29: Messenger opened with a finger alone |
 | Passcode changed | changed while macOS had Touch ID locked: the old copy was deleted, the new passcode was asked once and saved again; after Touch ID was unlocked the finger opened the app with the new passcode. The change with a working sensor was not tried by hand |
 | A fingerprint removed in System Settings | passed: the key refused the remaining finger too, the app asked for the passcode |
 | Passcode turned off | passed: the saved copy was deleted |

@@ -19,6 +19,7 @@ enum PasscodeSettingsLoomLibrary {
             "biometric": .bool(biometric),
             "useTouchId": .bool(useTouchId),
             "macPassword": .bool(macPassword), // ASSISTANT-HOOK
+            "faceTest": .bool(FaceCheckAccess.isTestEnabled && FaceCheckAccess.isSupported), // ASSISTANT-HOOK
             "walletAvailable": .bool(walletAvailable),
             "walletProtection": walletProtection.map {
                 .record(["enabled": .bool($0.enabled), "biometricsEnabled": .bool($0.biometricsEnabled)])
@@ -45,6 +46,15 @@ enum PasscodeSettingsLoomLibrary {
             })
             return { disposable.dispose() }
         }
+        func openFace(_ id: String, _ navigation: NavigationViewController) { // ASSISTANT-HOOK
+            PasscodeLoomScreens.ensureRegistered()
+            guard let controller = LoomScreens.controller(id, context: context) else { return }
+            DispatchQueue.main.async { navigation.push(controller) }
+        }
+        libraries.implementAction("passcodeSettings.openFaceTest") { _, call in // ASSISTANT-HOOK
+            let navigation = (call.origin as? NSView).flatMap { LoomScreenController.owner(of: $0) }?.navigationController ?? context.bindings.rootNavigation()
+            openFace("settings.face_test", navigation)
+        }
         libraries.implementAction("passcodeSettings.open") { args, call in
             let mode: PasscodeMode
             switch args.first?.text {
@@ -55,6 +65,7 @@ enum PasscodeSettingsLoomLibrary {
             case "walletBiometrics": mode = .walletBiometrics(enabled: args.count > 1 && args[1].isTruthy)
             case "touchId": mode = .strictTouchId // ASSISTANT-HOOK
             case "macPassword": mode = .macPassword // ASSISTANT-HOOK
+            case "face": mode = .face // ASSISTANT-HOOK
             default: return
             }
             PasscodeLoomScreens.ensureRegistered()
@@ -67,6 +78,9 @@ enum PasscodeSettingsLoomLibrary {
             controller.popFromStack = { [weak controller, weak navigation] in
                 guard let controller, let navigation, navigation.controller === controller else { return }
                 navigation.back(animationStyle: .push)
+                if mode == .face { // ASSISTANT-HOOK
+                    openFace("settings.face", navigation)
+                }
             }
             navigation.push(controller)
         }

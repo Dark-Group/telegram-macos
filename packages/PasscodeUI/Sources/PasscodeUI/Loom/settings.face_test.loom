@@ -1,0 +1,43 @@
+title "Passcode.Face.Test"
+meta ready = "data"
+
+import faceCheck
+import ui
+
+state data = ["hasTemplate": false, "running": false, "hint": "find", "action": nil, "pose": nil, "progress": 0, "likeness": 0, "live": 0, "verdict": nil, "saved": false, "failure": nil, "seconds": 0, "remaining": 0, "results": []] from faceCheck.state()
+state label = "me-evening"
+state count = 10
+
+func labels() = ["me-day", "me-evening", "me-window", "relative-1", "relative-2", "relative-3", "relative-4", "print", "phone-photo", "phone-video", "tablet-video", "laptop-video", "recorded-turns"]
+func arrow(action) = action == "left" ? "←" : (action == "right" ? "→" : (action == "up" ? "↑" : "•"))
+func actionText(action) = action == nil ? l10n("Passcode.Face.Pose.straight") : l10n("Passcode.Face.Action." + action)
+func busy() = data.running || data.remaining > 0
+func prompt() = data.failure != nil ? data.failure : (data.running ? (data.action != nil || data.hint == "hold" ? actionText(data.action) : l10n("Passcode.Face.Hint." + data.hint)) : (data.verdict ?? "ready"))
+func number(value) = "\(round(value * 100) / 100)"
+func accepted() = data.results.filter(r => r.verdict == "accepted").count
+
+on labelPicked(id) { label = id }
+on countPicked(id) { count = id }
+
+ScrollView {
+    VStack(spacing: 12, alignment: .center) {
+        Text(data.running ? arrow(data.action) : "•").font(size: 80, weight: .bold).color("#000000").textAlign(.center).fillWidth().frame(height: 96).id("arrow")
+        Text(prompt()).font(size: 28, weight: .bold).color("#000000").textAlign(.center).fillWidth().id("prompt")
+        Media("faceCheck:preview").frame(width: 400, height: 225).accessibility(role: "none")
+        Text("likeness \(number(data.likeness))   live \(number(data.live))   \(number(data.seconds)) s").font(size: 15, weight: .medium).color("#000000").id("numbers")
+        HStack(spacing: 10) {
+            if busy() {
+                TextButton(title: "Stop", size: 15, weight: "medium", color: "white", background: "red", radius: 10, height: 40, padH: 20).onTap { faceCheck.stop() }.id("stop")
+            } else {
+                TextButton(title: label, size: 15, color: "white", background: "#555555", radius: 10, height: 40, padH: 16).onTap { ui.menu("labelPicked", labels().map(x => ["title": x, "id": x])) }.id("label")
+                TextButton(title: "x \(count)", size: 15, color: "white", background: "#555555", radius: 10, height: 40, padH: 16).onTap { ui.menu("countPicked", [1, 5, 10, 20, 30].map(x => ["title": "\(x)", "id": x])) }.id("count")
+                TextButton(title: "Full", size: 15, weight: "medium", color: "white", background: "accent", radius: 10, height: 40, padH: 20).onTap { faceCheck.start("full", count, label) }.id("full")
+                TextButton(title: "Quick", size: 15, weight: "medium", color: "white", background: "accent", radius: 10, height: 40, padH: 20).onTap { faceCheck.start("quick", count, label) }.id("quick")
+            }
+        }
+        Text(isEmpty(data.results) ? "" : "accepted \(accepted()) of \(data.results.count), left \(data.remaining)").font(size: 17, weight: .semibold).color("#000000").id("summary")
+        for result, i in slice(data.results, 0, 30) key i {
+            Text("\(i + 1). \(result.verdict)   \(number(result.seconds)) s   likeness \(number(result.likeness))   live \(number(result.live))").font(size: 13).color("#000000")
+        }
+    }.fillWidth().padding(20)
+}.fillHeight().background("#FFFFFF")

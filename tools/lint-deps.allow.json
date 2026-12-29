@@ -74,6 +74,7 @@
   "LocalizedDateFormatting -> SharedCore": "Formats precise dates using Telegram's localized month strings.",
   "LocationUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "LoomAppKit -> IdentifiedEquatable": "HandlerPriority's < and the key, responder and mouse observers' == and < come from ValueEquatable/ValueComparable so LoomAppKit declares no operators; both are SharedCore members",
+  "PasscodeUI -> FaceCheck": "The face set-up and test screens show the camera and the numbers of the check",
   "PassportUI -> FilePanelHooks": "Calls the app's file panels or uses their supported file extensions.",
   "PassportUI -> PeerAvatarHooks": "Uses the shared peer avatar source or its image names.",
   "PaymentsUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",

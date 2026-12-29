@@ -25,6 +25,8 @@ extension PasscodeMode {
             return ("touchId", "PasscodeController.TouchId.Title", .settingsPrivacyPasscodeSetup)
         case .macPassword: // ASSISTANT-HOOK
             return ("macPassword", "PasscodeController.MacPassword.Title", .settingsPrivacyPasscodeSetup)
+        case .face: // ASSISTANT-HOOK
+            return ("face", "PasscodeController.Face.Title", .settingsPrivacyPasscodeSetup)
         }
     }
 }
@@ -129,6 +131,16 @@ public enum PasscodeLoomLibrary {
                         completion(error.map { .failure($0) } ?? .success(()))
                     }
                 }
+            case .face: // ASSISTANT-HOOK
+                operation = { completion in
+                    guard #available(macOS 10.15, *) else {
+                        completion(.failure(.touchIdUnavailable))
+                        return
+                    }
+                    StrictTouchId.confirm(current, rootPath: rootPath) { error in
+                        completion(error.map { .failure($0) } ?? .success(()))
+                    }
+                }
             }
 
             let complete: PasscodeCredentialSyncCompletion = { result in
@@ -152,7 +164,7 @@ public enum PasscodeLoomLibrary {
                             commit(sharedContext: sharedContext, mode: mode, replacement: replacement) {
                                 call.send(event, [.string("saved"), .int(0)])
                             }
-                        case .walletProtection, .walletBiometrics, .macPassword:
+                        case .walletProtection, .walletBiometrics, .macPassword, .face:
                             call.send(event, [.string("saved"), .int(0)])
                         case .strictTouchId: // ASSISTANT-HOOK
                             guard #available(macOS 10.15, *) else { return }
