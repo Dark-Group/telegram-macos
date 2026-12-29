@@ -12,13 +12,20 @@ public final class ArchiveStore {
         public var wasFoundMissing: Bool
     }
 
+    public struct Pause: Equatable {
+        public var began: Int64
+        public var ended: Int64
+    }
+
+    public static let shortestPause: Int64 = 10 * 60
+
     private static let fileName = "archive.db"
     private static let unreadablePrefix = "unreadable-"
     private static let unreadableCodes = [11, 26]
     private static let day: Int64 = 24 * 60 * 60
 
     private let directory: URL
-    private let keepDays: Int?
+    private var keepDays: Int?
     private let database: ArchiveDatabase
     private var purgedAt: Int64 = 0
 
@@ -33,6 +40,10 @@ public final class ArchiveStore {
             database = try Self.open(directory, key: key)
         }
         try? purgeIfDue(Self.seconds(now))
+    }
+
+    public static func hasUnreadableFile(in directory: URL) -> Bool {
+        return (try? FileManager.default.contentsOfDirectory(atPath: directory.path))?.contains { $0.hasPrefix(unreadablePrefix) } == true
     }
 
     public static func makeKey() -> Data {
@@ -73,26 +84,86 @@ public final class ArchiveStore {
         }
     }
 
+    public func events(account: Int64, chat: Int64?, after last: ArchiveEvent.Position?, limit: Int) throws -> [ArchiveEvent] {
+        let rows = try database.run("""
+        SELECT v.chat, v.message, v.thread, v.album, v.author, v.author_name, v.chat_title, v.incoming, v.sent_at, v.edited_at, v.text, v.media,
+            v.id, v.saved_at, v.important, n.text, n.media, d.noticed_at, d.missing
+        FROM message_version v
+        LEFT JOIN message_version n ON n.id = (SELECT min(id) FROM message_version WHERE account = v.account AND chat = v.chat AND message = v.message AND id > v.id)
+        LEFT JOIN deletion d ON n.id IS NULL AND d.account = v.account AND d.chat = v.chat AND d.message = v.message
+        WHERE v.account = ?1 AND (?2 IS NULL OR v.chat = ?2) AND (?3 IS NULL OR (v.saved_at, v.id) < (?3, ?4))
+        ORDER BY v.saved_at DESC, v.id DESC LIMIT ?5
+        """, with: [account, chat ?? NSNull(), last?.noticedAt ?? NSNull(), last?.version ?? NSNull(), limit])
+        return try rows.map { row in
+            let id = ArchivedMessage.ID(account: account, chat: row[0] as? Int64 ?? 0, message: Int32(clamping: row[1] as? Int64 ?? 0))
+            return ArchiveEvent(
+                position: .init(noticedAt: row[13] as? Int64 ?? 0, version: row[12] as? Int64 ?? 0),
+                message: try Self.message(id, row[2 ..< 12]),
+                next: try (row[15] as? String).map { .init(text: $0, media: try Self.media(row[16])) },
+                deletion: (row[17] as? Int64).map { Deletion(noticedAt: $0, wasFoundMissing: row[18] as? Int64 == 1) },
+                isImportant: row[14] as? Int64 == 1
+            )
+        }
+    }
+
+    public func setImportant(_ isImportant: Bool, version: Int64) throws {
+        try database.run("UPDATE message_version SET important = ? WHERE id = ?", with: [isImportant ? 1 : 0, version])
+    }
+
+    @discardableResult
+    public func noteRunning(now: Date = Date()) throws -> Bool {
+        let time = Self.seconds(now)
+        return try transaction {
+            let last = try database.run("SELECT began FROM pause WHERE ended IS NULL", with: []).first?.first as? Int64
+            if let last, time - last <= Self.shortestPause {
+                try database.run("UPDATE pause SET began = ? WHERE ended IS NULL", with: [time])
+                return false
+            }
+            try database.run("UPDATE pause SET ended = ? WHERE ended IS NULL", with: [time])
+            try database.run("INSERT INTO pause (began, ended) VALUES (?, NULL)", with: [time])
+            return last != nil
+        }
+    }
+
+    public func pauses() throws -> [Pause] {
+        return try database.run("SELECT began, ended FROM pause WHERE ended IS NOT NULL ORDER BY ended DESC", with: []).map {
+            Pause(began: $0[0] as? Int64 ?? 0, ended: $0[1] as? Int64 ?? 0)
+        }
+    }
+
+    public func keep(days: Int?, now: Date = Date()) throws {
+        keepDays = days
+        purgedAt = 0
+        try purgeIfDue(Self.seconds(now))
+    }
+
     public func versions(of id: ArchivedMessage.ID) throws -> [ArchivedMessage] {
         let rows = try database.run("""
         SELECT thread, album, author, author_name, chat_title, incoming, sent_at, edited_at, text, media
         FROM message_version WHERE account = ? AND chat = ? AND message = ? ORDER BY id
         """, with: [id.account, id.chat, Int64(id.message)])
-        return try rows.map { row in
-            ArchivedMessage(
-                id: id,
-                thread: row[0] as? Int64,
-                album: row[1] as? Int64,
-                author: row[2] as? Int64,
-                authorName: row[3] as? String ?? "",
-                chatTitle: row[4] as? String ?? "",
-                isIncoming: row[5] as? Int64 == 1,
-                sentAt: Int32(clamping: row[6] as? Int64 ?? 0),
-                editedAt: (row[7] as? Int64).map(Int32.init(clamping:)),
-                text: row[8] as? String ?? "",
-                media: try JSONDecoder().decode([ArchivedMedia].self, from: Data((row[9] as? String ?? "[]").utf8))
-            )
-        }
+        return try rows.map { try Self.message(id, $0[...]) }
+    }
+
+    private static func message(_ id: ArchivedMessage.ID, _ row: ArraySlice<Any>) throws -> ArchivedMessage {
+        let row = Array(row)
+        return ArchivedMessage(
+            id: id,
+            thread: row[0] as? Int64,
+            album: row[1] as? Int64,
+            author: row[2] as? Int64,
+            authorName: row[3] as? String ?? "",
+            chatTitle: row[4] as? String ?? "",
+            isIncoming: row[5] as? Int64 == 1,
+            sentAt: Int32(clamping: row[6] as? Int64 ?? 0),
+            editedAt: (row[7] as? Int64).map(Int32.init(clamping:)),
+            text: row[8] as? String ?? "",
+            media: try media(row[9])
+        )
+    }
+
+    private static func media(_ value: Any) throws -> [ArchivedMedia] {
+        return try JSONDecoder().decode([ArchivedMedia].self, from: Data((value as? String ?? "[]").utf8))
     }
 
     public func deletion(of id: ArchivedMessage.ID) throws -> Deletion? {
@@ -115,6 +186,7 @@ public final class ArchiveStore {
         try transaction {
             try database.run("DELETE FROM message_version WHERE saved_at < ?", with: [limit])
             try database.run("DELETE FROM deletion WHERE noticed_at < ?", with: [limit])
+            try database.run("DELETE FROM pause WHERE ended < ?", with: [limit])
         }
         for name in try FileManager.default.contentsOfDirectory(atPath: directory.path) where name.hasPrefix(Self.unreadablePrefix) {
             if let setAsideAt = Int64(name.dropFirst(Self.unreadablePrefix.count).prefix { $0.isNumber }), setAsideAt < limit {
@@ -188,9 +260,13 @@ public final class ArchiveStore {
                 PRIMARY KEY (account, chat, message)
             ) WITHOUT ROWID
             """,
+            "CREATE TABLE IF NOT EXISTS pause (began INTEGER NOT NULL, ended INTEGER)",
             "PRAGMA user_version = 1",
         ] {
             try database.run(sql, with: [])
+        }
+        if try database.run("SELECT 1 FROM pragma_table_info('message_version') WHERE name = 'important'", with: []).isEmpty {
+            try database.run("ALTER TABLE message_version ADD COLUMN important INTEGER NOT NULL DEFAULT 0", with: [])
         }
         guard try database.run("PRAGMA quick_check(1)", with: []).first?.first as? String == "ok" else {
             throw NSError(domain: "ArchiveStore", code: unreadableCodes[0])

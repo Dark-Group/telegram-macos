@@ -2,13 +2,50 @@
 
 Updated: 2026-12-29
 
-**Now:** S3 (deleted and edited messages are saved) is built on the branch `s3-archive-data` and tested with real messages. Two rows wait for a second account. The archive is off in the user's own Messenger until the switch is turned on. S1, L1 to L3 and S2 are merged into `main`.
+**Now:** S4 (archive window) is built on the branch `s4-archive-window` and tested, also in the user's own Messenger with a message deleted on the phone. S1, L1 to L3, S2 and S3 are merged into `main`. Saving is on in the user's Messenger since 2026-12-29, 21:20.
 
 L3 (lock with the face check, blur, presence): the lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use.
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** S4. Whatever normal use shows about L3 is fixed first.
+**Next:** S5. Before it, ask the user whether deleted photos themselves should be saved: the archive keeps only their kind and file name. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## S4: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/AssistantKit`: store, search, comparison of texts, pages, settings | 39 of 39 |
+| `scripts/assistant-core-tests` with Telegram's real types: a chat hidden or protected by now, a message that came back, a group and its channel, pages, chosen chats | 21 of 21 on the new sync path, 20 of 20 on the old one (one does not apply there) |
+| Screen tests of the archive and its settings, `AssistantArchiveFlowTests` | 10 of 10; with the lock and privacy screens 69 of 69 (from a temporary package, see Known limits) |
+| `swift test --package-path packages/PasscodeUI`: the lock, whose check is now shared with the archive | 84 of 84 |
+| Independent review of the code | 10 findings, 8 fixed and 2 in part: a damaged file is reported in the window, another reading error is not; a connected agent cannot read the page, but could still take a picture of the window |
+| Reading and searching 10,000 records, Debug | 0.37 s |
+| 10,000 changes (16,000 rows) in the app, Debug: scrolling | events at most 10 ms late while flinging; the oldest record is reached; 52 MB at the start, 103 MB with every row loaded |
+| The same: marking a record as important | shown after 0.07 s, near the top and at row 3,200 |
+| Light and dark, empty, nothing found, saving off, one chat | pictures of every state looked at |
+
+By hand, 2026-12-29:
+
+| Row | Result |
+|---|---|
+| The user's own Messenger: a message deleted on the phone is found by search | passed, within seconds |
+| Texts in Russian | passed, seen by the user |
+| Entries in the menu of a chat and in the menu above the chat list | passed (test profile, made-up records) |
+| Go to Chat for a deleted message | passed: opens at the message closest in time |
+| Saving off: wrong passcode, Escape, right passcode; on again without a question | passed |
+| A shorter time: question, then the passcode | passed |
+| Delete Everything: new files, the new key opens them after a restart | passed |
+| Lock (Cmd+L) with the archive open | passed: the page is closed. Under a chat it is emptied and filled again after unlocking |
+| Choosing the chats: every chat is offered, the passcode is asked, the row says "Chosen: 1" | passed |
+| The same questions with Touch ID instead of the passcode | **not tested**: a test profile cannot press the finger |
+| Archive under the blur | **not tested**: the cover lies over every window, see L3 |
+| A chat hidden, or protected from copying, after its messages were saved | by tests of the code only |
+| Go to Chat for an edited message that is still in the chat | **not tested** by hand |
+| Notice about a time without saving, after a real night of sleep | **not tested**, with made-up times only |
+
+How to run it with made-up records: a Debug build with `TG_ISOLATED_PROFILE=<name>`, `TG_OFFLINE_SEED=<any folder>` and `MESSENGER_ARCHIVE_SEED=<number of changes>`, after turning the switch on (see S2). The records are written only when the archive of that profile is empty.
+
+After a change of `TelegramLibraries.json` Xcode does not sign the helper service `LoomCompileService` again. Before installing a build run `codesign --verify --deep` on it; if it fails, delete every `LoomCompileService.xpc` in the build products and build once more.
 
 ## S3: what is tested
 
@@ -66,7 +103,7 @@ How to run it: start the app with `TG_ISOLATED_PROFILE=<name>`, `MESSENGER_REAL_
 
 The launches of S2 were started in the background (`activates = false`), so they do not prove that Messenger became faster, only that it did not become slower.
 
-The switch has no row in the settings yet. To turn it on in a test profile, and to see the answer in the system log:
+The switch is in Settings > Privacy and Security > Deleted and Edited Messages since S4. To turn it on in a test profile from the Terminal:
 
 ```bash
 defaults write org.darkgroup.messenger.isolated.<profile> assistant.enabled -bool YES

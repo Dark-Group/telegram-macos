@@ -297,6 +297,7 @@ enum TelegramLoomPlugins {
                 TelegramLoomPluginWidget(runtime: service.runtime, item: $0, theme: service.themeProvider)
             }
         } : nil
+        addAssistantMenus() // ASSISTANT-HOOK
     }
 
     static func installDeveloperHooks() {

@@ -182,7 +182,7 @@ Known limits:
 - Media is saved as a kind and a file name. A photo replaced by another photo with the same caption looks the same in the archive.
 - S4 and S5 have to check again before they show a record: the chat may be hidden or protected **since** the record was saved.
 
-Where the key of the archive could live:
+Where the key of the archive could live (S3):
 
 | | Login Keychain | Telegram's encrypted settings (chosen) |
 |---|---|---|
@@ -191,3 +191,39 @@ Where the key of the archive could live:
 | "Log Out and Erase" | needs its own step | the key goes with the settings |
 | Changed signing certificate | macOS may ask for the Mac password | nothing changes |
 | Weak point | the Mac password opens the archive, which L1 was built to prevent | if Telegram's settings are lost, the archive cannot be read any more |
+
+## Archive window (S4), 2026-12-29
+
+Chosen by the user:
+- Saving starts at once: the user's own Messenger was replaced by a build of `main` with S3 on 2026-12-29, the switch is on. The old app is kept next to it.
+- Languages of the window: Russian, besides English.
+
+| Decision | Why |
+|---|---|
+| The archive is a page of the main window, not a window of its own | The lock and the blur already cover the main window, and "Go to Chat" and Back work as everywhere. After the lock the page is closed, or emptied when a chat lies above it |
+| One row is one change, not one message: edited twice and then deleted gives three rows | That is what the user looks for: what it said before this change |
+| "After" comes from the next saved text, or from the chat as it is now | The archive saves only old texts |
+| Before a page is shown, its chats and messages are looked up in Telegram's database: a hidden chat, a chat or message protected from copying is left out, and a message that is stored again is not called deleted | The rule from S3. Only the rows that match the search are looked up |
+| "Message deleted" and "The message was not found in the chat" are two texts | Telegram only did not find the message in the second case, see S3 |
+| An edited message that is not stored on this Mac says "The current text is not on this Mac" | After signing in again the archive is there, but Telegram's own database is empty for a while |
+| Search reads the records page by page and compares names, texts and file names in Swift, without case, accents and apostrophes | SQLite compares only Latin letters without case. `o'zbek`, `oʻzbek` and `ozbek` find the same. 10,000 records take 0.4 s in a Debug build |
+| Records are loaded by 100 while scrolling | 10,000 rows at once are not needed |
+| No numbers on the filters, unlike the prototype | They would count records that are not shown because their chat is hidden by now |
+| Times without saving are found with a note every 5 minutes; a gap of more than 10 minutes is shown between the records it separates | It also covers a crash, a sleeping Mac and a switched off archive. The beginning can be up to 5 minutes too early |
+| Turning saving off, a shorter time, fewer chats and "Delete Everything" ask for the finger or the passcode. Without a passcode they do not | The same check as in the lock settings |
+| "Delete Everything" saves a new key first and deletes the files after it | If the app stops in between, the old file cannot be read by anyone |
+| The chosen chats are kept per account in Telegram's encrypted settings | Shared data key 1002, next to the key of the archive |
+| Nothing is counted, logged or shown in the title | The page is marked `sensitive`, so no copy of its state is made for the screen editor, and agents connected to Messenger cannot read it |
+| A new record renews only the top of an open list, and a mark changes one row | With the whole archive of 16,000 rows on the screen, reading it again stopped the window for 2 s |
+| After more than 200 new records at once an open list starts again from the top | Otherwise there would be a gap in the middle |
+| The list of chats to choose from shows every chat, not only contacts, and never a hidden one | Sellers are often not in the contacts |
+| A chosen group stays chosen when Telegram turns it into a supergroup | Its messages get a new chat number |
+| When saving is off, old records are still removed: at every launch and when a shorter time is chosen | The user was told so |
+| When a damaged file was set aside, the window says that some older records can't be read | An empty window would look as if nothing had been saved |
+
+Known limits:
+- "Important" is only a mark. It does not keep a record longer than the chosen time, and there is no filter for it.
+- The search does not look at the text a message has now, only at what was saved.
+- A chat whose settings this Mac has forgotten counts as not protected when a record is shown.
+- A picture of the whole window, taken by a connected agent or by macOS, shows the archive like everything else on the screen. No agent is connected on this Mac.
+- In English the time says "1 months" when Telegram's language files are not loaded yet. Telegram's own settings do the same.

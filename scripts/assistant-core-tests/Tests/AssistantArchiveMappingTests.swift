@@ -1,4 +1,4 @@
-import AssistantKit
+@testable import AssistantKit
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -153,5 +153,125 @@ final class AssistantArchiveMappingTests: StateSyncTestCase {
         XCTAssertEqual(try skip(message, updated(message, attributes: [rich("4 200 000")])), .sameContent)
         let cut = try stored(text: "", attributes: [rich("a", complete: false)])
         XCTAssertNil(try skip(cut, updated(cut, attributes: [rich("a", complete: false), EditedMessageAttribute(date: 5, isHidden: false)])))
+    }
+
+    private func event(_ message: Message, text: String? = nil, deletion: Bool? = nil, next: String? = nil, version: Int64 = 1) throws -> ArchiveEvent {
+        var archived = try item(message).candidate.message
+        if let text { archived.text = text }
+        return ArchiveEvent(position: .init(noticedAt: 1, version: version), message: archived, next: next.map { .init(text: $0, media: []) }, deletion: deletion.map { .init(noticedAt: 1, wasFoundMissing: $0) }, isImportant: false)
+    }
+
+    private func shown(_ events: [ArchiveEvent], hidden: Set<PeerId> = []) throws -> [ArchiveEvent.Outcome] {
+        return try XCTUnwrap(fixture.transaction { ArchiveCheck($0, events).entries(events, hiddenChats: hidden).map(\.outcome) })
+    }
+
+    private func forget(_ message: Message) {
+        _ = fixture.transaction { $0.deleteMessages([message.id], forEachMedia: nil) }
+    }
+
+    private func change(_ data: CachedUserData) {
+        _ = fixture.transaction { transaction in transaction.updatePeerCachedData(peerIds: [self.friend], update: { _, _ in data }) }
+    }
+
+    func testWhatIsShownComesFromTheChatAsItIsNow() throws {
+        let message = try stored(text: "new")
+        let edited = try event(message, text: "old")
+        let missing = try event(message, deletion: true)
+        XCTAssertEqual(try shown([edited]), [.edited(.init(text: "new", media: []))])
+        XCTAssertEqual(try shown([missing]), [], "it came back")
+        XCTAssertEqual(try shown([try event(message, text: "old", next: "middle")]), [.edited(.init(text: "middle", media: []))])
+        forget(message)
+        XCTAssertEqual(try shown([missing, try event(message, deletion: false), edited]), [.missing, .deleted, .gone])
+    }
+
+    func testRecordsOfAChatThatIsHiddenOrProtectedByNowAreNotShown() throws {
+        let message = try stored()
+        let events = [try event(message, deletion: false), try event(message, text: "old", next: "new")]
+        forget(message)
+        XCTAssertEqual(try shown(events).count, 2)
+        XCTAssertEqual(try shown(events, hidden: [friend]), [])
+        XCTAssertEqual(try shown(events, hidden: [PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))]).count, 2)
+        let loaded = CachedUserData().withUpdatedPersonalPhoto(.known(nil))
+        change(loaded.withUpdatedFlags([.copyProtectionEnabled]))
+        XCTAssertEqual(try shown(events), [])
+        change(loaded)
+        XCTAssertEqual(try shown(events).count, 2)
+    }
+
+    func testRecordsOfAGroupFollowItsSettingsAndItsChannel() throws {
+        let channel = StateSyncFixture.channelPeerId(311), group = StateSyncFixture.channelPeerId(312)
+        let peer = StateSyncFixture.makeChannel(id: group, accessHash: 1, title: "G", isBroadcast: false)
+        fixture.seedPeers([StateSyncFixture.makeChannel(id: channel, accessHash: 1, title: "C"), peer])
+        _ = fixture.transaction { $0.updatePeerCachedData(peerIds: [group], update: { _, _ in CachedChannelData().withUpdatedLinkedDiscussionPeerId(.known(channel)) }) }
+        let message = try stored(chat: group, author: friend)
+        let events = [try event(message, deletion: false)]
+        forget(message)
+        XCTAssertEqual(try shown(events), [.deleted])
+        XCTAssertEqual(try shown(events, hidden: [channel]), [])
+        fixture.seedPeers([peer.withUpdatedFlags([.copyProtectionEnabled])])
+        XCTAssertEqual(try shown(events), [])
+        XCTAssertEqual(try shown([try event(try stored(text: "new", flags: [.Incoming, .CopyProtected]), text: "old")]), [])
+    }
+
+    func testPagesGoOnUntilThereIsEnoughToShow() throws {
+        let message = try stored()
+        let all = try (1 ... 1_000).reversed().map { (number: Int) -> ArchiveEvent in
+            let word = number % 100 == 0 ? "price" : "text"
+            return try event(message, text: "\(word) \(number)", deletion: number % 200 == 0 ? false : nil, version: Int64(number))
+        }
+        var checked = 0
+        func load(_ request: ArchiveRequest) -> ArchivePage {
+            var result = ArchivePage()
+            _ = archivePage(request, step: 50, read: { last, limit in
+                let newest = last?.version ?? .max
+                return .single(Array(all.filter { $0.position.version < newest }.prefix(limit)))
+            }, check: { events in
+                checked += events.count
+                return .single(events.map { ArchiveEntry(event: $0, outcome: $0.deletion == nil ? .gone : .deleted) })
+            }).start(next: { result = $0 })
+            return result
+        }
+        var request = ArchiveRequest(count: 120)
+        var versions = [Int64]()
+        repeat {
+            let page = load(request)
+            versions += page.entries.map(\.event.position.version)
+            request.after = page.next
+        } while request.after != nil
+        XCTAssertEqual(versions, (1 ... 1_000).reversed())
+
+        checked = 0
+        XCTAssertEqual(load(ArchiveRequest(query: "price")).entries.count, 10)
+        XCTAssertEqual(checked, 10, "only what matches is looked up in Telegram's database")
+        XCTAssertEqual(load(ArchiveRequest(kind: .deleted)).entries.count, 5)
+        XCTAssertEqual(load(ArchiveRequest(kind: .edited, query: "price")).entries.count, 5)
+    }
+
+    func testTheSettingsAreRememberedAndOldOnesStillOpen() throws {
+        struct First: Codable {
+            var k: Data
+            var d: Int32
+        }
+        let old = try XCTUnwrap(PreferencesEntry(First(k: Data([1, 2]), d: 365))?.get(ArchiveSettings.self))
+        XCTAssertEqual(old, ArchiveSettings(databaseKey: Data([1, 2]), keepDays: 365))
+        var settings = old
+        settings.apply(ArchivePreferences(isOn: true, keepDays: 90, choices: [.init(account: 5, chats: [1, -7])]))
+        XCTAssertEqual(PreferencesEntry(settings)?.get(ArchiveSettings.self), settings)
+    }
+
+    func testOnlyChosenChatsAreSaved() throws {
+        let message = try stored()
+        func skip(_ choices: [ArchivePreferences.Choice]) throws -> ArchiveSkip? { try item(message).checked(known, hiddenChats: [], choices: choices).skip }
+        let account = StateSyncFixture.accountPeerId.toInt64()
+        XCTAssertNil(try skip([.init(account: account, chats: [friend.toInt64()])]))
+        XCTAssertEqual(try skip([.init(account: account, chats: [])]), .notChosen)
+        XCTAssertNil(try skip([.init(account: account + 1, chats: [])]))
+
+        let old = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(77)), group = StateSyncFixture.channelPeerId(321)
+        fixture.seedPeers([StateSyncFixture.makeChannel(id: group, accessHash: 1, title: "G", isBroadcast: false)])
+        let upgraded = ArchiveChatRules(CachedChannelData().withUpdatedAutoremoveTimeout(.known(nil)).withUpdatedLinkedDiscussionPeerId(.known(nil)).withUpdatedMigrationReference(ChannelMigrationReference(maxMessageId: MessageId(peerId: old, namespace: Namespaces.Message.Cloud, id: 1))))
+        let written = try item(try stored(chat: group, author: friend))
+        XCTAssertNil(written.checked(upgraded, hiddenChats: [], choices: [.init(account: account, chats: [old.toInt64()])]).skip)
+        XCTAssertEqual(written.checked(upgraded, hiddenChats: [], choices: [.init(account: account, chats: [])]).skip, .notChosen)
     }
 }

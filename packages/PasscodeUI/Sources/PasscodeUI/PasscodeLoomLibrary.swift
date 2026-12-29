@@ -29,6 +29,8 @@ extension PasscodeMode {
             return ("face", "PasscodeController.Face.Title", .settingsPrivacyPasscodeSetup)
         case .faceChange: // ASSISTANT-HOOK
             return ("faceChange", "PasscodeController.Face.Title", .settingsPrivacyPasscodeSetup)
+        case .confirm: // ASSISTANT-HOOK
+            return ("faceChange", "Passlock.EnterYourPasscode", .settingsPrivacyPasscodeSetup)
         }
     }
 }
@@ -145,7 +147,7 @@ public enum PasscodeLoomLibrary {
                         }
                     }
                 }
-            case .faceChange: // ASSISTANT-HOOK
+            case .faceChange, .confirm: // ASSISTANT-HOOK
                 operation = { completion in
                     StrictTouchId.isRight(current, rootPath: rootPath) { completion($0 ? .success(()) : .failure(.invalidCode)) }
                 }
@@ -172,7 +174,7 @@ public enum PasscodeLoomLibrary {
                             commit(sharedContext: sharedContext, mode: mode, replacement: replacement) {
                                 call.send(event, [.string("saved"), .int(0)])
                             }
-                        case .walletProtection, .walletBiometrics, .macPassword:
+                        case .walletProtection, .walletBiometrics, .macPassword, .confirm: // ASSISTANT-HOOK
                             call.send(event, [.string("saved"), .int(0)])
                         case .face: // ASSISTANT-HOOK
                             if replacement.isEmpty {

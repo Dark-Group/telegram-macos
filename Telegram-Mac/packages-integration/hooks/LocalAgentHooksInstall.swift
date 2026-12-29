@@ -1286,6 +1286,7 @@ private func agentContextNames(_ controller: ViewController, navigation: Navigat
     if (shown + [modal ?? navigation.controller]).contains(where: { AIAssistantProtectedScreens.contains($0) }) {
         names.append(AIAssistantProtectedScreens.screenName)
     }
+    names += assistantSecureNames(shown) // ASSISTANT-HOOK
     return names
 }
 
@@ -1328,6 +1329,7 @@ private func agentUIRoots(_ context: AccountContext) -> LocalAgentUIRoots {
     if (modals + [navigation.controller]).contains(where: { AIAssistantProtectedScreens.contains($0) }) {
         path.append(AIAssistantProtectedScreens.screenName)
     }
+    path += assistantSecureNames(modals + [navigation.controller]) // ASSISTANT-HOOK
     var excluded: [NSObject] = []
     if let chat = navigation.controller as? ChatController, chat.mode.customChatContents is AIAssistantChatContents {
         excluded.append(chat.view)

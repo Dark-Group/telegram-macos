@@ -99,7 +99,9 @@ final class ArchiveStoreTests: XCTestCase {
         for index in data.count / 2 ..< data.count / 2 + 64 { data[index] ^= 0xff }
         try data.write(to: path)
 
+        XCTAssertFalse(ArchiveStore.hasUnreadableFile(in: directory))
         let store = try open()
+        XCTAssertTrue(ArchiveStore.hasUnreadableFile(in: directory))
         XCTAssertEqual(try store.save([message(1_000)], as: .deleted, now: start), 1)
         XCTAssertEqual(try store.totals().versions, 1)
         XCTAssertEqual(try files().filter { $0.hasPrefix("unreadable-") }.count, 1)
@@ -174,5 +176,95 @@ final class ArchiveStoreTests: XCTestCase {
         XCTAssertEqual(try store.save((1 ... 1_000).map { message($0, text: "text \($0)") }, as: .deleted, now: start), 1_000)
         print("1000 deletions saved in \(Int(Date().timeIntervalSince(began) * 1_000)) ms")
         XCTAssertEqual(try store.totals(), ArchiveStore.Totals(versions: 1_000, deletions: 1_000))
+    }
+
+    private func events(_ store: ArchiveStore, account: Int64 = 1, chat: Int64? = nil, after last: ArchiveEvent.Position? = nil, limit: Int = 100) throws -> [ArchiveEvent] {
+        return try store.events(account: account, chat: chat, after: last, limit: limit)
+    }
+
+    func testEveryChangeIsOneEventNewestFirst() throws {
+        let store = try open()
+        try store.save([message(1, text: "4 200 000")], as: .edited, now: start)
+        try store.save([message(2, text: "gone")], as: .missing, now: start.addingTimeInterval(1))
+        try store.save([message(1, text: "4 800 000")], as: .deleted, now: start.addingTimeInterval(2))
+        try store.save([message(3, account: 9, text: "other account")], as: .deleted, now: start)
+
+        let found = try events(store)
+        XCTAssertEqual(found.map(\.message.text), ["4 800 000", "gone", "4 200 000"])
+        XCTAssertEqual(found.map(\.next?.text), [nil, nil, "4 800 000"])
+        XCTAssertEqual(found.map(\.deletion?.wasFoundMissing), [false, true, nil])
+        XCTAssertEqual(found.map(\.position.noticedAt), [1_800_000_002, 1_800_000_001, 1_800_000_000])
+        XCTAssertEqual(found.first?.message, message(1, text: "4 800 000"))
+    }
+
+    func testPagesNeitherRepeatNorSkipAndAChatCanBeShownAlone() throws {
+        let store = try open()
+        try store.save((1 ... 25).map { message($0, chat: Int64($0 % 2)) }, as: .deleted, now: start)
+        var seen = [Int32]()
+        var last: ArchiveEvent.Position?
+        repeat {
+            let page = try events(store, after: last, limit: 10)
+            seen += page.map(\.message.id.message)
+            last = page.count == 10 ? page.last?.position : nil
+        } while last != nil
+        XCTAssertEqual(seen, (1 ... 25).reversed())
+        XCTAssertEqual(try events(store, chat: 0).count, 12)
+    }
+
+    func testTheImportantMarkSurvivesReopening() throws {
+        let store = try open()
+        try store.save([message(1), message(2)], as: .deleted, now: start)
+        try store.setImportant(true, version: XCTUnwrap(events(store).first).position.version)
+        XCTAssertEqual(try events(open()).map(\.isImportant), [true, false])
+        try store.setImportant(false, version: XCTUnwrap(events(store).first).position.version)
+        XCTAssertEqual(try events(store).map(\.isImportant), [false, false])
+    }
+
+    func testAnArchiveOfTheFirstVersionGetsTheMark() throws {
+        try open().save([message()], as: .deleted, now: start)
+        let database = try ArchiveDatabase(path: directory.appendingPathComponent("archive.db").path, key: key)
+        try database.run("ALTER TABLE message_version DROP COLUMN important", with: [])
+        try database.run("DROP TABLE pause", with: [])
+        database.close()
+
+        let store = try open()
+        XCTAssertEqual(try events(store).map(\.isImportant), [false])
+        XCTAssertEqual(try store.pauses(), [])
+        XCTAssertEqual(try files().filter { $0.hasPrefix("unreadable-") }, [])
+    }
+
+    func testOnlyLongPausesAreKept() throws {
+        let store = try open()
+        let found = try [0, 300, 900, 900 + 601, 5_000, 5_100].map { try store.noteRunning(now: start.addingTimeInterval($0)) }
+        XCTAssertEqual(found, [false, false, false, true, true, false])
+        let zero = Int64(start.timeIntervalSince1970)
+        XCTAssertEqual(try open().pauses(), [.init(began: zero + 1_501, ended: zero + 5_000), .init(began: zero + 900, ended: zero + 1_501)])
+    }
+
+    func testAShorterTimeRemovesOldRecordsAtOnce() throws {
+        let store = try open(keepDays: 365)
+        try store.save([message(1)], as: .deleted, now: start)
+        try store.save([message(2)], as: .deleted, now: start.addingTimeInterval(40 * 86_400))
+        try store.keep(days: 30, now: start.addingTimeInterval(41 * 86_400))
+        XCTAssertEqual(try events(store).map(\.message.id.message), [2])
+    }
+
+    func testReadingAndSearchingTenThousandRecords() throws {
+        let store = try open()
+        try store.save((1 ... 10_000).map { message($0, chat: Int64($0 % 40), text: "Narxi \($0) so'm, yetkazish bepul. Ertaga soat o'nda uchrashamiz.") }, as: .deleted, now: start)
+        let began = Date()
+        let search = ArchiveSearch("9999 yetkazish")
+        var found = 0
+        var read = 0
+        var last: ArchiveEvent.Position?
+        repeat {
+            let page = try events(store, after: last, limit: 500)
+            read += page.count
+            found += page.filter(search.matches).count
+            last = page.count == 500 ? page.last?.position : nil
+        } while last != nil
+        print("10000 records read and searched in \(Int(Date().timeIntervalSince(began) * 1_000)) ms")
+        XCTAssertEqual(read, 10_000)
+        XCTAssertEqual(found, 1)
     }
 }

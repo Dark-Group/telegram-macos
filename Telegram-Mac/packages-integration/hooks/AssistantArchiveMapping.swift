@@ -1,6 +1,47 @@
 import AssistantKit
+import Foundation
 import Postbox
+import SwiftSignalKit
 import TelegramCore
+
+struct ArchiveSettings: Codable, Equatable {
+    static let key = applicationSpecificPreferencesKey(1002)
+
+    var databaseKey: Data
+    var keepDays: Int32
+    var choices: [ArchivePreferences.Choice]?
+
+    enum CodingKeys: String, CodingKey {
+        case databaseKey = "k"
+        case keepDays = "d"
+        case choices = "c"
+    }
+
+    mutating func apply(_ preferences: ArchivePreferences) {
+        keepDays = Int32(preferences.keepDays)
+        choices = preferences.choices
+    }
+
+    static func load(_ accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<ArchiveSettings?, NoError> {
+        return accountManager.transaction(read)
+    }
+
+    static func update(_ accountManager: AccountManager<TelegramAccountManagerTypes>, _ change: @escaping (inout ArchiveSettings) -> Void) -> Signal<ArchiveSettings?, NoError> {
+        return accountManager.transaction { transaction in
+            guard var settings = read(transaction) else { return nil }
+            change(&settings)
+            transaction.updateSharedData(key, { _ in PreferencesEntry(settings) })
+            return settings
+        }
+    }
+
+    private static func read(_ transaction: AccountManagerModifier<TelegramAccountManagerTypes>) -> ArchiveSettings? {
+        if let entry = transaction.getSharedData(key) { return entry.get(ArchiveSettings.self) }
+        let settings = ArchiveSettings(databaseKey: ArchiveStore.makeKey(), keepDays: 365)
+        transaction.updateSharedData(key, { _ in PreferencesEntry(settings) })
+        return settings
+    }
+}
 
 struct ArchiveBatch {
     let account: PeerId
@@ -13,12 +54,15 @@ struct ArchiveBatch {
         let chat: PeerId
         let linkedChat: PeerId?
 
-        func checked(_ rules: ArchiveChatRules?, hiddenChats: Set<PeerId>) -> ArchiveCandidate {
+        func checked(_ rules: ArchiveChatRules?, hiddenChats: Set<PeerId>, choices: [ArchivePreferences.Choice] = []) -> ArchiveCandidate {
             var candidate = candidate
+            let message = candidate.message.id
             candidate.isInAutoDeleteChat = rules?.deletesMessages == true
             candidate.isCopyProtected = candidate.isCopyProtected || rules?.protectsMessages == true
             candidate.areChatSettingsUnknown = rules?.isKnown != true
             candidate.isInHiddenChat = [chat, linkedChat, rules?.linkedChat].contains { $0.map(hiddenChats.contains) == true }
+            let preferences = ArchivePreferences(isOn: true, choices: choices)
+            candidate.isChatNotChosen = ![message.chat, rules?.migratedFrom?.toInt64()].contains { $0.map { preferences.saves(account: message.account, chat: $0) } == true }
             return candidate
         }
     }
@@ -28,6 +72,7 @@ struct ArchiveChatRules {
     var deletesMessages = false
     var protectsMessages = false
     var linkedChat: PeerId?
+    var migratedFrom: PeerId?
     var isKnown = false
 
     init(_ data: CachedPeerData?) {
@@ -41,6 +86,7 @@ struct ArchiveChatRules {
             isKnown = Self.deletes(data.autoremoveTimeout) != nil
         case let data as CachedChannelData:
             deletesMessages = Self.deletes(data.autoremoveTimeout) == true
+            migratedFrom = data.migrationReference?.maxMessageId.peerId
             if case let .known(linked) = data.linkedDiscussionPeerId {
                 linkedChat = linked
                 isKnown = Self.deletes(data.autoremoveTimeout) != nil
@@ -53,6 +99,55 @@ struct ArchiveChatRules {
     private static func deletes(_ timeout: CachedPeerAutoremoveTimeout) -> Bool? {
         guard case let .known(value) = timeout else { return nil }
         return (value?.effectiveValue ?? 0) > 0
+    }
+}
+
+struct ArchiveCheck {
+    private struct Chat {
+        var isProtected: Bool
+        var related: [PeerId]
+    }
+
+    private let chats: [Int64: Chat]
+    private let stored: [ArchivedMessage.ID: Message]
+
+    init(_ transaction: Transaction, _ events: [ArchiveEvent]) {
+        chats = Dictionary(uniqueKeysWithValues: Set(events.map(\.message.id.chat)).map { id in
+            let chat = PeerId(id)
+            let peer = transaction.getPeer(chat)
+            let rules = ArchiveChatRules(transaction.getPeerCachedData(peerId: chat))
+            return (id, Chat(isProtected: rules.protectsMessages || peer?.isCopyProtectionEnabled == true, related: [chat, peer?.associatedPeerId, rules.linkedChat].compactMap { $0 }))
+        })
+        var stored = [ArchivedMessage.ID: Message]()
+        for id in Set(events.map(\.message.id)) {
+            stored[id] = transaction.getMessage(MessageId(peerId: PeerId(id.chat), namespace: Namespaces.Message.Cloud, id: id.message))
+        }
+        self.stored = stored
+    }
+
+    func entries(_ events: [ArchiveEvent], hiddenChats: Set<PeerId>) -> [ArchiveEntry] {
+        return events.compactMap { event in
+            guard let chat = chats[event.message.id.chat], !chat.isProtected, hiddenChats.isDisjoint(with: chat.related) else { return nil }
+            let message = stored[event.message.id]
+            guard message?.isCopyProtected() != true else { return nil }
+            return event.outcome(stored: message.map(\.archivedContent)).map { ArchiveEntry(event: event, outcome: $0) }
+        }
+    }
+}
+
+func archivePage(_ request: ArchiveRequest, step: Int = 200, found: [ArchiveEntry] = [], read: @escaping (ArchiveEvent.Position?, Int) -> Signal<[ArchiveEvent], NoError>, check: @escaping ([ArchiveEvent]) -> Signal<[ArchiveEntry], NoError>) -> Signal<ArchivePage, NoError> {
+    let search = ArchiveSearch(request.query)
+    return read(request.after, step) |> mapToSignal { events in
+        let matching = events.filter(search.matches)
+        let entries = matching.isEmpty ? .single([]) : check(matching)
+        return entries |> mapToSignal { entries in
+            let found = found + entries.filter(request.includes)
+            guard events.count == step, let last = events.last else { return .single(ArchivePage(entries: found)) }
+            guard found.count < request.count else { return .single(ArchivePage(entries: found, next: last.position)) }
+            var rest = request
+            rest.after = last.position
+            return archivePage(rest, step: step, found: found, read: read, check: check)
+        }
     }
 }
 
@@ -74,6 +169,7 @@ extension ArchiveBatch {
         }
         return messages.map { message in
             let chat = message.id.peerId
+            let archived = message.archivedContent
             var candidate = ArchiveCandidate(
                 message: ArchivedMessage(
                     id: .init(account: account.toInt64(), chat: chat.toInt64(), message: message.id.id),
@@ -85,8 +181,8 @@ extension ArchiveBatch {
                     isIncoming: message.flags.contains(.Incoming),
                     sentAt: message.timestamp,
                     editedAt: message.attributes.lazy.compactMap { $0 as? EditedMessageAttribute }.first?.date,
-                    text: archiveText(message.text, message.attributes) { $0.fullInstantPage ?? $0.instantPage },
-                    media: message.effectiveMedia.compactMap(\.archived)
+                    text: archived.text,
+                    media: archived.media
                 ),
                 chat: message.archiveChat(account: account),
                 content: .init(text: archiveText(message.text, message.attributes) { $0.instantPage }, mediaIds: message.effectiveMedia.compactMap(\.archiveId) + archiveCutMark(message.attributes)),
@@ -98,6 +194,12 @@ extension ArchiveBatch {
             candidate.isCopyProtected = message.isCopyProtected()
             return Item(candidate: candidate, chat: chat, linkedChat: message.peers[chat]?.associatedPeerId)
         }
+    }
+}
+
+extension Message {
+    var archivedContent: ArchiveEvent.Content {
+        return .init(text: archiveText(text, attributes) { $0.fullInstantPage ?? $0.instantPage }, media: effectiveMedia.compactMap(\.archived))
     }
 }
 

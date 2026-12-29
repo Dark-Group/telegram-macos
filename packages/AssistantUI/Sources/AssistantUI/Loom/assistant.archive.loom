@@ -1,0 +1,106 @@
+title "Assistant.ArchiveTitle"
+meta sensitive = true
+meta rightButton = "gear"
+meta ready = "data"
+
+import assistantArchive
+import format
+import ui
+
+state chat = ""
+state kind = 0
+state query = ""
+state applied = ""
+state gear = ["image": "icon.chatHeaderBotSettings", "label": "Assistant.Settings.Title"]
+state data = ["ready": false, "rows": [], "hasMore": false, "revision": 0] from assistantArchive.records(["all", "deleted", "edited"][kind], applied, chat)
+state pauses = [] from assistantArchive.pauses()
+state settings = ["ready": false, "isOn": true, "hasUnreadableFile": false] from assistantArchive.settings()
+
+func mediaName(m) = m.name != "" ? m.name : l10n(m.kind == "photo" ? "Chat.List.Photo" : m.kind == "video" ? "Chat.List.Video" : m.kind == "roundVideo" ? "Chat.List.InstantVideo"
+    : m.kind == "voice" ? "Chat.List.Voice" : m.kind == "music" ? "PeerMedia.Music" : m.kind == "gif" ? "Chat.List.GIF" : m.kind == "sticker" ? "CustomAvatar.Title.Sticker"
+    : m.kind == "file" ? "InputAttach.Popover.File" : m.kind == "contact" ? "Chat.List.Contact" : m.kind == "location" ? "Chat.List.Map" : m.kind == "poll" ? "InputAttach.Popover.Poll"
+    : m.kind == "checklist" ? "NewTodo.Section.Checklist" : m.kind == "story" ? "ChatList.Story" : "PeerMedia.Media")
+func mediaNames(side) = join(side.media.map(m => mediaName(m)), ", ")
+func spans(side, tint) = side.parts.map(p => p.changed ? ["text": p.text, "background": tint + "@0.22", "backgroundPadding": 0] : ["text": p.text])
+func author(r) = r.incoming ? (r.author == r.title ? "" : r.author) : l10n("Assistant.Archive.You")
+func isEdit(r) = r.kind == "edited" || r.kind == "gone"
+func pausesAbove(i) = query != "" ? [] : pauses.filter(p => p.ended > data.rows[i].at && (i == 0 || p.ended <= data.rows[i - 1].at))
+
+on rightButton() { ui.open("assistant.settings", [:], "push") }
+on loadMore(id) { assistantArchive.loadMore() }
+
+component Side(label, side, tint) {
+    VStack(spacing: 2, alignment: .leading) {
+        if label != "" { Text(label).font(.caption).color(.secondary) }
+        if !isEmpty(side.media) { Text(mediaNames(side)).font(.row).color(.accent).lineLimit(2) }
+        if !isEmpty(side.parts) { Text(spans: spans(side, tint)).font(.row).color(.text).selectable().fillWidth() }
+    }.fillWidth()
+}
+
+component Pause(p) {
+    Text(l10n("Assistant.Archive.Pause", format.dateTime(p.began), format.dateTime(p.ended))).font(.caption).color(.listGray).textAlign(.center).padding(h: 34, top: 2, bottom: 12).fillWidth()
+}
+
+component Record(r) {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 6, alignment: .center) {
+            Text(r.title).font(.title).color(.text).lineLimit(1)
+            if author(r) != "" { Text(author(r)).font(.body).color(.secondary).lineLimit(1) }
+            Spacer()
+            Text(format.dateTime(r.at)).font(.caption).color(.secondary).lineLimit(1)
+        }.fillWidth()
+        Side(label: isEdit(r) ? l10n("Assistant.Archive.Before") : "", side: r.before, tint: "red")
+        if r.kind == "edited" {
+            Side(label: l10n("Assistant.Archive.After"), side: r.after, tint: "green")
+        } else if r.kind == "gone" {
+            Text(l10n("Assistant.Archive.Gone")).font(.row).color(.secondary)
+        } else {
+            Text(l10n(r.kind == "deleted" ? "Assistant.Archive.Deleted" : "Assistant.Archive.Missing")).font(.row).color(.red)
+        }
+        HStack(spacing: 16, alignment: .center) {
+            TextButton(title: l10n("Assistant.Archive.GoToChat")).onTap { assistantArchive.openChat(r.chat, r.message, r.sentAt) }.id("chat-\(r.id)")
+            TextButton(title: r.important ? "★ " + l10n("Assistant.Archive.Marked") : l10n("Assistant.Archive.Mark"), color: r.important ? "accent" : "secondary").onTap { assistantArchive.setImportant(r.id, !r.important) }.id("important-\(r.id)")
+            Spacer()
+            Text(l10n("Assistant.Archive.Sent", format.dateTime(r.sentAt))).font(.caption).color(.secondary).lineLimit(1)
+        }.fillWidth()
+    }.padding(h: 14, v: 12).fillWidth().background(.card).cornerRadius(cardCornerRadius).margin(h: pageInset, bottom: 10).id("record-\(r.id)")
+}
+
+component Message(text) {
+    VStack(spacing: 12, alignment: .center) {
+        Text(text).font(.row).color(.secondary).textAlign(.center).frame(maxWidth: 340).id("empty")
+        if settings.ready && !settings.isOn { TextButton(title: l10n("Assistant.Archive.Settings"), size: 14).onTap { emit("rightButton") }.id("openSettings") }
+    }.padding(h: 40, top: 120).fillWidth()
+}
+
+ScrollView {
+    VStack(spacing: 0) {
+        VStack(spacing: 10) {
+            SearchField(l10n("Assistant.Archive.Search"), text: $query).id("search").fillWidth().onChange { debounce("search", 0.2) { applied = trim(query) } }
+            Segments(titles: [l10n("Assistant.Archive.All"), l10n("Assistant.Archive.Deletions"), l10n("Assistant.Archive.Edits")], binding: $kind).id("kinds").fillWidth()
+            if chat != "" {
+                HStack(spacing: 8, alignment: .center) {
+                    Text(l10n("Assistant.Archive.OneChat")).font(.body).color(.secondary).lineLimit(1)
+                    Spacer()
+                    TextButton(title: l10n("Assistant.Archive.ShowAll")).onTap { chat = "" }.id("allChats")
+                }.padding(h: 14).fillWidth()
+            }
+        }.padding(h: pageInset, top: 10, bottom: 14).frame(maxWidth: 680).alignSelf(.center)
+        if settings.hasUnreadableFile { Text(l10n("Assistant.Archive.Unreadable")).font(.caption).color(.red).textAlign(.center).padding(h: 34, bottom: 12).fillWidth() }
+        if !data.ready {
+            LoadingRow(height: 120)
+        } else if isEmpty(data.rows) {
+            Message(text: l10n(applied != "" ? "Assistant.Archive.NothingFound" : settings.isOn ? "Assistant.Archive.Empty" : "Assistant.Archive.Off"))
+        } else {
+            List(spacing: 0) {
+                for r, i in data.rows key r.id {
+                    VStack(spacing: 0) {
+                        for p in slice(pausesAbove(i), 0, 3) key p.ended { Pause(p: p) }
+                        Record(r: r)
+                        if i == count(data.rows) - 1 && !data.hasMore { Footer(text: l10n("Assistant.Archive.Proof"), tight: true); SectionGap() }
+                    }.frame(maxWidth: 680).alignSelf(.center)
+                }
+            }
+        }
+    }.fillWidth()
+}.loadMore(id: "records", hasMore: data.hasMore, token: data.revision).background(.background).fillHeight().id("list")

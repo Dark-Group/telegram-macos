@@ -1,0 +1,326 @@
+{
+ "width": 560,
+ "height": 900,
+ "libraries": {
+  "assistantArchive.records": {
+   "value": {
+    "ready": true,
+    "rows": [
+     {
+      "id": 5,
+      "chat": "7",
+      "message": 5,
+      "title": "Sardor",
+      "author": "Sardor",
+      "incoming": true,
+      "sentAt": 1798540920,
+      "at": 1798541520,
+      "kind": "edited",
+      "before": {
+       "parts": [
+        {
+         "text": "Narxi 4 ",
+         "changed": false
+        },
+        {
+         "text": "200",
+         "changed": true
+        },
+        {
+         "text": " 000 so'm, yetkazish bepul.",
+         "changed": false
+        }
+       ],
+       "media": []
+      },
+      "after": {
+       "parts": [
+        {
+         "text": "Narxi 4 ",
+         "changed": false
+        },
+        {
+         "text": "800",
+         "changed": true
+        },
+        {
+         "text": " 000 so'm, yetkazish bepul.",
+         "changed": false
+        }
+       ],
+       "media": []
+      },
+      "important": true
+     },
+     {
+      "id": 4,
+      "chat": "7",
+      "message": 4,
+      "title": "Sardor",
+      "author": "Sardor",
+      "incoming": true,
+      "sentAt": 1798540740,
+      "at": 1798541340,
+      "kind": "deleted",
+      "before": {
+       "parts": [
+        {
+         "text": "Yoqmasa 3 kun ichida pulini to'liq qaytaraman.",
+         "changed": false
+        }
+       ],
+       "media": []
+      },
+      "after": {
+       "parts": [],
+       "media": []
+      },
+      "important": false
+     },
+     {
+      "id": 3,
+      "chat": "7",
+      "message": 3,
+      "title": "Jamoa",
+      "author": "Dilnoza",
+      "incoming": true,
+      "sentAt": 1798537080,
+      "at": 1798537680,
+      "kind": "edited",
+      "before": {
+       "parts": [
+        {
+         "text": "Uchrashuv soat ",
+         "changed": false
+        },
+        {
+         "text": "15",
+         "changed": true
+        },
+        {
+         "text": ":00 da",
+         "changed": false
+        }
+       ],
+       "media": []
+      },
+      "after": {
+       "parts": [
+        {
+         "text": "Uchrashuv soat ",
+         "changed": false
+        },
+        {
+         "text": "14",
+         "changed": true
+        },
+        {
+         "text": ":00 da",
+         "changed": false
+        }
+       ],
+       "media": []
+      },
+      "important": false
+     },
+     {
+      "id": 2,
+      "chat": "7",
+      "message": 2,
+      "title": "Bekzod",
+      "author": "Bekzod",
+      "incoming": false,
+      "sentAt": 1798480920,
+      "at": 1798481520,
+      "kind": "deleted",
+      "before": {
+       "parts": [
+        {
+         "text": "Shartnoma",
+         "changed": false
+        }
+       ],
+       "media": [
+        {
+         "kind": "file",
+         "name": "shartnoma.pdf"
+        },
+        {
+         "kind": "photo",
+         "name": ""
+        }
+       ]
+      },
+      "after": {
+       "parts": [],
+       "media": []
+      },
+      "important": false
+     },
+     {
+      "id": 1,
+      "chat": "7",
+      "message": 1,
+      "title": "Bekzod",
+      "author": "Bekzod",
+      "incoming": true,
+      "sentAt": 1798479920,
+      "at": 1798480520,
+      "kind": "missing",
+      "before": {
+       "parts": [
+        {
+         "text": "Qarzni juma kuni qaytaraman.",
+         "changed": false
+        }
+       ],
+       "media": []
+      },
+      "after": {
+       "parts": [],
+       "media": []
+      },
+      "important": false
+     }
+    ],
+    "hasMore": false
+   }
+  },
+  "assistantArchive.pauses": {
+   "value": [
+    {
+     "began": 1798491520,
+     "ended": 1798531520
+    }
+   ]
+  },
+  "assistantArchive.settings": {
+   "value": {
+    "ready": true,
+    "isOn": true,
+    "keepDays": 365,
+    "keepChoices": [
+     30,
+     90,
+     180,
+     365
+    ],
+    "chosen": null,
+    "hasFile": true
+   }
+  }
+ },
+ "scenarios": {
+  "one chat": {
+   "state": {
+    "chat": "7"
+   }
+  },
+  "nothing found": {
+   "state": {
+    "query": "abc",
+    "applied": "abc"
+   },
+   "libraries": {
+    "assistantArchive.records": {
+     "value": {
+      "ready": true,
+      "rows": [],
+      "hasMore": false
+     }
+    },
+    "assistantArchive.pauses": {
+     "value": [
+      {
+       "began": 1798491520,
+       "ended": 1798531520
+      }
+     ]
+    },
+    "assistantArchive.settings": {
+     "value": {
+      "ready": true,
+      "isOn": true,
+      "keepDays": 365,
+      "keepChoices": [
+       30,
+       90,
+       180,
+       365
+      ],
+      "chosen": null,
+      "hasFile": true
+     }
+    }
+   }
+  },
+  "empty": {
+   "libraries": {
+    "assistantArchive.records": {
+     "value": {
+      "ready": true,
+      "rows": [],
+      "hasMore": false
+     }
+    },
+    "assistantArchive.pauses": {
+     "value": [
+      {
+       "began": 1798491520,
+       "ended": 1798531520
+      }
+     ]
+    },
+    "assistantArchive.settings": {
+     "value": {
+      "ready": true,
+      "isOn": true,
+      "keepDays": 365,
+      "keepChoices": [
+       30,
+       90,
+       180,
+       365
+      ],
+      "chosen": null,
+      "hasFile": true
+     }
+    }
+   }
+  },
+  "off": {
+   "libraries": {
+    "assistantArchive.records": {
+     "value": {
+      "ready": true,
+      "rows": [],
+      "hasMore": false
+     }
+    },
+    "assistantArchive.pauses": {
+     "value": [
+      {
+       "began": 1798491520,
+       "ended": 1798531520
+      }
+     ]
+    },
+    "assistantArchive.settings": {
+     "value": {
+      "ready": true,
+      "isOn": false,
+      "keepDays": 365,
+      "keepChoices": [
+       30,
+       90,
+       180,
+       365
+      ],
+      "chosen": null,
+      "hasFile": true
+     }
+    }
+   }
+  }
+ }
+}

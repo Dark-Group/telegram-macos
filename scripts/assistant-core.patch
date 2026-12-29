@@ -3,8 +3,9 @@ new file mode 100644
 index 0000000..56e2d9a
 --- /dev/null
 +++ b/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,33 @@
 +import Postbox
++import SwiftSignalKit
 +
 +public enum AssistantMessageHook { // ASSISTANT-HOOK
 +    public enum Change {
@@ -13,7 +14,14 @@ index 0000000..56e2d9a
 +        case edited(StoreMessage)
 +    }
 +
-+    public static var observer: ((Transaction, Change, [Message]) -> Void)?
++    public typealias Observer = (Transaction, Change, [Message]) -> Void
++
++    private static let current = Atomic<Observer?>(value: nil)
++
++    public static var observer: Observer? {
++        get { current.with { $0 } }
++        set { _ = current.swap(newValue) }
++    }
 +
 +    static func willDelete(_ ids: @autoclosure () -> [MessageId], as change: Change = .deleted, transaction: Transaction) {
 +        guard let observer = self.observer else {

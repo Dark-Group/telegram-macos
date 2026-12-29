@@ -8,4 +8,5 @@ public enum PasscodeMode: Equatable {
     case macPassword // ASSISTANT-HOOK
     case face // ASSISTANT-HOOK
     case faceChange(String, Int?) // ASSISTANT-HOOK
+    case confirm // ASSISTANT-HOOK
 }
