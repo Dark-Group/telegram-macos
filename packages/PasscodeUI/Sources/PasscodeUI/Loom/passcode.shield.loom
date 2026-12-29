@@ -1,0 +1,36 @@
+title ""
+meta sensitive = true
+meta background = "clear"
+meta analytics = "passcode.shield"
+
+import privacyShield
+
+state data = ["step": "waiting", "hint": nil, "light": false, "miss": nil, "touchId": false] from privacyShield.state()
+
+func ink() = data.light ? "#000000" : "text"
+func message() =
+    data.step == "checking" ? l10n("Passcode.Face.Hint." + (data.hint ?? "find")) :
+    data.miss != nil ? l10n("Passcode.Face.Miss." + data.miss) :
+    l10n("Passcode.Shield.Waiting")
+
+ZStack {
+    if data.light {
+        Rect().background("#FFFFFF").id("light").fillWidth().fillHeight().accessibility(role: "none")
+    }
+    VStack(spacing: 8, alignment: .center) {
+        Spacer()
+        Text(l10n("Passcode.Shield.Title")).font(size: 20, weight: .semibold).color(ink()).textAlign(.center).id("title")
+        Text(message()).font(size: 14).color(ink()).textAlign(.center).frame(maxWidth: 320).id("message")
+        if data.step == "offering" {
+            TextButton(title: l10n("Passcode.Shield.TryAgain"), size: 14, weight: "medium", color: "accentText", background: "accent", radius: 18, height: 36, padH: 20).id("tryAgain").margin(top: 10)
+                .onTap { privacyShield.tryAgain() }
+            if data.touchId {
+                TextButton(title: l10n("Passcode.UseTouchId"), size: 14, color: "accent", height: 30, padH: 10).id("touchId")
+                    .onTap { privacyShield.touchId() }
+            }
+            TextButton(title: l10n("Passcode.Shield.Passcode"), size: 14, color: "accent", height: 30, padH: 10).id("passcode")
+                .onTap { privacyShield.passcode() }
+        }
+        Spacer()
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

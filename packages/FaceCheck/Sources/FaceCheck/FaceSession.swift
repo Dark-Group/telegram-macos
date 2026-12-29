@@ -1,6 +1,7 @@
 public enum FaceCheckKind: String, Codable {
     case full
     case quick
+    case presence
 }
 
 public enum FaceVerdict: String, Codable {
@@ -41,7 +42,7 @@ public struct FaceSession {
 
     public init(_ kind: FaceCheckKind, limits: FaceLimits, action: LiveAction) {
         self.kind = kind
-        self.limits = limits
+        self.limits = limits.suited(to: kind)
         self.action = kind == .full ? action : nil
     }
 

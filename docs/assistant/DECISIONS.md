@@ -66,6 +66,9 @@ Chosen by the user on 2026-12-29, for L3:
 | K14 | When a passcode is set, the face check appears next to Touch ID in the settings. Each has its own switch, and either can be on without the other |
 | K15 | If the face check is on, the lock asks for the face **together with** Touch ID or the passcode. The face alone never opens the lock |
 | K16 | While Messenger is in use and not locked yet: when the user is away or another person is there, the window is blurred and asks for the face only. When the time for the lock comes, it locks, and then K15 applies |
+| K17 | Two of three: finger, face, passcode. The face alone never counts. If the face can't be checked (camera covered or broken, no models, 3 failed tries), the lock needs the finger **and** the passcode. This replaces the second half of K10. Lid closed: one key is enough. Without Touch ID the passcode alone opens in that case, and the settings say so |
+| K18 | In the dark the screen turns white and lights the face, for the lock and for the blur, never for the presence checks. The light is only a lamp, not a protection against pictures |
+| K19 | Every attempt to open Messenger, every stranger or fake seen while it is open, and every presence look that blurred the window, is saved with a picture and the result in a history that the user can look through. Kept for 7 days by default, the user can choose 1, 3, 7, 14 or 30. This changes the rule of L2 that pictures are never saved |
 
 Proposed with the plan and shown to the user, who can still change them:
 

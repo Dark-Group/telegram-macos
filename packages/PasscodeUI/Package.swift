@@ -38,6 +38,7 @@ let package = Package(
             name: "PasscodeUITests",
             dependencies: [
                 "PasscodeUI",
+                .product(name: "FaceCheck", package: "FaceCheck"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "rnoise", package: "rnoise"),

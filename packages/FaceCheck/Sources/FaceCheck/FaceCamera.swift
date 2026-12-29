@@ -29,7 +29,7 @@ public final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         self.queue = queue
     }
 
-    static func builtIn() -> AVCaptureDevice? {
+    public static func builtIn() -> AVCaptureDevice? {
         let found = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera], mediaType: .video, position: .unspecified)
         return found.devices.first { device in
             Identity(type: device.deviceType, transport: device.transportType, maker: device.manufacturer, isContinuity: device.isContinuityCamera).isTrusted
@@ -64,6 +64,10 @@ public final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         if let connection = output.connection(with: .video), connection.isVideoMirroringSupported {
             connection.automaticallyAdjustsVideoMirroring = false
             connection.isVideoMirrored = false
+        }
+        for connection in session.connections where connection.videoPreviewLayer != nil && connection.isVideoMirroringSupported {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = true
         }
         session.commitConfiguration()
         observer = NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { [weak self] _ in

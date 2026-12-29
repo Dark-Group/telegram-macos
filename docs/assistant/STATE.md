@@ -2,11 +2,39 @@
 
 Updated: 2026-12-29
 
-**Now:** L2 (face check) is built on the branch `l2-face-check` and measured. The user accepted it with the exceptions in the table. Nothing in Messenger uses the face yet.
+**Now:** L3 (lock with the face check, blur, presence) is built on the branch `l3-lock-blur`. The lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use. L2 is merged.
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** L3, then S2.
+**Next:** S2. Whatever normal use shows about L3 is fixed first.
+
+## L3: what is tested
+
+Debug build, test profile `l3test` with the offline account, 2026-12-29.
+
+| Test | Result |
+|---|---|
+| Unit tests: `packages/FaceCheck`, `packages/PasscodeUI` | 55 of 55, 84 of 84 |
+| Independent review of the code | 10 findings: 9 fixed, 1 is a limit of any lock inside the app (see PLAN.md, L3). The fixes have unit tests where that is possible; the viewer under the blur, the menu bar and the camera without a picture are not checked by hand |
+| Screen tests of the lock, the settings and the face check | 48 of 48 (from a temporary package, see Known limits) |
+| Finger and face at launch | passed, likeness 0.80 |
+| Finger with the camera covered | passed: stayed locked after three tries and asked for the passcode as well; finger and passcode opened it, the history says "opened without the face" |
+| Passcode and no face, Touch ID off | the passcode alone opened after three tries, as K17 says |
+| Phone in front of the camera, lock | 0 of 3 passed |
+| Phone in front of the camera, blur | 0 of 18 passed: 15 fake, 3 nobody |
+| Blur when Messenger loses focus | passed: no text can be read, clicks are swallowed |
+| Blur removed by the user's face | 8 of 8 recorded, about 1.2 s, likeness 0.51 to 0.90 (limit 0.5) |
+| Blur becomes a lock | seen after a long wait; the exact time is checked by unit tests only |
+| Making the protection weaker asks for the passcode | the question appears; the change itself was not finished by hand |
+| Learning the face | passed with the first design; the new design with the round picture was not tried with the camera |
+| Presence: user sits still, leaves, comes back; camera off between looks | not tested |
+| Another person in front of the Mac, or next to the user | not tested |
+| Lid closed | not tested |
+| Photo and video viewer under the blur, menu bar | not tested by hand |
+| Dark room with the white screen | not tested |
+| Call, full screen, Mission Control, 30 times Cmd+Tab, choosing a file | not tested |
+| No passcode and no face check | passed: nothing is covered when Messenger loses focus, the camera stays off for 14 s of switching; other differences from stock Telegram not compared |
+| False blurs in one working day | not counted |
 
 ## L2: what is measured
 

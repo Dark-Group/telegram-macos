@@ -134,8 +134,19 @@ enum StrictTouchId {
         }
     }
 
+    static func confirm(_ passcode: String, accountManager: AccountManager<TelegramAccountManagerTypes>, completion: @escaping (PasscodeCredentialSyncError?) -> Void) {
+        let rootPath = rootPath(accountManager)
+        PasscodeGuardStore(accountManager).update({ $0.touchId }, completion: { mode in
+            if #available(macOS 10.15, *), mode == .strict {
+                confirmWithFinger(passcode, rootPath: rootPath, completion: completion)
+            } else {
+                isRight(passcode, rootPath: rootPath) { completion($0 && mode == .off ? nil : .invalidCode) }
+            }
+        })
+    }
+
     @available(macOS 10.15, *)
-    static func confirm(_ passcode: String, rootPath: String, completion: @escaping (PasscodeCredentialSyncError?) -> Void) {
+    private static func confirmWithFinger(_ passcode: String, rootPath: String, completion: @escaping (PasscodeCredentialSyncError?) -> Void) {
         read(vault(rootPath), context: context(), reason: L.passcode.faceSetUpReason) { result in
             switch result {
             case let .success(saved):
@@ -217,6 +228,13 @@ enum StrictTouchId {
         guard #available(macOS 10.15, *) else { return }
         vault(rootPath).remove()
         stagedVault(rootPath).remove()
+    }
+
+    static func isRight(_ passcode: String, rootPath: String, completion: @escaping (Bool) -> Void) {
+        queue.async {
+            let isRight = opensDatabase(passcode, rootPath: rootPath)
+            Queue.mainQueue().async { completion(isRight) }
+        }
     }
 
     private static func opensDatabase(_ passcode: String, rootPath: String) -> Bool {

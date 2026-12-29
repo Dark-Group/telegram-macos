@@ -22,6 +22,9 @@ final class ColdStartLockModel {
     enum Notice: String { // ASSISTANT-HOOK
         case touchIdNeedsPasscode
         case touchIdUnavailable
+        case faceNeedsPasscode
+        case faceNeedsFinger
+        case faceNeedsBoth
     }
 
     enum Event: String {
@@ -52,6 +55,13 @@ final class ColdStartLockModel {
     var notice: Notice? { // ASSISTANT-HOOK
         didSet { publish() }
     }
+    var face: FacePrompt? { // ASSISTANT-HOOK
+        didSet {
+            if face != oldValue { publish() }
+        }
+    }
+    var stopFace: () -> Void = {} // ASSISTANT-HOOK
+    var retryFace: () -> Void = {} // ASSISTANT-HOOK
     var onChange: (() -> Void)?
     var onEvent: ((Event) -> Void)?
     var isLogoutVisible = true {
@@ -72,7 +82,7 @@ final class ColdStartLockModel {
     }
 
     func submit(_ value: String) {
-        guard !isVerifying else { return }
+        guard !isVerifying, face == nil else { return } // ASSISTANT-HOOK
         authorize(value) { [weak self] in // ASSISTANT-HOOK
             self?.onValue(value)
         }

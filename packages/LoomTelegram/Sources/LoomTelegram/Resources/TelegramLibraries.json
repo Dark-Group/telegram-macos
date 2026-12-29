@@ -2968,12 +2968,14 @@
     "sensitive": "security",
     "summary": "The passcode lock: shown at launch while Telegram's encrypted local data can't be opened yet, and over every window when the app locks itself with the passcode. It has the passcode entry, Touch ID and the recovery panel for an unavailable, missing or damaged device key (a per-screen library: ColdStartLockLoomLibrary.make(lock)). App-shipped screen only.",
     "functions": [
-      {"name": "state","kind": "source","access": "app","summary": "Source: observes the lock session and starts it when the screen opens. coldStart identifies a launch session. recovery is nil for passcode entry or a recovery reason: opening, waiting, deviceKeyUnavailable, databaseUnavailable, deviceKeyMissing, deviceKeyMismatch, deviceKeyDamaged, damaged or notReady. canRetry indicates an installed retry handler. actions is an ordered list of available recovery operations (reset, quit). logout and touchId are the session's link and biometric availability. verifying is true during a check and repeated passcodes are ignored. notice is nil, touchIdNeedsPasscode (the saved passcode can't be read, so the typed one is saved again for the fingers registered now) or touchIdUnavailable. wait is the number of seconds until another passcode is accepted after too many wrong ones. The session sends lockRejected, lockFocus, lockCleared and lockUnlocked to shake, focus or clear the secret field or close the screen."},
+      {"name": "state","kind": "source","access": "app","summary": "Source: observes the lock session and starts it when the screen opens. coldStart identifies a launch session. recovery is nil for passcode entry or a recovery reason: opening, waiting, deviceKeyUnavailable, databaseUnavailable, deviceKeyMissing, deviceKeyMismatch, deviceKeyDamaged, damaged or notReady. canRetry indicates an installed retry handler. actions is an ordered list of available recovery operations (reset, quit). logout and touchId are the session's link and biometric availability. verifying is true during a check and repeated passcodes are ignored. notice is nil, touchIdNeedsPasscode (the saved passcode can't be read, so the typed one is saved again for the fingers registered now) or touchIdUnavailable, or faceNeedsPasscode, faceNeedsFinger or faceNeedsBoth when the face can't be checked and the other key is needed too. face is nil or the running face check: hint, action (left, right, up or nil), light (the screen lights the face) and miss (what the last failed try saw). wait is the number of seconds until another passcode is accepted after too many wrong ones. The session sends lockRejected, lockFocus, lockCleared and lockUnlocked to shake, focus or clear the secret field or close the screen."},
       {"name": "submit","kind": "action","access": "app","summary": "Checks the passcode in the screen's secret TextField (secretField coldStartLock.passcode) against the local data off the main thread. The passcode never passes through the document. Ignored while a check runs, after the data opened, while the device key is being retried or while the recovery panel shows. A wrong passcode keeps the spinner for at least one second and then counts a reject."},
       {"name": "retry","kind": "action","access": "app","summary": "Runs the recovery panel's accent button: retries opening the local data now (immediately, when the device key is being retried automatically)."},
       {"name": "action","parameters": ["index"],"kind": "action","access": "app","summary": "Runs the recovery panel's link button at index in state.actions: Log Out and Reset asks for a destructive confirmation (dismissed automatically if the data opens meanwhile), checks the data once more and erases only if it still can't be opened; Quit quits Telegram."},
       {"name": "logOut","kind": "action","access": "app","sensitive": "signIn","summary": "The log out link: the destructive Log Out and Erase confirmation, then the erase. At launch it rechecks the data first, as the panel's Log Out and Reset does; in the app lock it stops any running check, shows a progress indicator while it logs out, and closes the lock or shows an error."},
       {"name": "touchId","kind": "action","access": "app","summary": "The Touch ID button: a finger decrypts the saved passcode, which goes through the same check as a typed one. The Mac password is accepted only while the user allows it in the settings. Return in the empty passcode field does the same as the button. The lock never asks by itself, except once when its window becomes key while the Mac password is allowed."},
+      {"name": "stopFace","kind": "action","access": "app","summary": "Stops the face check and forgets the key that was given."},
+      {"name": "retryFace","kind": "action","access": "app","summary": "Allows the face check again after it was given up."},
       {"name": "appearance","kind": "source","access": "app","summary": "Source: reports bubbled from the app theme and backgroundMode for gradient and background modes. In other modes, sameColors indicates whether the app's chat background and service item NSColors match. Updates whenever the app appearance changes."}
     ]
   },
@@ -2982,22 +2984,43 @@
     "sensitive": "security",
     "summary": "The Passcode settings page: whether a local passcode is set, auto-lock, Touch ID and wallet protection.",
     "functions": [
-      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, hasPasscode, timeout (auto-lock seconds or nil), biometric (the Mac can unlock with Touch ID), useTouchId, macPassword (the Mac password is accepted instead of a finger), faceTest (the face check test is available), walletAvailable, walletProtection (nil or a record with enabled and biometricsEnabled), and walletBiometricsAvailable (macOS can evaluate a biometric-only policy). Updates on every change."},
-      {"name": "open","parameters": ["mode","enabled"],"optional": 1,"kind": "action","access": "app","summary": "Pushes the passcode screen for mode: install, change, disable, touchId (turn on unlocking with a finger only), macPassword (accept the Mac password too), face (confirm with the passcode and a finger, then open the face set-up), walletProtection or walletBiometrics (the last two with enabled, the state to switch to)."},
+      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, hasPasscode, timeout (auto-lock seconds or nil), biometric (the Mac can unlock with Touch ID), useTouchId, macPassword (the Mac password is accepted instead of a finger), faceTest (the face check test is available), face (a record with supported, models (the face models are installed), on, blur, presence, interval and lockAfter in seconds, keepDays, and the allowed intervals, lockTimes and keepChoices), walletAvailable, walletProtection (nil or a record with enabled and biometricsEnabled), and walletBiometricsAvailable (macOS can evaluate a biometric-only policy). Updates on every change."},
+      {"name": "open","parameters": ["mode","enabled"],"optional": 1,"kind": "action","access": "app","summary": "Pushes the passcode screen for mode: install, change, disable, touchId (turn on unlocking with a finger only), macPassword (accept the Mac password too), face (confirm with the passcode, and a finger while Touch ID is on, then turn the face check on or open the face set-up), walletProtection or walletBiometrics (the last two with enabled, the state to switch to)."},
       {"name": "setTimeout","parameters": ["seconds"],"kind": "action","access": "app","summary": "Sets the auto-lock timeout in seconds; -1 disables auto-lock."},
       {"name": "turnOffTouchId","kind": "action","access": "app","summary": "Turns unlocking with Touch ID off and deletes the saved passcode. Turning it on goes through open(\"touchId\")."},
-      {"name": "openFaceTest","kind": "action","access": "app","summary": "Pushes the test screen of the face check."}
+      {"name": "openFaceTest","kind": "action","access": "app","summary": "Pushes the test screen of the face check."},
+      {"name": "openFaceHistory","kind": "action","access": "app","summary": "Pushes the history of face checks."},
+      {"name": "changeFace","parameters": ["name","value"],"optional": 1,"kind": "action","access": "app","summary": "Changes a setting of the face check: off, blur, presence (1 or 0), interval, lockAfter (seconds), keepDays, clearHistory. A change that makes the protection weaker asks for a finger, or for the passcode without Touch ID."}
     ]
   },
   {
     "name": "faceCheck",
     "sensitive": "security",
-    "summary": "The face check: enrolment and tests with the built-in camera. Nothing is unlocked by it. The live picture is Media(\"faceCheck:preview\").",
+    "summary": "The face check: enrolment and tests with the built-in camera. The live picture is Media(\"faceCheck:preview\").",
     "functions": [
-      {"name": "state","kind": "source","access": "app","summary": "Source: a record with hasTemplate, running, hint (find, onlyOne, dark, closer, straight, hold), action (left, right, up or nil), pose (straight, left, right, up, down or nil while enrolling), progress (0 to 1), likeness, live, verdict (accepted, stranger, lookedFake, noAction, wrongAction, nobody, tooDark or nil), saved, failure (noModels, noTemplate, cameraNotAllowed, noBuiltInCamera, failed or nil), seconds, remaining (checks left in the series) and results (verdict, seconds, likeness and live of each check of the series). Leaving the screen stops the camera."},
+      {"name": "state","kind": "source","access": "app","summary": "Source: a record with hasTemplate, running, hint (find, onlyOne, dark, closer, straight, hold), action (left, right, up or nil), pose (straight, left, right, up, down or nil while enrolling), right (the head is turned as the pose asks), progress (0 to 1), likeness, live, verdict (accepted, stranger, lookedFake, noAction, wrongAction, nobody, tooDark or nil), saved, failure (noModels, noTemplate, cameraNotAllowed, noBuiltInCamera, failed or nil), seconds, remaining (checks left in the series) and results (verdict, seconds, likeness and live of each check of the series). Leaving the screen stops the camera."},
       {"name": "start","parameters": ["kind","count","label"],"optional": 2,"kind": "action","access": "app","summary": "Starts kind: full, quick, enroll (a new face template) or enrollMore (adds to it). count repeats a check, label is saved with the numbers of each test."},
       {"name": "stop","kind": "action","access": "app","summary": "Stops the camera and the series."},
-      {"name": "remove","kind": "action","access": "app","summary": "Deletes the face template."}
+      {"name": "remove","kind": "action","access": "app","summary": "Deletes the face template and turns the face check off."}
+    ]
+  },
+  {
+    "name": "faceHistory",
+    "sensitive": "security",
+    "summary": "The history of face checks. The picture of an event is Media(\"faceHistory:<id>\").",
+    "functions": [
+      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, count (all saved events) and events, newest first, at most 300. Each has id, date (Unix seconds), place (launch, lock, blur, presence), outcome (user, stranger, fake, nobody, unclear, dark, blind, withoutFace), suspicious (stranger or fake) and picture (a picture was saved). Updates when an event is added or removed."}
+    ]
+  },
+  {
+    "name": "privacyShield",
+    "sensitive": "security",
+    "summary": "The cover over every window while Messenger is blurred. App-shipped screen only.",
+    "functions": [
+      {"name": "state","kind": "source","access": "app","summary": "Source: a record with step (waiting, checking, offering), hint (find, onlyOne, dark, closer, straight, hold or nil), light (the screen lights the face), miss (what the last failed check saw or nil) and touchId (a finger can remove the blur)."},
+      {"name": "tryAgain","kind": "action","access": "app","summary": "Starts the quick face check again."},
+      {"name": "touchId","kind": "action","access": "app","summary": "Asks for a finger, which removes the blur."},
+      {"name": "passcode","kind": "action","access": "app","summary": "Locks Messenger, so that the lock screen asks for the passcode."}
     ]
   },
   {

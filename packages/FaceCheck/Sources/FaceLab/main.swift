@@ -132,7 +132,7 @@ func replay() throws {
 
 @available(macOS 14.0, *)
 func compareStrangers() throws {
-    let template = try FaceTemplateVault(url: URL(fileURLWithPath: CommandLine.arguments[2])).open()
+    let template = try FaceTemplateVault(url: URL(fileURLWithPath: CommandLine.arguments[2])).openUnverified()
     var scores = [(Double, String)]()
     for path in CommandLine.arguments.dropFirst(3) {
         for line in try lines(path) {
@@ -158,7 +158,7 @@ func measureRecording() throws {
     let part = arguments.count > 7 ? Int(arguments[6])! : 0
     let parts = arguments.count > 7 ? Int(arguments[7])! : 1
     let meter = try FaceMeter(folder: URL(fileURLWithPath: arguments[3]))
-    meter.template = try FaceTemplateVault(url: URL(fileURLWithPath: arguments[4])).open()
+    meter.template = try FaceTemplateVault(url: URL(fileURLWithPath: arguments[4])).openUnverified()
     let files = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: arguments[2]), includingPropertiesForKeys: nil).sorted { $0.path < $1.path }
     var output = Data()
     for (index, file) in files.enumerated() where index % parts == part {
@@ -175,7 +175,7 @@ func measureRecording() throws {
 func simulate() throws {
     let limits = try changedLimits(CommandLine.arguments.dropFirst(3))
     let samples = try lines(CommandLine.arguments[2]).map { try JSONDecoder().decode(Measured.self, from: $0).sample }.sorted { $0.time < $1.time }
-    let checks: [(FaceCheckKind, LiveAction)] = [(.quick, .up)] + LiveAction.allCases.map { (.full, $0) }
+    let checks: [(FaceCheckKind, LiveAction)] = [(.quick, .up), (.presence, .up)] + LiveAction.allCases.map { (.full, $0) }
     var totals: [String: [String: Int]] = [:]
     for start in stride(from: 0, to: (samples.last?.time ?? 0) - 1.5, by: 0.25) {
         for (kind, action) in checks {

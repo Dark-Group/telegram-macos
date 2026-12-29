@@ -607,7 +607,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         Queue.concurrentBackgroundQueue().async {
             MediaBoxPlaintextLeaseStore.shared.removeAbandonedProcessDirectories()
         }
-        let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in
+        let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, () -> AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in // ASSISTANT-HOOK
             #if DEBUG || LOOM_BENCH
             LaunchTimeline.mark("coldStart.begin")
             #endif
@@ -700,14 +700,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 let status = coldStart.initialStatus()
                 let passcode = coldStart.passcodeState()
                 Logger.shared.log("ColdStartLock", "launch needs the lock screen: status \(status.rawValue), passcode \(passcode.rawValue)")
-                subscriber.putNext((coldStart, status, passcode, openedAccountManager))
+                subscriber.putNext((coldStart, status, passcode, { openedAccountManager })) // ASSISTANT-HOOK
             }
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(Queue(name: "AppDelegate.coldStart", qos: .userInitiated)) |> deliverOnMainQueue
 
-        _ = prepareColdStart.startStandalone(next: { coldStart, status, passcode, openedAccountManager in
-            
+        _ = prepareColdStart.startStandalone(next: { coldStart, status, passcode, accountManager in
+            let openedAccountManager = accountManager() // ASSISTANT-HOOK
             
             let data: Signal<(ThemePaletteSettings, LocalizationSettings?), NoError>
             if let accountManager = openedAccountManager {
@@ -736,7 +736,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     return coldStart.check(passcode)
                 }, retry: retryWithoutPasscode, passcodeState: {
                     return coldStart.passcodeState()
-                }, accountManager: openedAccountManager, logoutImpl: { // ASSISTANT-HOOK
+                }, accountManager: accountManager, logoutImpl: { // ASSISTANT-HOOK
                     return Signal<Bool, NoError> { subscriber in
                         let lock = acquireLocalWipeLock(rootPath: rootPath)
                         guard writeLocalWipeMarker(rootPath: rootPath) else {

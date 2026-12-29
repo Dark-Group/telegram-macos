@@ -50,7 +50,7 @@ final class PasscodeAttemptsTests: XCTestCase {
 
     func testReturnInTheEmptyFieldAsksForTheFingerAndIsNeverAWrongPasscode() {
         let model = ColdStartLockModel(clock: { 0 }, schedule: { _, _ in })
-        let unlock = BiometricUnlock(nil, model: model)
+        let unlock = BiometricUnlock({ nil }, model: model, store: PasscodeGuardStore(nil))
         var checked: [String] = []
         var asked = 0
         var events: [ColdStartLockModel.Event] = []
@@ -73,7 +73,7 @@ final class PasscodeAttemptsTests: XCTestCase {
     func testWrongPasscodesBlockTheLockScreenAndARightOneClearsTheCount() {
         var scheduled: [() -> Void] = []
         let model = ColdStartLockModel(clock: { 0 }, schedule: { _, action in scheduled.append(action) })
-        let unlock = BiometricUnlock(nil, model: model)
+        let unlock = BiometricUnlock({ nil }, model: model, store: PasscodeGuardStore(nil))
         var checked: [String] = []
         var events: [ColdStartLockModel.Event] = []
         model.onValue = { checked.append($0) }

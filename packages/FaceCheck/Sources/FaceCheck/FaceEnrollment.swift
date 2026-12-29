@@ -15,6 +15,7 @@ public struct FaceEnrollment {
     public let limits: FaceLimits
     public private(set) var vectors = [[Float]]()
     public private(set) var hint = FaceHint.find
+    public private(set) var isRight = false
     private var taken = 0
     private var lift: Double?
     private var last = -Double.infinity
@@ -35,6 +36,7 @@ public struct FaceEnrollment {
     public mutating func see(_ sample: FaceSample, vector: [Float]?) {
         guard let pose else { return }
         hint = hint(for: sample)
+        isRight = hint == .hold && fits(sample, pose)
         guard hint == .hold, let vector, sample.time - last >= Self.apart, fits(sample, pose) else { return }
         if let first = vectors.first, FaceMath.likeness(first, vector) < Self.samePerson {
             return

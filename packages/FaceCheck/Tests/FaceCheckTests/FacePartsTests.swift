@@ -87,42 +87,143 @@ final class FacePartsTests: XCTestCase {
         }
     }
 
-    private func vault(usable: @escaping () -> Bool = { true }) throws -> FaceTemplateVault {
+    private func folder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("face-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        addTeardownBlock { try FileManager.default.removeItem(at: folder) }
-        return FaceTemplateVault(url: folder.appendingPathComponent("face-template"), key: .init(create: {
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    private func key(usable: @escaping () -> Bool = { true }) -> SecretFile.Key {
+        return SecretFile.Key(create: {
             let key = P256.KeyAgreement.PrivateKey()
             return (key.rawRepresentation, key.publicKey)
         }, sharedSecret: { blob, publicKey in
-            guard usable() else { throw FaceTemplateVault.Failure.unavailable }
+            guard usable() else { throw SecretFile.Failure.unavailable }
             return try P256.KeyAgreement.PrivateKey(rawRepresentation: blob).sharedSecretFromKeyAgreement(with: publicKey)
-        }))
+        })
+    }
+
+    private func vault(usable: @escaping () -> Bool = { true }) throws -> FaceTemplateVault {
+        return FaceTemplateVault(url: try folder().appendingPathComponent("face-template"), key: key(usable: usable))
     }
 
     private let template = FaceTemplate(models: Data([1, 2, 3]), vectors: [[Float](repeating: 0.5, count: 512), (0 ..< 512).map(Float.init)])
 
     func testTheTemplateComesBackExactlyAndTheFileIsPrivate() throws {
         let vault = try vault()
-        try vault.save(template)
-        XCTAssertEqual(try vault.open(), template)
+        let seal = try vault.save(template)
+        XCTAssertEqual(try vault.open(seal: seal), template)
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: vault.url.path)[.posixPermissions] as? Int, 0o600)
         try vault.remove()
         XCTAssertFalse(vault.exists)
-        XCTAssertThrowsError(try vault.open())
+        XCTAssertThrowsError(try vault.open(seal: seal))
+    }
+
+    func testAFaceSavedBySomebodyElseIsRefused() throws {
+        let vault = try vault()
+        let seal = try vault.save(template)
+        let other = try vault.save(FaceTemplate(models: Data([1, 2, 3]), vectors: [[Float](repeating: 1, count: 512)]))
+        XCTAssertNotEqual(seal, other)
+        XCTAssertThrowsError(try vault.open(seal: seal))
+        XCTAssertNoThrow(try vault.open(seal: other))
     }
 
     func testADamagedFileAndALostKeyAreRefused() throws {
         var isUsable = true
         let vault = try vault(usable: { isUsable })
-        try vault.save(template)
+        let seal = try vault.save(template)
         isUsable = false
-        XCTAssertThrowsError(try vault.open())
+        XCTAssertThrowsError(try vault.open(seal: seal))
         isUsable = true
         var data = try Data(contentsOf: vault.url)
         data[data.count / 2] ^= 1
         try data.write(to: vault.url)
-        XCTAssertThrowsError(try vault.open())
+        XCTAssertThrowsError(try vault.open(seal: seal))
+        XCTAssertThrowsError(try vault.openUnverified())
+    }
+
+    private func events(_ journal: FaceJournal) -> [FaceEvent] {
+        let done = expectation(description: "events")
+        var result = [FaceEvent]()
+        journal.events {
+            result = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        return result
+    }
+
+    private func picture(_ journal: FaceJournal, _ id: String) -> Data? {
+        let done = expectation(description: "picture")
+        var result: Data?
+        journal.picture(id) {
+            result = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        return result
+    }
+
+    func testTheJournalKeepsEventsAndPicturesForTheChosenDays() throws {
+        let place = try folder().appendingPathComponent("journal")
+        let journal = FaceJournal(folder: place, key: key())
+        XCTAssertEqual(events(journal), [])
+        let now = Date()
+        let old = FaceEvent(date: now.addingTimeInterval(-8 * 86_400), place: .lock, outcome: .user)
+        let stranger = FaceEvent(date: now.addingTimeInterval(-6 * 86_400), place: .blur, outcome: .stranger, likeness: 0.1, live: 0.9)
+        let user = FaceEvent(date: now, place: .launch, outcome: .user, likeness: 0.8, live: 0.9)
+        journal.add(old, picture: Data([1]), keepDays: 30)
+        journal.add(stranger, picture: Data([2, 3]), keepDays: 30)
+        XCTAssertEqual(events(journal).count, 2)
+        journal.add(user, picture: nil, keepDays: 7)
+        XCTAssertEqual(events(journal).map(\.id), [user.id, stranger.id])
+        XCTAssertEqual(events(journal).map(\.hasPicture), [false, true])
+        XCTAssertEqual(picture(journal, stranger.id), Data([2, 3]))
+        XCTAssertNil(picture(journal, user.id))
+        XCTAssertNil(picture(journal, "../key"))
+        journal.clean(keepDays: 1)
+        XCTAssertEqual(events(journal).map(\.outcome), [.user])
+        journal.clear()
+        XCTAssertEqual(events(journal), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: place.path))
+    }
+
+    func testTheJournalIsUnreadableOnDiskAndCannotBeRearranged() throws {
+        let place = try folder().appendingPathComponent("journal")
+        let journal = FaceJournal(folder: place, key: key())
+        let first = FaceEvent(place: .lock, outcome: .stranger)
+        let second = FaceEvent(date: Date().addingTimeInterval(1), place: .lock, outcome: .user)
+        let secret = Data("a picture of a stranger".utf8)
+        journal.add(first, picture: secret, keepDays: 7)
+        journal.add(second, picture: Data([1]), keepDays: 7)
+        XCTAssertEqual(events(FaceJournal(folder: place, key: key())).count, 2)
+        let files = try FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)
+        XCTAssertEqual(files.count, 5)
+        for file in files {
+            XCTAssertNil(try Data(contentsOf: file).range(of: secret))
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
+        }
+        try Data(contentsOf: place.appendingPathComponent(second.id + ".picture")).write(to: place.appendingPathComponent(first.id + ".picture"))
+        XCTAssertNil(picture(journal, first.id))
+    }
+
+    func testDarknessIsNotedOnlyAfterTheCameraWokeUp() {
+        var darkness = FaceDarkness(darkest: 35)
+        func sample(_ time: Double, _ brightness: Double) -> FaceSample {
+            var sample = FaceSample(time: time, faces: 0)
+            sample.brightness = brightness
+            return sample
+        }
+        XCTAssertFalse([0, 0.1, 0.2, 0.3, 0.4].contains { darkness.needsLight(sample($0, 1)) })
+        XCTAssertFalse(darkness.needsLight(sample(0.5, 1)))
+        XCTAssertFalse(darkness.needsLight(sample(0.54, 90)))
+        XCTAssertFalse(darkness.needsLight(sample(0.58, 10)))
+        XCTAssertFalse(darkness.needsLight(sample(0.62, 10)))
+        XCTAssertTrue(darkness.needsLight(sample(0.66, 10)))
+        XCTAssertEqual(FaceDarkness.hint(.dark, at: 0.1), .find)
+        XCTAssertEqual(FaceDarkness.hint(.dark, at: 0.6), .dark)
+        XCTAssertEqual(FaceDarkness.hint(.closer, at: 0.1), .closer)
     }
 
     func testEnrollmentNeedsEveryPoseAndOnePerson() {

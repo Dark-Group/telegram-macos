@@ -5,25 +5,8 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import TelegramContext
-
-enum FaceCheckAccess {
-    static let isTestEnabled = ProcessInfo.processInfo.environment["MESSENGER_FACE_TEST"] == "1"
-
-    static var isSupported: Bool {
-        guard #available(macOS 14.0, *) else { return false }
-        return true
-    }
-
-    @available(macOS 14.0, *)
-    static func vault(_ rootPath: String) -> FaceTemplateVault {
-        return FaceTemplateVault(url: URL(fileURLWithPath: rootPath).appendingPathComponent("face-template"))
-    }
-
-    static var modelFolder: URL {
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("org.darkgroup.messenger/FaceModels")
-    }
-}
+import SwiftSignalKit
+import TelegramCore
 
 @available(macOS 14.0, *)
 final class FaceCheckScreen {
@@ -38,16 +21,26 @@ final class FaceCheckScreen {
     private var label = ""
     private var task = FaceChecker.Task.check(.full)
     private var update: ((Value) -> Void)?
+    private var face = FaceGuard()
+    private let light = FaceLight()
+    private let settingsDisposable = MetaDisposable()
 
-    init(rootPath: String) {
+    init(accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        let rootPath = StrictTouchId.rootPath(accountManager)
         checker = FaceChecker(folder: FaceCheckAccess.modelFolder, vault: FaceCheckAccess.vault(rootPath))
         log = URL(fileURLWithPath: rootPath).appendingPathComponent("face-check-log.jsonl")
         checker.onChange = { [weak self] state in
             self?.state = state
             if state.failure != nil { self?.remaining = 0 }
+            self?.light.isOn = state.needsLight
             self?.publish()
         }
-        checker.onReport = { [weak self] in self?.finished($0) }
+        checker.onReport = { [weak self] report, _ in self?.finished(report) }
+        checker.onSaved = { FaceSettings.learned($0, accountManager: accountManager) }
+        settingsDisposable.set((PasscodeGuardSettings.view(accountManager) |> deliverOnMainQueue).start(next: { [weak self] in
+            self?.face = $0.face
+            self?.publish()
+        }))
         libraries.implementSource("faceCheck.state") { [weak self] _, _, update in
             self?.update = update
             self?.publish()
@@ -64,6 +57,7 @@ final class FaceCheckScreen {
         }
         libraries.implementAction("faceCheck.remove") { [weak self] _, _ in
             try? self?.checker.vault.remove()
+            FaceSettings.forget(accountManager: accountManager)
             self?.publish()
         }
     }
@@ -90,12 +84,17 @@ final class FaceCheckScreen {
 
     private func next() {
         guard remaining > 0 else { return }
-        checker.start(task)
+        checker.start(task, seal: face.seal)
     }
 
     private func stop() {
         remaining = 0
+        light.isOn = false
         checker.stop()
+    }
+
+    deinit {
+        settingsDisposable.dispose()
     }
 
     private func finished(_ report: FaceChecker.Report) {
@@ -130,11 +129,12 @@ final class FaceCheckScreen {
 
     private func publish() {
         update?(.record([
-            "hasTemplate": .bool(checker.vault.exists),
+            "hasTemplate": .bool(face.seal != nil && checker.vault.exists),
             "running": .bool(state.isRunning),
             "hint": .string(state.hint.rawValue),
             "action": state.action.map { .string($0.rawValue) } ?? .null,
             "pose": state.pose.map { .string($0.rawValue) } ?? .null,
+            "right": .bool(state.isRight),
             "progress": .double(state.progress),
             "likeness": .double(state.likeness),
             "live": .double(state.live),
@@ -150,12 +150,18 @@ final class FaceCheckScreen {
 
 @available(macOS 14.0, *)
 private final class FaceCheckPreview: LoomNativeControl {
-    let view = NSView()
+    private final class RoundView: NSView {
+        override func layout() {
+            super.layout()
+            layer?.cornerRadius = bounds.width == bounds.height ? bounds.width / 2 : 20
+        }
+    }
+
+    let view: NSView = RoundView()
 
     init(_ preview: CALayer) {
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor.black.cgColor
-        view.layer?.cornerRadius = 20
         view.layer?.masksToBounds = true
         preview.frame = view.bounds
         preview.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]

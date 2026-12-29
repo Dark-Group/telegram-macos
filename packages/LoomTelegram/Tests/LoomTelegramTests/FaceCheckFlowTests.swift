@@ -9,6 +9,7 @@ final class FaceCheckFlowTests: XCTestCase {
         var calls = [String]()
         var push: ((Value) -> Void)?
         var confirm: (() -> Void)?
+        var pick: ((Value) -> Void)?
 
         init() {
             libraries.implementSource("faceCheck.state") { [unowned self] _, _, update in
@@ -19,6 +20,9 @@ final class FaceCheckFlowTests: XCTestCase {
                 libraries.implementAction("faceCheck." + name) { [unowned self] args, _ in
                     self.calls.append(([name] + args.map { $0.text }).joined(separator: " "))
                 }
+            }
+            libraries.implementAction("ui.menu") { [unowned self] args, call in
+                self.pick = { call.send(args[0].text, [$0]) }
             }
             libraries.implementAction("ui.confirm") { [unowned self] args, call in
                 self.confirm = { call.send(args[0].text, []) }
@@ -61,7 +65,7 @@ final class FaceCheckFlowTests: XCTestCase {
 
     private func state(_ changes: [String: Value] = [:]) -> Value {
         return .record([
-            "hasTemplate": .bool(false), "running": .bool(false), "hint": .string("find"), "action": .null, "pose": .null,
+            "hasTemplate": .bool(false), "running": .bool(false), "hint": .string("find"), "action": .null, "pose": .null, "right": .bool(false),
             "progress": .double(0), "likeness": .double(0), "live": .double(0), "verdict": .null, "saved": .bool(false),
             "failure": .null, "seconds": .double(0), "remaining": .int(0), "results": .list([]),
         ].merging(changes) { $1 })
@@ -106,5 +110,67 @@ final class FaceCheckFlowTests: XCTestCase {
         harness.push?(state(["verdict": .string("accepted"), "results": .list([result])]))
         XCTAssertEqual(text(runtime, "prompt"), "accepted")
         XCTAssertEqual(text(runtime, "summary"), "accepted 1 of 1, left 0")
+    }
+
+    private func screen(_ id: String, _ source: String, _ actions: [String]) throws -> (Harness, LoomRuntime) {
+        let harness = Harness()
+        harness.libraries.implementSource(source) { [unowned harness] _, _, update in
+            harness.push = update
+            return {}
+        }
+        for name in actions {
+            harness.libraries.implementAction(name) { [unowned harness] args, _ in
+                harness.calls.append(([name] + args.map { $0.text }).joined(separator: " "))
+            }
+        }
+        return (harness, try runtime(id, harness))
+    }
+
+    func testTheShieldOffersOtherWaysOnlyAfterTheFaceFailed() throws {
+        let (harness, runtime) = try screen("passcode.shield", "privacyShield.state", ["privacyShield.tryAgain", "privacyShield.touchId", "privacyShield.passcode"])
+        func show(_ step: String, hint: String? = nil, light: Bool = false, miss: String? = nil, touchId: Bool = true) {
+            harness.push?(.record(["step": .string(step), "hint": hint.map(Value.string) ?? .null, "light": .bool(light), "miss": miss.map(Value.string) ?? .null, "touchId": .bool(touchId)]))
+        }
+        func has(_ id: String) -> Bool {
+            return elements(runtime).contains { $0.style.id == id }
+        }
+        show("waiting")
+        XCTAssertEqual(text(runtime, "message"), "Passcode.Shield.Waiting")
+        XCTAssertFalse(has("tryAgain") || has("touchId") || has("passcode") || has("light"))
+        show("checking", hint: "closer", light: true)
+        XCTAssertEqual(text(runtime, "message"), "Passcode.Face.Hint.closer")
+        XCTAssertTrue(has("light"))
+        show("offering", miss: "stranger")
+        XCTAssertEqual(text(runtime, "message"), "Passcode.Face.Miss.stranger")
+        for id in ["tryAgain", "touchId", "passcode"] { try tap(runtime, id) }
+        XCTAssertEqual(harness.calls, ["privacyShield.tryAgain", "privacyShield.touchId", "privacyShield.passcode"])
+        show("offering", miss: "blind", touchId: false)
+        XCTAssertFalse(has("touchId"))
+    }
+
+    func testTheHistoryShowsPicturesAndCanBeFiltered() throws {
+        let (harness, runtime) = try screen("settings.face_history", "faceHistory.state", ["passcodeSettings.changeFace"])
+        func event(_ id: String, _ outcome: String, picture: Bool = true) -> Value {
+            return .record(["id": .string(id), "date": .double(1_700_000_000), "place": .string("lock"), "outcome": .string(outcome), "suspicious": .bool(outcome == "stranger" || outcome == "fake"), "picture": .bool(picture)])
+        }
+        func pictures() -> [String] {
+            return elements(runtime).map { $0.style.image }.filter { $0.hasPrefix("faceHistory:") }
+        }
+        harness.push?(.record(["ready": .bool(true), "count": .int(0), "events": .list([])]))
+        XCTAssertEqual(text(runtime, "empty"), "Passcode.Face.History.Empty")
+        harness.push?(.record(["ready": .bool(true), "count": .int(3), "events": .list([event("c", "user"), event("b", "stranger"), event("a", "withoutFace", picture: false)])]))
+        XCTAssertEqual(pictures(), ["faceHistory:c", "faceHistory:b"])
+        try tap(runtime, "event-b")
+        XCTAssertEqual(pictures(), ["faceHistory:c", "faceHistory:b", "faceHistory:b"])
+        try tap(runtime, "filter")
+        try XCTUnwrap(harness.pick)(.string("suspicious"))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertFalse(elements(runtime).contains { $0.style.id == "event-c" })
+        XCTAssertTrue(elements(runtime).contains { $0.style.id == "event-b" })
+        try tap(runtime, "clear")
+        XCTAssertEqual(harness.calls, [])
+        try XCTUnwrap(harness.confirm)()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(harness.calls, ["passcodeSettings.changeFace clearHistory"])
     }
 }

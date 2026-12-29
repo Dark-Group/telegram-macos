@@ -7,7 +7,7 @@ meta swipeBackUsesDistanceThreshold = true
 import passcodeSettings
 import ui
 
-state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "macPassword": false, "faceTest": false, "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
+state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "macPassword": false, "faceTest": false, "face": ["supported": false, "models": false, "on": false, "blur": true, "presence": true, "interval": 60, "lockAfter": 900, "keepDays": 7, "intervals": [], "lockTimes": [], "keepChoices": []], "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
 
 func duration(t) = t < 60 ? l10n("Timer.Seconds_other", t) : t < 3600 ? l10n("Timer.Minutes_other", floor(t / 60)) : t < 86400 ? l10n("Timer.Hours_other", floor(t / 3600)) : l10n("Timer.Days_other", floor(t / 86400))
 func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", duration(t))
@@ -21,6 +21,24 @@ func autoLockMenu() = [
 func walletEditable() = data.walletProtection != nil
 func walletProtected() = data.walletProtection.enabled == true
 func walletBiometricsEnabled() = data.walletProtection.biometricsEnabled == true
+
+func faceInfo() = !data.face.models ? "Passcode.Face.Failure.noModels" : (data.useTouchId ? "Passcode.Face.On" : "Passcode.Face.On.NoTouchId")
+func times(values) = values.map(t => ["title": duration(t), "id": t])
+
+on intervalPicked(seconds) { passcodeSettings.changeFace("interval", seconds) }
+on lockAfterPicked(seconds) { passcodeSettings.changeFace("lockAfter", seconds) }
+on keepDaysPicked(days) { passcodeSettings.changeFace("keepDays", days) }
+on faceTapped() {
+    if data.face.on {
+        passcodeSettings.changeFace("off")
+    } else if data.macPassword {
+        ui.info(l10n("Passcode.Face.MacPassword"))
+    } else if data.face.models {
+        passcodeSettings.open("face")
+    } else {
+        ui.info(l10n("Passcode.Face.Failure.noModels"))
+    }
+}
 
 on timeoutPicked(seconds) { passcodeSettings.setTimeout(seconds) }
 
@@ -49,22 +67,51 @@ SettingsScreen {
                     RowSeparator()
                     SwitchRow(title: l10n("Passcode.UseTouchId"), on: data.useTouchId, id: "touchId", controlled: true)
                         .onTap { if data.useTouchId { passcodeSettings.turnOffTouchId() } else { passcodeSettings.open("touchId") } }
-                    if data.useTouchId {
+                    if data.useTouchId && !data.face.on {
                         RowSeparator()
                         SwitchRow(title: l10n("Passcode.AllowMacPassword"), on: data.macPassword, id: "macPassword", controlled: true)
                             .onTap { passcodeSettings.open(data.macPassword ? "touchId" : "macPassword") }
                     }
                 }
+                if data.face.supported {
+                    RowSeparator()
+                    SwitchRow(title: l10n("Passcode.Face"), on: data.face.on, id: "face", controlled: true).onTap { emit("faceTapped") }
+                }
             }
-            if data.biometric && data.useTouchId {
+            if data.face.supported {
+                Footer(text: l10n(faceInfo()), tight: true)
+            }
+            if data.biometric && data.useTouchId && !data.face.on {
                 Footer(text: l10n(data.macPassword ? "Passcode.AllowMacPassword.On" : "Passcode.AllowMacPassword.Off"), tight: true)
+            }
+            if data.face.on {
+                SectionGap()
+                Header(text: l10n("Passcode.Face.WhileOpen"), tight: true)
+                Card {
+                    SwitchRow(title: l10n("Passcode.Face.Blur"), on: data.face.blur, id: "blur", controlled: true).onTap { passcodeSettings.changeFace("blur", data.face.blur ? 0 : 1) }
+                    RowSeparator()
+                    SwitchRow(title: l10n("Passcode.Face.Presence"), on: data.face.presence, id: "presence", controlled: true).onTap { passcodeSettings.changeFace("presence", data.face.presence ? 0 : 1) }
+                    if data.face.presence {
+                        RowSeparator()
+                        Row(id: "interval") { RowTitle(text: l10n("Passcode.Face.Interval")); Spacer(); RowValue(text: duration(data.face.interval)) }.onTap { ui.menu("intervalPicked", times(data.face.intervals)) }
+                    }
+                    RowSeparator()
+                    Row(id: "lockAfter") { RowTitle(text: l10n("Passcode.Face.LockAfter")); Spacer(); RowValue(text: duration(data.face.lockAfter)) }.onTap { ui.menu("lockAfterPicked", times(data.face.lockTimes)) }
+                }
+                Footer(text: l10n("Passcode.Face.WhileOpen.Info"), tight: true)
+                SectionGap()
+                Card {
+                    LinkRow(title: l10n("Passcode.Face.Mine"), id: "myFace").onTap { passcodeSettings.open("face") }
+                    RowSeparator()
+                    LinkRow(title: l10n("Passcode.Face.History"), id: "history").onTap { passcodeSettings.openFaceHistory() }
+                    RowSeparator()
+                    Row(id: "keepDays") { RowTitle(text: l10n("Passcode.Face.KeepDays")); Spacer(); RowValue(text: duration(data.face.keepDays * 86400)) }.onTap { ui.menu("keepDaysPicked", data.face.keepChoices.map(d => ["title": duration(d * 86400), "id": d])) }
+                }
+                Footer(text: l10n("Passcode.Face.History.Info"), tight: true)
             }
             if data.faceTest {
                 SectionGap()
-                Header(text: l10n("Passcode.Face"), tight: true)
                 Card {
-                    LinkRow(title: l10n("Passcode.Face.SetUp"), id: "face").onTap { if data.useTouchId && !data.macPassword { passcodeSettings.open("face") } else { ui.info(l10n("Passcode.Face.NeedsTouchId")) } }
-                    RowSeparator()
                     LinkRow(title: l10n("Passcode.Face.Test"), id: "faceTest").onTap { passcodeSettings.openFaceTest() }
                 }
             }
