@@ -35,13 +35,19 @@ public enum PasscodeLoomScreens {
             let installsForWallet = arguments.native("installsForWallet", as: Bool.self) ?? false
             return LoomScreenConfiguration(libraries: PasscodeSettingsLoomLibrary.make(context: context, installsForWallet: installsForWallet))
         }
-        if #available(macOS 14.0, *), FaceCheckAccess.isTestEnabled { // ASSISTANT-HOOK
-            for id in ["settings.face", "settings.face_test"] {
+        if #available(macOS 14.0, *) { // ASSISTANT-HOOK
+            for id in ["settings.face"] + (FaceCheckAccess.isTestEnabled ? ["settings.face_test"] : []) {
                 LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in
                     guard let context = arguments.context else { return nil }
-                    let screen = FaceCheckScreen(rootPath: StrictTouchId.rootPath(context.sharedContext.accountManager))
+                    let screen = FaceCheckScreen(accountManager: context.sharedContext.accountManager)
                     return LoomScreenConfiguration(libraries: screen.libraries, media: { screen.media($0, $1) })
                 }
+            }
+            LoomScreenRegistry.registerScreen("settings.face_history", bundle: .module, requiresAccount: true) { _, arguments in
+                guard let context = arguments.context else { return nil }
+                let journal = FaceCheckAccess.journal(StrictTouchId.rootPath(context.sharedContext.accountManager))
+                let libraries = PasscodeSettingsLoomLibrary.make(context: context, installsForWallet: false).merged(with: FaceHistoryLoomLibrary.make(journal))
+                return LoomScreenConfiguration(libraries: libraries, media: { element, _ in FaceHistoryLoomLibrary.media(element, journal) })
             }
         }
     }

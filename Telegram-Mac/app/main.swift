@@ -64,6 +64,7 @@ installLoomUpdates()
 installAppActions()
 installLocalAgentHooks()
 installPasscodeUIHooks()
+installPrivacyShield() // ASSISTANT-HOOK
 installNotificationListenerHooks()
 installFilePanelsHooks()
 installTelegramLinksHooks()

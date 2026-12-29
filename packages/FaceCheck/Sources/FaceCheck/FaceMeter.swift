@@ -9,6 +9,7 @@ public final class FaceMeter {
     }
 
     public static let framesPerScreenLook = 3
+    private static let mostPeople = 3
 
     public var template: FaceTemplate?
     private let models: FaceModels
@@ -25,16 +26,15 @@ public final class FaceMeter {
         return models.digest
     }
 
-    public func measure(_ image: FaceFrame, time: Double, looksForScreen: Bool) throws -> Measurement {
-        let reading = try reader.read(image)
-        var sample = FaceSample(time: time, faces: reading.faces)
-        guard let anchors = reading.anchors, let face = crops.aligned(image, anchors),
+    public func measure(_ image: FaceFrame, time: Double, looksForScreen: Bool, amongOthers: Bool = false) throws -> Measurement {
+        guard let (reading, face, vector) = try closest(image, amongOthers: amongOthers),
               let near = crops.surroundings(image, reading.face, scale: FaceModels.nearScale),
               let wide = crops.surroundings(image, reading.face, scale: FaceModels.wideScale) else {
-            sample.faces = 0
+            var sample = FaceSample(time: time, faces: 0)
             sample.brightness = crops.brightness(image)
             return Measurement(sample: sample)
         }
+        var sample = FaceSample(time: time, faces: amongOthers ? 1 : reading.faces)
         let height = Double(reading.frame.height)
         sample.x = Double(reading.face.midX) / height
         sample.y = Double(reading.face.midY) / height
@@ -45,7 +45,6 @@ public final class FaceMeter {
         let look = FaceLook(face)
         sample.brightness = look.brightness
         sample.sharpness = look.sharpness
-        let vector = try models.vector(face)
         sample.likeness = template?.likeness(vector) ?? 0
         let liveness = try models.liveness(near: near, wide: wide)
         (sample.near, sample.wide, sample.live) = (liveness.near, liveness.wide, liveness.live)
@@ -55,5 +54,14 @@ public final class FaceMeter {
             sample.screen = try models.screen(whole, around: face)
         }
         return Measurement(sample: sample, vector: vector, features: liveness.features)
+    }
+
+    private func closest(_ image: FaceFrame, amongOthers: Bool) throws -> (FaceReading, [UInt8], [Float])? {
+        let people = try reader.read(image, most: amongOthers ? Self.mostPeople : 1).compactMap { reading -> (FaceReading, [UInt8], [Float])? in
+            guard let anchors = reading.anchors, let face = crops.aligned(image, anchors) else { return nil }
+            return (reading, face, try models.vector(face))
+        }
+        guard amongOthers, let template else { return people.first }
+        return people.max { template.likeness($0.2) < template.likeness($1.2) }
     }
 }

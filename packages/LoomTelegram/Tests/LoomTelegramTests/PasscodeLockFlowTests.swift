@@ -37,7 +37,7 @@ final class PasscodeLockFlowTests: XCTestCase {
         return root
     }
 
-    private func state(logout: Bool = true, touchId: Bool = false, verifying: Bool = false, recovery: String? = nil, canRetry: Bool = false, notice: String? = nil, wait: Int = 0) -> Value {
+    private func state(logout: Bool = true, touchId: Bool = false, verifying: Bool = false, recovery: String? = nil, canRetry: Bool = false, notice: String? = nil, wait: Int = 0, face: Value = .null) -> Value {
         .record([
             "coldStart": .bool(false),
             "logout": .bool(logout),
@@ -48,6 +48,7 @@ final class PasscodeLockFlowTests: XCTestCase {
             "actions": .list([]),
             "notice": notice.map(Value.string) ?? .null,
             "wait": .int(wait),
+            "face": face,
         ])
     }
 
@@ -70,6 +71,9 @@ final class PasscodeLockFlowTests: XCTestCase {
         libraries.implementAction("coldStartLock.action") { [unowned self] args, _ in self.calls.append("action:\(args.first?.asInt ?? -1)") }
         libraries.implementAction("coldStartLock.logOut") { [unowned self] _, _ in self.calls.append("logOut") }
         libraries.implementAction("coldStartLock.touchId") { [unowned self] _, _ in self.calls.append("touchId") }
+        for name in ["stopFace", "retryFace"] {
+            libraries.implementAction("coldStartLock." + name) { [unowned self] _, _ in self.calls.append(name) }
+        }
         libraries.implementAction("ui.shake") { [unowned self] args, _ in self.calls.append("shake:" + (args.first?.text ?? "")) }
         libraries.implementAction("ui.focus") { [unowned self] args, _ in self.calls.append("focus:" + (args.first?.text ?? "")) }
         libraries.implementAction("ui.done") { [unowned self] args, _ in self.calls.append("done:" + (args.first.map { "\($0)" } ?? "")) }
@@ -163,7 +167,7 @@ final class PasscodeLockFlowTests: XCTestCase {
         XCTAssertEqual(lock.components(separatedBy: "callTouchIdAllowingMacPassword(").count, 4)
         let unlock = try source("packages/PasscodeUI/Sources/PasscodeUI/BiometricUnlock.swift")
         XCTAssertTrue(unlock.contains("case .strict:\n                if !automatic { self?.requestSavedPasscode() }"))
-        XCTAssertTrue(unlock.contains("case .macPassword:\n                allowingMacPassword()"))
+        XCTAssertTrue(unlock.contains("case .macPassword:\n                if !usesFace { allowingMacPassword() }"))
         for file in ["BiometricUnlock", "StrictTouchId", "BiometricPasscodeVault", "ColdStartLock"] {
             let code = try source("packages/PasscodeUI/Sources/PasscodeUI/\(file).swift")
             XCTAssertFalse(code.contains(".deviceOwnerAuthentication,"), file)
@@ -336,5 +340,50 @@ final class PasscodeLockFlowTests: XCTestCase {
         push(runtime, state())
         XCTAssertNil(find(runtime, "recovery"))
         XCTAssertNotNil(find(runtime, "passcode"))
+    }
+
+    private func face(_ hint: String, action: String? = nil, light: Bool = false, miss: String? = nil) -> Value {
+        return state(touchId: true, face: .record(["hint": .string(hint), "action": action.map(Value.string) ?? .null, "light": .bool(light), "miss": miss.map(Value.string) ?? .null]))
+    }
+
+    private func tapFace(_ runtime: LoomRuntime, _ id: String) throws {
+        let button = try XCTUnwrap(find(runtime, id), id)
+        runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        _ = runtime.flush()
+    }
+
+    func testTheFaceStepReplacesTheKeysAndShowsTheMovement() throws {
+        let runtime = try makeRuntime(state(touchId: true))
+        XCTAssertNil(find(runtime, "faceText"))
+        push(runtime, face("find"))
+        XCTAssertNil(find(runtime, "passcode"))
+        XCTAssertNil(find(runtime, "touchId"))
+        XCTAssertNil(find(runtime, "faceLight"))
+        XCTAssertEqual(find(runtime, "faceText")?.style.text, "Passcode.Face.Hint.find")
+        push(runtime, face("find", miss: "stranger"))
+        XCTAssertEqual(find(runtime, "faceText")?.style.text, "Passcode.Face.Miss.stranger")
+        for (action, arrow) in [("left", "←"), ("right", "→"), ("up", "↑")] {
+            push(runtime, face("hold", action: action, light: true))
+            XCTAssertEqual(find(runtime, "faceText")?.style.text, "Passcode.Face.Action.\(action)")
+            XCTAssertEqual(find(runtime, "faceArrow")?.style.text, arrow)
+            XCTAssertNotNil(find(runtime, "faceLight"))
+        }
+        try tapFace(runtime, "stopFace")
+        XCTAssertEqual(calls.last, "stopFace")
+        push(runtime, state(touchId: true))
+        XCTAssertNotNil(find(runtime, "passcode"))
+    }
+
+    func testAFaceThatCannotBeCheckedAsksForTheOtherKey() throws {
+        let runtime = try makeRuntime(state(touchId: true))
+        XCTAssertNil(find(runtime, "retryFace"))
+        for (notice, text) in [("faceNeedsPasscode", "FaceNeedsPasscode"), ("faceNeedsFinger", "FaceNeedsFinger"), ("faceNeedsBoth", "FaceNeedsBoth")] {
+            push(runtime, state(touchId: true, notice: notice))
+            XCTAssertTrue(texts(runtime).contains("Passcode.Lock.\(text)"))
+            XCTAssertNotNil(find(runtime, "passcode"))
+        }
+        try tapFace(runtime, "retryFace")
+        XCTAssertEqual(calls.last, "retryFace")
     }
 }

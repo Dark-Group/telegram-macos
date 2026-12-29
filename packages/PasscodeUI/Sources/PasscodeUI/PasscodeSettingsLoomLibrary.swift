@@ -11,7 +11,7 @@ import TelegramCore
 import TGUIKit
 
 enum PasscodeSettingsLoomLibrary {
-    static func record(hasPasscode: Bool, timeout: Int32?, biometric: Bool, useTouchId: Bool, macPassword: Bool, walletAvailable: Bool, walletProtection: PasscodeWalletProtection?, walletBiometricsAvailable: Bool) -> Value {
+    static func record(hasPasscode: Bool, timeout: Int32?, biometric: Bool, useTouchId: Bool, macPassword: Bool, face: FaceGuard, walletAvailable: Bool, walletProtection: PasscodeWalletProtection?, walletBiometricsAvailable: Bool) -> Value {
         return .record([
             "ready": .bool(true),
             "hasPasscode": .bool(hasPasscode),
@@ -20,6 +20,19 @@ enum PasscodeSettingsLoomLibrary {
             "useTouchId": .bool(useTouchId),
             "macPassword": .bool(macPassword), // ASSISTANT-HOOK
             "faceTest": .bool(FaceCheckAccess.isTestEnabled && FaceCheckAccess.isSupported), // ASSISTANT-HOOK
+            "face": .record([ // ASSISTANT-HOOK
+                "supported": .bool(FaceCheckAccess.isSupported),
+                "models": .bool(FaceCheckAccess.hasModels),
+                "on": .bool(face.isOn),
+                "blur": .bool(face.blursOnLeave),
+                "presence": .bool(face.checksPresence),
+                "interval": .int(Int(face.interval)),
+                "lockAfter": .int(Int(face.lockAfter)),
+                "keepDays": .int(Int(face.keepDays)),
+                "intervals": .list(FaceGuard.intervals.map { .int(Int($0)) }),
+                "lockTimes": .list(FaceGuard.lockTimes.map { .int(Int($0)) }),
+                "keepChoices": .list(FaceGuard.keepChoices.map { .int(Int($0)) }),
+            ]),
             "walletAvailable": .bool(walletAvailable),
             "walletProtection": walletProtection.map {
                 .record(["enabled": .bool($0.enabled), "biometricsEnabled": .bool($0.biometricsEnabled)])
@@ -42,7 +55,7 @@ enum PasscodeSettingsLoomLibrary {
                 default: hasPasscode = true
                 }
                 let laContext = LAContext()
-                update(record(hasPasscode: hasPasscode, timeout: settings.timeout, biometric: true, useTouchId: guardSettings.touchId != .off, macPassword: guardSettings.touchId == .macPassword, walletAvailable: walletAvailable, walletProtection: walletProtection, walletBiometricsAvailable: laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)))
+                update(record(hasPasscode: hasPasscode, timeout: settings.timeout, biometric: true, useTouchId: guardSettings.touchId != .off, macPassword: guardSettings.touchId == .macPassword, face: guardSettings.face, walletAvailable: walletAvailable, walletProtection: walletProtection, walletBiometricsAvailable: laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)))
             })
             return { disposable.dispose() }
         }
@@ -51,9 +64,39 @@ enum PasscodeSettingsLoomLibrary {
             guard let controller = LoomScreens.controller(id, context: context) else { return }
             DispatchQueue.main.async { navigation.push(controller) }
         }
+        func navigation(_ call: LoomCall) -> NavigationViewController { // ASSISTANT-HOOK
+            return (call.origin as? NSView).flatMap { LoomScreenController.owner(of: $0) }?.navigationController ?? context.bindings.rootNavigation()
+        }
         libraries.implementAction("passcodeSettings.openFaceTest") { _, call in // ASSISTANT-HOOK
-            let navigation = (call.origin as? NSView).flatMap { LoomScreenController.owner(of: $0) }?.navigationController ?? context.bindings.rootNavigation()
-            openFace("settings.face_test", navigation)
+            openFace("settings.face_test", navigation(call))
+        }
+        libraries.implementAction("passcodeSettings.openFaceHistory") { _, call in // ASSISTANT-HOOK
+            openFace("settings.face_history", navigation(call))
+        }
+        libraries.implementAction("passcodeSettings.changeFace") { args, call in // ASSISTANT-HOOK
+            let name = args.first?.text ?? ""
+            let value = args.count > 1 ? args[1].asInt ?? (args[1].isTruthy ? 1 : 0) : nil
+            guard let change = FaceChange(name, value: value) else { return }
+            FaceSettings.change(change, accountManager: accountManager, askPasscode: {
+                push(.faceChange(name, value), call)
+            })
+        }
+        func push(_ mode: PasscodeMode, _ call: LoomCall) { // ASSISTANT-HOOK
+            PasscodeLoomScreens.ensureRegistered()
+            guard let controller = LoomScreens.controller(
+                "settings.passcode",
+                context: context,
+                native: ["mode": mode, "installsForWallet": installsForWallet]
+            ) as? LoomScreenController else { return }
+            let navigation = navigation(call)
+            controller.popFromStack = { [weak controller, weak navigation] in
+                guard let controller, let navigation, navigation.controller === controller else { return }
+                navigation.back(animationStyle: .push)
+                if mode == .face {
+                    FaceSettings.turnOnIfLearned(accountManager: accountManager, otherwise: { openFace("settings.face", navigation) })
+                }
+            }
+            navigation.push(controller)
         }
         libraries.implementAction("passcodeSettings.open") { args, call in
             let mode: PasscodeMode
@@ -68,21 +111,7 @@ enum PasscodeSettingsLoomLibrary {
             case "face": mode = .face // ASSISTANT-HOOK
             default: return
             }
-            PasscodeLoomScreens.ensureRegistered()
-            guard let controller = LoomScreens.controller(
-                "settings.passcode",
-                context: context,
-                native: ["mode": mode, "installsForWallet": installsForWallet]
-            ) as? LoomScreenController else { return }
-            let navigation = (call.origin as? NSView).flatMap { LoomScreenController.owner(of: $0) }?.navigationController ?? context.bindings.rootNavigation()
-            controller.popFromStack = { [weak controller, weak navigation] in
-                guard let controller, let navigation, navigation.controller === controller else { return }
-                navigation.back(animationStyle: .push)
-                if mode == .face { // ASSISTANT-HOOK
-                    openFace("settings.face", navigation)
-                }
-            }
-            navigation.push(controller)
+            push(mode, call) // ASSISTANT-HOOK
         }
         libraries.implementAction("passcodeSettings.setTimeout") { args, _ in
             let seconds = args.first?.asInt ?? -1
@@ -90,8 +119,8 @@ enum PasscodeSettingsLoomLibrary {
                 $0.withUpdatedTimeout(seconds < 0 ? nil : Int32(seconds))
             }).start()
         }
-        libraries.implementAction("passcodeSettings.turnOffTouchId") { _, _ in // ASSISTANT-HOOK
-            StrictTouchId.turnOff(accountManager)
+        libraries.implementAction("passcodeSettings.turnOffTouchId") { _, call in // ASSISTANT-HOOK
+            FaceSettings.change(.touchIdOff, accountManager: accountManager, askPasscode: { push(.faceChange("touchIdOff", nil), call) })
         }
         return libraries
     }

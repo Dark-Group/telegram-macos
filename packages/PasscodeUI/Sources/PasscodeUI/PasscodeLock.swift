@@ -31,7 +31,7 @@ final class PasscodeLock: PasscodeLockSession {
         self.accountManager = accountManager
         self.useTouchId = useTouchId
         self.logoutImpl = logoutImpl
-        self.biometricUnlock = BiometricUnlock(accountManager, model: lockModel) // ASSISTANT-HOOK
+        self.biometricUnlock = BiometricUnlock({ accountManager }, model: lockModel) // ASSISTANT-HOOK
         lockModel.isTouchIdVisible = useTouchId
     }
 
@@ -115,6 +115,13 @@ final class PasscodeLock: PasscodeLockSession {
     }
 
     private func completePasscodeUnlock(_ passcode: String, encryption: AppEncryptionParameters) {
+        guard biometricUnlock.isCleared else { // ASSISTANT-HOOK
+            lockModel.setVerifying(false, animated: true)
+            biometricUnlock.clear(passcode) { [weak self] in
+                self?.completePasscodeUnlock(passcode, encryption: encryption)
+            }
+            return
+        }
         deviceKeyRecovery.cancel()
         passcodeCheckGeneration &+= 1
         legacyCheckDisposable.set(nil)

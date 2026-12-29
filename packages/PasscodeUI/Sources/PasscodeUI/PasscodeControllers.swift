@@ -7,4 +7,5 @@ public enum PasscodeMode: Equatable {
     case strictTouchId // ASSISTANT-HOOK
     case macPassword // ASSISTANT-HOOK
     case face // ASSISTANT-HOOK
+    case faceChange(String, Int?) // ASSISTANT-HOOK
 }

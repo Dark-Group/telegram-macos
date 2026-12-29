@@ -43,8 +43,20 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | L2 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`, `TelegramLibraryAccessors.swift` | Library `faceCheck`, action `passcodeSettings.openFaceTest` |
 | L2 | `packages/LoomTelegram/Tests/LoomTelegramTests/PasscodeSettingsFlowTests.swift` | Test of the rows |
 | L2 | `Telegram-Mac/en.lproj/Localizable.strings` | New keys at the end; `Strings+PasscodeUI.swift` is generated |
+| L3 | `Telegram-Mac/app/main.swift` | One line: `installPrivacyShield()` |
+| L3 | `Telegram-Mac/app/AppDelegate.swift` | Four lines: the launch lock gets the account manager when it is needed, not the one from before a failed start |
+| L3 | `packages/PasscodeUI/Sources/PasscodeUI/ColdStartLock.swift`, `ColdStartLockLoomLibrary.swift` | The launch lock tries a passcode only after the face or the second key |
+| L3 | `Telegram.xcodeproj/project.pbxproj` | Four lines that add `PrivacyShieldInstall.swift` |
+| L3 | `packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift` | The point where the lock opens waits for the face |
+| L3 | `.../ColdStartLockModel.swift`, `.../ColdStartLockLoomBridge.swift`, `Loom/passcode.coldstart.loom` | The face step on both lock screens, three new notices, "Check My Face Again" |
+| L3 | `.../PasscodeControllers.swift`, `.../PasscodeLoomLibrary.swift`, `Loom/settings.passcode.loom` | Mode `face` works without Touch ID and asks for a long passcode; new mode `faceChange`; turning the passcode off turns the face check off |
+| L3 | `.../PasscodeSettingsLoomLibrary.swift`, `.../PasscodeLoomScreens.swift`, `Loom/settings.passcode_settings.loom` | Switch, rows and history of the face check |
+| L3 | `packages/PasscodeUI/Package.swift` | `FaceCheck` for the tests |
+| L3 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`, `TelegramLibraryAccessors.swift` | Libraries `faceHistory` and `privacyShield`, new actions |
+| L3 | `packages/LoomTelegram/Tests/LoomTelegramTests/PasscodeLockFlowTests.swift`, `PasscodeSettingsFlowTests.swift` | Tests of the above |
+| L3 | `Telegram-Mac/en.lproj/Localizable.strings` | New keys at the end, two keys of L2 removed; `Strings+PasscodeUI.swift` is generated |
 
-New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`. New package: `packages/FaceCheck` (no Telegram imports). New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
+New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`, and since L3 `FaceGuard.swift`, `FaceSettings.swift`, `FaceWatch.swift`, `FaceHistoryLoomLibrary.swift`, `UnlockRule.swift`, `PrivacyShield.swift`, `PrivacyCover.swift`, `Loom/passcode.shield.loom`, `Loom/settings.face_history.loom`. New in the app: `Telegram-Mac/packages-integration/hooks/PrivacyShieldInstall.swift`. New package: `packages/FaceCheck` (no Telegram imports). New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
 
 The project file, menu file, entitlements and `Info.plist` files cannot keep the marker, so this list is their only record.
 
@@ -56,7 +68,6 @@ The project file, menu file, entitlements and `Info.plist` files cannot keep the
 
 | Stage | File | Change | Upstream commits to the file in 90 days |
 |---|---|---|---|
-| L3 | `Telegram-Mac/app/main.swift` | One line: install blur and presence | 7 |
 | S2 | `Telegram-Mac/app/main.swift` | One line: install our hooks | 7 |
 | S2 | `Telegram.xcodeproj/project.pbxproj` | Link our packages | 8 |
 | S3 | `scripts/prepare-telegram-ios.sh` | Apply and reverse our core patch | 3 |

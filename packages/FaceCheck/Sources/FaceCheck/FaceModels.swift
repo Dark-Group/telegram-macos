@@ -38,9 +38,17 @@ public final class FaceModels {
     private let screens: MLModel
     private let head: Head?
 
+    private static func files(in folder: URL, _ recognition: Recognition) -> [URL] {
+        return [recognition.rawValue, "live", "screen"].map { folder.appendingPathComponent("\($0).mlmodelc") }
+    }
+
+    public static func areInstalled(in folder: URL, recognition: Recognition = .accurate) -> Bool {
+        return files(in: folder, recognition).allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     public init(folder: URL, recognition: Recognition = .accurate, units: MLComputeUnits = .cpuOnly) throws {
-        let files = [recognition.rawValue, "live", "screen"].map { folder.appendingPathComponent("\($0).mlmodelc") }
-        guard files.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else {
+        let files = Self.files(in: folder, recognition)
+        guard Self.areInstalled(in: folder, recognition: recognition) else {
             throw Failure.missing
         }
         let configuration = MLModelConfiguration()
@@ -49,7 +57,7 @@ public final class FaceModels {
         liveness = try MLModel(contentsOf: files[1], configuration: configuration)
         screens = try MLModel(contentsOf: files[2], configuration: configuration)
         head = try Self.head(folder.appendingPathComponent("live-head.json"))
-        digest = try Self.digest(of: files[0])
+        digest = try Self.digest(of: files, head: folder.appendingPathComponent("live-head.json"))
     }
 
     func warmUp() throws {
@@ -107,11 +115,12 @@ public final class FaceModels {
         return head
     }
 
-    private static func digest(of model: URL) throws -> Data {
+    private static func digest(of models: [URL], head: URL) throws -> Data {
         var hash = SHA256()
-        for file in ["model.mil", "weights/weight.bin"] {
-            hash.update(data: try Data(contentsOf: model.appendingPathComponent(file), options: .mappedIfSafe))
+        for file in models.flatMap({ model in ["model.mil", "weights/weight.bin"].map { model.appendingPathComponent($0) } }) {
+            hash.update(data: Data(SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe))))
         }
+        if FileManager.default.fileExists(atPath: head.path) { hash.update(data: try Data(contentsOf: head)) }
         return Data(hash.finalize())
     }
 }

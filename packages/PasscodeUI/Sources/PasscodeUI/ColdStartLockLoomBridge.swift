@@ -44,7 +44,22 @@ enum ColdStartLockLoomBridge {
         libraries.implementAction("coldStartLock.touchId") { _, _ in
             model.touchIdImpl()
         }
+        libraries.implementAction("coldStartLock.stopFace") { _, _ in // ASSISTANT-HOOK
+            model.stopFace()
+        }
+        libraries.implementAction("coldStartLock.retryFace") { _, _ in // ASSISTANT-HOOK
+            model.retryFace()
+        }
         return libraries
+    }
+
+    static func record(_ face: FacePrompt) -> Value { // ASSISTANT-HOOK
+        return .record([
+            "hint": .string(face.hint),
+            "action": face.action.map(Value.string) ?? .null,
+            "light": .bool(face.needsLight),
+            "miss": face.miss.map(Value.string) ?? .null,
+        ])
     }
 
     static func record(_ model: ColdStartLockModel) -> Value {
@@ -57,6 +72,7 @@ enum ColdStartLockLoomBridge {
             "canRetry": .bool(model.retry != nil),
             "notice": model.notice.map { .string($0.rawValue) } ?? .null, // ASSISTANT-HOOK
             "wait": .int(model.waitSeconds), // ASSISTANT-HOOK
+            "face": model.face.map(record) ?? .null, // ASSISTANT-HOOK
             "actions": .list(model.actions.map { .string($0.kind.rawValue) }),
         ])
     }

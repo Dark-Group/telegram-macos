@@ -1,0 +1,68 @@
+title "Passcode.Face.History"
+meta sensitive = true
+meta ready = "data"
+
+import faceHistory
+import format
+import passcodeSettings
+import ui
+
+state data = ["ready": false, "count": 0, "events": []] from faceHistory.state()
+state onlySuspicious = false
+state opened = ""
+
+func shown() = onlySuspicious ? data.events.filter(e => e.suspicious) : data.events
+func tint(event) = event.suspicious ? "red" : (event.outcome == "user" ? "text" : "secondary")
+
+on filterPicked(id) { onlySuspicious = id == "suspicious" }
+on clearConfirmed() { passcodeSettings.changeFace("clearHistory") }
+
+component EventRow(event, isOpen) {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 12, alignment: .center) {
+            if event.picture {
+                Media("faceHistory:" + event.id).frame(width: 96, height: 54).accessibility(role: "none")
+            } else {
+                Rect().background(.secondary, opacity: 0.15).cornerRadius(10).frame(width: 96, height: 54).accessibility(role: "none")
+            }
+            VStack(spacing: 3, alignment: .leading) {
+                Text(l10n("Passcode.Face.Outcome." + event.outcome)).font(.row).color(tint(event)).lineLimit(2)
+                Text(l10n("Passcode.Face.Place." + event.place) + " · " + format.dateTime(event.date)).font(.body).color(.secondary).lineLimit(1)
+            }.grow()
+        }.fillWidth()
+        if isOpen && event.picture {
+            Media("faceHistory:" + event.id).fillWidth().frame(height: 320).accessibility(role: "none")
+        }
+    }.padding(h: 14, top: 8, bottom: 8).fillWidth().pressColor(.highlight).id("event-" + event.id)
+        .onTap { opened = isOpen ? "" : event.id }
+}
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card {
+            Row(id: "filter") {
+                RowTitle(text: l10n("Passcode.Face.History.Show"))
+                Spacer()
+                RowValue(text: l10n(onlySuspicious ? "Passcode.Face.History.Suspicious" : "Passcode.Face.History.All"))
+            }.onTap { ui.menu("filterPicked", [["title": l10n("Passcode.Face.History.All"), "id": "all"], ["title": l10n("Passcode.Face.History.Suspicious"), "id": "suspicious"]]) }
+            if data.count > 0 {
+                RowSeparator()
+                ActionRow(title: l10n("Passcode.Face.History.Clear"), id: "clear", color: "red").onTap { ui.confirm("clearConfirmed", l10n("Passcode.Face.History.Clear"), l10n("Passcode.Face.History.ClearInfo"), l10n("Passcode.Face.History.Clear")) }
+            }
+        }
+        Footer(text: l10n("Passcode.Face.History.Info"), tight: true)
+        SectionGap()
+        if isEmpty(shown()) {
+            Text(l10n("Passcode.Face.History.Empty")).font(.row).color(.secondary).textAlign(.center).fillWidth().padding(20).id("empty")
+        } else {
+            Card {
+                for event, i in shown() key event.id {
+                    if i > 0 { RowSeparator() }
+                    EventRow(event: event, isOpen: opened == event.id)
+                }
+            }
+        }
+        SectionGap()
+    }
+}

@@ -18,6 +18,10 @@ public final class FaceReader {
     }
 
     public func read(_ image: FaceFrame) throws -> FaceReading {
+        return try read(image, most: 1).first ?? FaceReading(faces: 0, frame: image.size)
+    }
+
+    func read(_ image: FaceFrame, most: Int) throws -> [FaceReading] {
         let frame = image.size
         let handler = VNImageRequestHandler(cvPixelBuffer: image.buffer)
         let rectangles = VNDetectFaceRectanglesRequest()
@@ -25,25 +29,24 @@ public final class FaceReader {
         try handler.perform([rectangles])
         let found = (rectangles.results ?? []).sorted { $0.boundingBox.height > $1.boundingBox.height }
         guard let largest = found.first else {
-            return FaceReading(faces: 0, frame: frame)
+            return []
         }
         let faces = found.filter { $0.boundingBox.height > largest.boundingBox.height * Self.secondFaceShare }.count
-        let landmarks = VNDetectFaceLandmarksRequest()
-        landmarks.revision = VNDetectFaceLandmarksRequestRevision3
-        landmarks.inputFaceObservations = [largest]
-        try handler.perform([landmarks])
-        let box = VNImageRectForNormalizedRect(largest.boundingBox, Int(frame.width), Int(frame.height))
-        guard let points = landmarks.results?.first?.landmarks, let anchors = Self.anchors(points, frame: frame) else {
-            return FaceReading(faces: 0, frame: frame)
+        return try found.prefix(most).compactMap { face in
+            let landmarks = VNDetectFaceLandmarksRequest()
+            landmarks.revision = VNDetectFaceLandmarksRequestRevision3
+            landmarks.inputFaceObservations = [face]
+            try handler.perform([landmarks])
+            guard let points = landmarks.results?.first?.landmarks, let anchors = Self.anchors(points, frame: frame) else { return nil }
+            return FaceReading(
+                faces: faces,
+                face: VNImageRectForNormalizedRect(face.boundingBox, Int(frame.width), Int(frame.height)),
+                frame: frame,
+                anchors: anchors,
+                turn: anchors.turn,
+                lift: anchors.lift
+            )
         }
-        return FaceReading(
-            faces: faces,
-            face: box,
-            frame: frame,
-            anchors: anchors,
-            turn: anchors.turn,
-            lift: anchors.lift
-        )
     }
 
     private static func anchors(_ face: VNFaceLandmarks2D, frame: CGSize) -> FaceAnchors? {

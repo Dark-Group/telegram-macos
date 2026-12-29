@@ -238,4 +238,16 @@ final class FaceSessionTests: XCTestCase {
         show(&session, 20) { moving(.right) }
         XCTAssertEqual(session.verdict, .accepted)
     }
+
+    func testPresenceIsEasierToMatchThanAnUnlockButStillWantsALiveFace() {
+        for (likeness, live, screen, expected) in [(0.45, 0.95, 0.02, FaceVerdict.accepted), (0.45, 0.1, 0.02, .lookedFake), (0.45, 0.95, 0.6, .lookedFake), (0.2, 0.95, 0.02, .stranger)] {
+            var session = FaceSession(.presence, limits: FaceLimits(), action: .left)
+            show(&session, 100) { calm(likeness: likeness, live: live, screen: screen) }
+            XCTAssertEqual(session.verdict, expected)
+            time = 0
+        }
+        var quick = quick()
+        show(&quick, 100) { calm(likeness: 0.45) }
+        XCTAssertEqual(quick.verdict, .stranger)
+    }
 }

@@ -72,7 +72,7 @@ on done() {
 on verified(valid, spareKey) {
     busy = false
     if !editedDuringRequest {
-        if valid && mode == "touchId" && !spareKey && !needsSpareKey {
+        if valid && (mode == "touchId" || mode == "face") && !spareKey && !needsSpareKey {
             needsSpareKey = true
             ui.focus("new")
         } else if valid {
@@ -228,7 +228,9 @@ component PasscodeForm() {
     } else if mode == "macPassword" {
         Footer(text: l10n("PasscodeController.MacPassword.Info"), bold: false)
     } else if mode == "face" {
-        Footer(text: l10n("PasscodeController.Face.Info"), bold: false)
+        Footer(text: l10n(needsSpareKey ? "PasscodeController.TouchId.SpareKey" : "PasscodeController.Face.Info"), bold: false)
+    } else if mode == "faceChange" {
+        Footer(text: l10n("PasscodeController.FaceChange.Info"), bold: false)
     } else {
         if mode == "disable" && walletProtectionEnabled {
             Footer(text: l10n("PasscodeController.WalletDisableWarning"), bold: false)

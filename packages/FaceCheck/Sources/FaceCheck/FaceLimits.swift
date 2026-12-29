@@ -1,6 +1,7 @@
 public struct FaceLimits: Codable, Equatable {
     public var match = 0.5
     public var matchWhileMoving = 0.4
+    public var matchForPresence = 0.4
     public var live = 0.5
     public var screen = 0.1
     public var screenLooks = 3
@@ -25,6 +26,14 @@ public struct FaceLimits: Codable, Equatable {
     public var quickTime = 3.0
 
     public init() {
+    }
+
+    func suited(to kind: FaceCheckKind) -> FaceLimits {
+        guard kind == .presence else { return self }
+        var limits = self
+        limits.match = matchForPresence
+        limits.matchWhileMoving = matchForPresence
+        return limits
     }
 
     var forMistakes: FaceLimits {

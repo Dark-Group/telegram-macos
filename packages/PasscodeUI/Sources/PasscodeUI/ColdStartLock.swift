@@ -35,7 +35,7 @@ final class ColdStartLock {
     private var resetConfirmationDismiss: (() -> Void)?
     private let biometricUnlock: BiometricUnlock // ASSISTANT-HOOK
 
-    init(accountManager: AccountManager<TelegramAccountManagerTypes>?, status: AppEncryptionStatus, passcode: AppPasscodeState, checkNextValue: @escaping (String) -> AppEncryptionStatus, retry: @escaping () -> AppEncryptionStatus, passcodeState: @escaping () -> AppPasscodeState, quit: @escaping () -> Void, logoutImpl:@escaping()->Signal<Bool, NoError>) {
+    init(accountManager: @escaping () -> AccountManager<TelegramAccountManagerTypes>?, status: AppEncryptionStatus, passcode: AppPasscodeState, checkNextValue: @escaping (String) -> AppEncryptionStatus, retry: @escaping () -> AppEncryptionStatus, passcodeState: @escaping () -> AppPasscodeState, quit: @escaping () -> Void, logoutImpl:@escaping()->Signal<Bool, NoError>) {
         self.initialStatus = status
         self.passcode = passcode
         self.checkNextValue = checkNextValue
@@ -68,7 +68,9 @@ final class ColdStartLock {
                 return
             }
             let checkNextValue = self.checkNextValue
-            self.performVerification({ checkNextValue(value) }, submittedPasscode: true)
+            let retry = self.retry // ASSISTANT-HOOK
+            let isCleared = self.biometricUnlock.isCleared // ASSISTANT-HOOK
+            self.performVerification({ isCleared ? checkNextValue(value) : retry() }, submittedPasscode: true) // ASSISTANT-HOOK
         }
 
         Logger.shared.log("ColdStartLock", "shown: status \(initialStatus.rawValue), passcode \(passcode.rawValue)")
@@ -108,6 +110,7 @@ final class ColdStartLock {
             lockModel.hideRecovery()
             unlocked = true
         case .passcode:
+            biometricUnlock.prepare() // ASSISTANT-HOOK
             lockModel.isLogoutVisible = true
             lockModel.setVerifying(false, animated: false)
             lockModel.hideRecovery()

@@ -2,28 +2,94 @@ title "Passcode.Face"
 meta ready = "data"
 
 import faceCheck
+import motion
 import ui
 
-state data = ["hasTemplate": false, "running": false, "hint": "find", "action": nil, "pose": nil, "progress": 0, "likeness": 0, "live": 0, "verdict": nil, "saved": false, "failure": nil, "seconds": 0, "remaining": 0, "results": []] from faceCheck.state()
+state data = ["hasTemplate": false, "running": false, "hint": "find", "action": nil, "pose": nil, "right": false, "progress": 0, "likeness": 0, "live": 0, "verdict": nil, "saved": false, "failure": nil, "seconds": 0, "remaining": 0, "results": []] from faceCheck.state()
+state reduce = false from motion.reduced()
 
-func hintText(hint) = l10n("Passcode.Face.Hint." + hint)
-func poseText(pose) = l10n("Passcode.Face.Pose." + pose)
-func status() = data.failure != nil ? l10n("Passcode.Face.Failure." + data.failure) : (data.running ? (data.hint == "hold" && data.pose != nil ? poseText(data.pose) : hintText(data.hint)) : (data.saved ? l10n("Passcode.Face.Saved") : l10n(data.hasTemplate ? "Passcode.Face.Ready" : "Passcode.Face.Info")))
+func good() = color(light: "#28A745", dark: "#30D158")
+func careful() = color(light: "#F08C00", dark: "#FF9F0A")
+func bad() = color(light: "#E5342B", dark: "#FF453A")
+func calm() = color(light: "#C7CDD4", dark: "#46505C")
+
+func poseIndex(pose) = pose == "straight" ? 0 : (pose == "left" ? 1 : (pose == "right" ? 2 : (pose == "up" ? 3 : (pose == "down" ? 4 : 5))))
+func current() = data.running && data.pose != nil ? poseIndex(data.pose) : -1
+func isLearned() = data.saved || (!data.running && data.hasTemplate && data.failure == nil)
+func share(index) = isLearned() ? 1 : (data.running ? max(0, min(1, data.progress * 5 - index)) : 0)
+func isMoving() = data.running && data.hint == "hold" && !data.right
+func tone() = data.failure != nil ? bad() : (isLearned() ? good() : (!data.running ? calm() : (data.hint == "hold" ? (data.right ? good() : "accent") : careful())))
+func inkTone() = data.failure == nil && !data.running && !isLearned() ? "text" : tone()
+func status() = data.failure != nil ? l10n("Passcode.Face.Failure." + data.failure) : (data.running ? l10n(data.hint == "hold" && !data.right && data.pose != nil ? "Passcode.Face.Pose." + data.pose : "Passcode.Face.Hint." + data.hint) : l10n(data.saved ? "Passcode.Face.Saved" : (data.hasTemplate ? "Passcode.Face.Ready" : "Passcode.Face.Info")))
+
+func arc(pose) =
+    pose == "left" ? "M0 0 L0 0 M53.9 266.1 C-4.6 207.5 -4.6 112.5 53.9 53.9 M320 320 L320 320" :
+    pose == "up" ? "M0 0 L0 0 M53.9 53.9 C112.5 -4.6 207.5 -4.6 266.1 53.9 M320 320 L320 320" :
+    pose == "right" ? "M0 0 L0 0 M266.1 53.9 C324.6 112.5 324.6 207.5 266.1 266.1 M320 320 L320 320" :
+    "M0 0 L0 0 M266.1 266.1 C207.5 324.6 112.5 324.6 53.9 266.1 M320 320 L320 320"
+func arrowPath(pose) =
+    pose == "left" ? "M22 4 L6 20 L22 36" :
+    pose == "right" ? "M6 4 L22 20 L6 36" :
+    pose == "up" ? "M4 22 L20 6 L36 22" : "M4 6 L20 22 L36 6"
 
 on removeConfirmed() { faceCheck.remove() }
 
+component Ticks(pose, tint, length, start = 0, end = 1) {
+    Path(arc(pose)).border(tint, length).dash([3, 6.42]).stroke(start: start, end: end).frame(width: 320, height: 320)
+}
+
+component Side(pose, index) {
+    let isCurrent = current() == index
+    let isPulsing = isCurrent && !reduce
+    ZStack {
+        Ticks(pose: pose, tint: isCurrent ? tone() : calm(), length: isCurrent ? 24 : 16)
+            .keyframes(opacity: isPulsing ? [0.4, 1, 0.4] : [1, 1], duration: 1.2, repeat: isPulsing)
+        if share(index) > 0 {
+            Ticks(pose: pose, tint: good(), length: 28, end: share(index)).animation(duration: 0.25)
+        }
+    }.frame(width: 348, height: 348).id("side-" + pose)
+}
+
+component Arrow(pose) {
+    let across = pose == "left" ? -1 : (pose == "right" ? 1 : 0)
+    let down = pose == "up" ? -1 : (pose == "down" ? 1 : 0)
+    ZStack(alignment: pose == "left" ? .leading : (pose == "right" ? .trailing : (pose == "up" ? .top : .bottom))) {
+        Path(arrowPath(pose)).border(tone(), 7).lineCap("round").lineJoin("round").frame(width: across == 0 ? 40 : 28, height: across == 0 ? 28 : 40)
+            .keyframes(x: reduce ? [0, 0] : [0, 10 * across, 0], y: reduce ? [0, 0] : [0, 10 * down, 0], duration: 0.9, repeat: !reduce)
+    }.frame(width: 440, height: 436).id("arrow")
+}
+
+component Person() {
+    VStack(spacing: 10, alignment: .center) {
+        Circle().background(calm()).frame(width: 84, height: 84)
+        Rect().background(calm()).cornerRadius(topLeading: 70, topTrailing: 70).frame(width: 150, height: 74)
+    }.offset(y: 26)
+}
+
 SettingsScreen {
     SectionGap()
-    ZStack(alignment: .bottom) {
-        Media("faceCheck:preview").fillWidth().fillHeight().accessibility(role: "none")
-        if data.running {
-            ZStack(alignment: .leading) {
-                Rect().fillWidth().frame(height: 4).background(.white, opacity: 0.3).cornerRadius(2)
-                Rect().frame(width: "\(data.progress * 100)%", height: 4).background(.accent).cornerRadius(2)
-            }.fillWidth().margin(leading: 20, trailing: 20, bottom: 14)
+    ZStack {
+        for pose, i in ["left", "right", "up", "down"] key pose {
+            Side(pose: pose, index: i + 1)
         }
-    }.frame(height: 340).fillWidth().margin(leading: 20, trailing: 20)
-    Text(status()).font(size: 18, weight: .semibold).color(data.failure != nil ? .red : .text).textAlign(.center).fillWidth().padding(h: 30, top: 14, bottom: 14).id("status")
+        ZStack {
+            Circle().background(.card).frame(width: 276, height: 276)
+            if data.running {
+                Media("faceCheck:preview").frame(width: 276, height: 276).accessibility(role: "none")
+            } else if !isLearned() {
+                Person()
+            }
+            if isLearned() {
+                Circle().background(good(), opacity: 0.92).frame(width: 104, height: 104).id("learned")
+                Path("M4 13 L10 19 L22 6").border(.white, 9).lineCap("round").lineJoin("round").frame(width: 48, height: 38)
+            }
+        }.frame(width: 276, height: 276).cornerRadius(138).clip()
+        Circle().border(tone(), 4).frame(width: 282, height: 282).colorAnimation(duration: 0.2, curve: "easeOut").id("tone").accessibility(role: "none")
+        if isMoving() && data.pose != "straight" {
+            Arrow(pose: data.pose)
+        }
+    }.frame(height: 456).fillWidth()
+    Text(status()).font(size: 20, weight: .semibold).color(inkTone()).textAlign(.center).fillWidth().padding(h: 30, bottom: 24).id("status")
     Card {
         if data.running {
             ActionRow(title: l10n("Passcode.Face.Stop"), id: "stop").onTap { faceCheck.stop() }

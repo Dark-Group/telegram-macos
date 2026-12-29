@@ -59,6 +59,7 @@ struct PasscodeGuardSettings: Codable, Equatable {
     var touchId = TouchIdMode.off
     var fingerprints: Data?
     var attempts = PasscodeAttempts()
+    var face = FaceGuard()
 
     init() {
     }
@@ -70,6 +71,13 @@ struct PasscodeGuardSettings: Codable, Equatable {
         attempts.failures = max(0, try container.decode(Int32.self, forKey: "f"))
         attempts.boot = try container.decode(String.self, forKey: "b")
         attempts.failedAt = try container.decode(Int64.self, forKey: "s")
+        face.isOn = try container.decodeIfPresent(Int32.self, forKey: "fo") == 1
+        face.seal = try container.decodeIfPresent(Data.self, forKey: "fs")
+        face.blursOnLeave = try container.decodeIfPresent(Int32.self, forKey: "fb") != 0
+        face.checksPresence = try container.decodeIfPresent(Int32.self, forKey: "fp") != 0
+        face.interval = try container.decodeIfPresent(Int32.self, forKey: "fi") ?? face.interval
+        face.lockAfter = try container.decodeIfPresent(Int32.self, forKey: "fl") ?? face.lockAfter
+        face.keepDays = try container.decodeIfPresent(Int32.self, forKey: "fk") ?? face.keepDays
     }
 
     func encode(to encoder: Encoder) throws {
@@ -79,6 +87,13 @@ struct PasscodeGuardSettings: Codable, Equatable {
         try container.encode(attempts.failures, forKey: "f")
         try container.encode(attempts.boot, forKey: "b")
         try container.encode(attempts.failedAt, forKey: "s")
+        try container.encode(Int32(face.isOn ? 1 : 0), forKey: "fo")
+        try container.encodeIfPresent(face.seal, forKey: "fs")
+        try container.encode(Int32(face.blursOnLeave ? 1 : 0), forKey: "fb")
+        try container.encode(Int32(face.checksPresence ? 1 : 0), forKey: "fp")
+        try container.encode(face.interval, forKey: "fi")
+        try container.encode(face.lockAfter, forKey: "fl")
+        try container.encode(face.keepDays, forKey: "fk")
     }
 
     static let key = applicationSpecificPreferencesKey(1001)
@@ -90,10 +105,11 @@ struct PasscodeGuardSettings: Codable, Equatable {
 
 final class PasscodeGuardStore {
     private let accountManager: AccountManager<TelegramAccountManagerTypes>?
-    private var unsaved = PasscodeGuardSettings()
+    private var unsaved: PasscodeGuardSettings
 
-    init(_ accountManager: AccountManager<TelegramAccountManagerTypes>?) {
+    init(_ accountManager: AccountManager<TelegramAccountManagerTypes>?, unsaved: PasscodeGuardSettings = PasscodeGuardSettings()) {
         self.accountManager = accountManager
+        self.unsaved = unsaved
     }
 
     func update<Result>(_ change: @escaping (inout PasscodeGuardSettings) -> Result, completion: @escaping (Result) -> Void = { _ in }) {

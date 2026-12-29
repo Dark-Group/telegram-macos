@@ -27,6 +27,8 @@ extension PasscodeMode {
             return ("macPassword", "PasscodeController.MacPassword.Title", .settingsPrivacyPasscodeSetup)
         case .face: // ASSISTANT-HOOK
             return ("face", "PasscodeController.Face.Title", .settingsPrivacyPasscodeSetup)
+        case .faceChange: // ASSISTANT-HOOK
+            return ("faceChange", "PasscodeController.Face.Title", .settingsPrivacyPasscodeSetup)
         }
     }
 }
@@ -50,9 +52,9 @@ public enum PasscodeLoomLibrary {
         let rootPath = (sharedContext.accountManager.basePath as NSString).deletingLastPathComponent
         let verification = PasscodeVerification()
         let accountManager = sharedContext.accountManager
-        var needsSpareKey = mode == .strictTouchId // ASSISTANT-HOOK
+        var needsSpareKey = mode == .strictTouchId || mode == .face // ASSISTANT-HOOK
         if mode == .change { // ASSISTANT-HOOK
-            PasscodeGuardStore(accountManager).update({ $0.touchId == .strict }, completion: { needsSpareKey = $0 })
+            PasscodeGuardStore(accountManager).update({ $0.touchId == .strict || $0.face.isOn }, completion: { needsSpareKey = $0 })
         }
 
         libraries.implementAction("passcode.checkNew") { args, call in
@@ -133,13 +135,19 @@ public enum PasscodeLoomLibrary {
                 }
             case .face: // ASSISTANT-HOOK
                 operation = { completion in
-                    guard #available(macOS 10.15, *) else {
-                        completion(.failure(.touchIdUnavailable))
-                        return
+                    StrictTouchId.confirm(current, accountManager: accountManager) { error in
+                        if let error {
+                            completion(.failure(error))
+                        } else if replacement.isEmpty {
+                            completion(.success(()))
+                        } else {
+                            hooks.passcodeChanged(current, replacement, completion)
+                        }
                     }
-                    StrictTouchId.confirm(current, rootPath: rootPath) { error in
-                        completion(error.map { .failure($0) } ?? .success(()))
-                    }
+                }
+            case .faceChange: // ASSISTANT-HOOK
+                operation = { completion in
+                    StrictTouchId.isRight(current, rootPath: rootPath) { completion($0 ? .success(()) : .failure(.invalidCode)) }
                 }
             }
 
@@ -164,8 +172,21 @@ public enum PasscodeLoomLibrary {
                             commit(sharedContext: sharedContext, mode: mode, replacement: replacement) {
                                 call.send(event, [.string("saved"), .int(0)])
                             }
-                        case .walletProtection, .walletBiometrics, .macPassword, .face:
+                        case .walletProtection, .walletBiometrics, .macPassword:
                             call.send(event, [.string("saved"), .int(0)])
+                        case .face: // ASSISTANT-HOOK
+                            if replacement.isEmpty {
+                                call.send(event, [.string("saved"), .int(0)])
+                            } else {
+                                commit(sharedContext: sharedContext, mode: .change, replacement: replacement) {
+                                    call.send(event, [.string("saved"), .int(0)])
+                                }
+                            }
+                        case let .faceChange(name, value): // ASSISTANT-HOOK
+                            guard let change = FaceChange(name, value: value) else { return }
+                            FaceSettings.commit(change, accountManager: accountManager) {
+                                call.send(event, [.string("saved"), .int(0)])
+                            }
                         case .strictTouchId: // ASSISTANT-HOOK
                             guard #available(macOS 10.15, *) else { return }
                             let turnOn = {
@@ -226,6 +247,7 @@ public enum PasscodeLoomLibrary {
                 StrictTouchId.passcodeChanged(replacement, accountManager: sharedContext.accountManager)
             case .disable:
                 StrictTouchId.turnOff(sharedContext.accountManager) // ASSISTANT-HOOK
+                FaceSettings.commit(.off, accountManager: sharedContext.accountManager) // ASSISTANT-HOOK
                 Analytics.shared.send(AnalyticsEvents.settingsChange(.privacyPasscode(.disabled)))
             default:
                 break

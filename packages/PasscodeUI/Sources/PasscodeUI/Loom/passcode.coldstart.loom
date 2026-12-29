@@ -10,7 +10,7 @@ meta closable = false
 import coldStartLock
 import ui
 
-state lock = ["coldStart": false, "logout": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false, "actions": [], "notice": nil, "wait": 0] from coldStartLock.state()
+state lock = ["coldStart": false, "logout": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false, "actions": [], "notice": nil, "wait": 0, "face": nil] from coldStartLock.state()
 state look = ["bubbled": false, "sameColors": false] from coldStartLock.appearance()
 
 func usesServiceLinkStyle(look) = look.backgroundMode == "gradient" || look.backgroundMode == "background" || look.sameColors == false
@@ -31,7 +31,11 @@ func noticeText(notice, wait) =
     wait >= 60 ? l10n("Passcode.Lock.WaitMinutes", ceil(wait / 60)) :
     wait > 0 ? l10n("Passcode.Lock.WaitSeconds", wait) :
     notice == "touchIdNeedsPasscode" ? l10n("Passcode.Lock.TouchIdNeedsPasscode") :
+    notice == "faceNeedsPasscode" ? l10n("Passcode.Lock.FaceNeedsPasscode") :
+    notice == "faceNeedsFinger" ? l10n("Passcode.Lock.FaceNeedsFinger") :
+    notice == "faceNeedsBoth" ? l10n("Passcode.Lock.FaceNeedsBoth") :
     notice == "touchIdUnavailable" ? l10n("Passcode.Lock.TouchIdUnavailable") : ""
+func faceGaveUp(notice) = notice == "faceNeedsPasscode" || notice == "faceNeedsFinger" || notice == "faceNeedsBoth"
 func recoveryActionTitle(kind) = l10n(kind == "reset" ? "ColdStart.Recovery.Reset" : "AppDelegate.Quit")
 
 on lockRejected() {
@@ -106,6 +110,21 @@ component TouchIdBlock() {
     }.frame(width: 240, height: 76).margin(top: 10)
 }
 
+func faceText(face) =
+    face.action != nil ? l10n("Passcode.Face.Action." + face.action) :
+    face.miss != nil && face.hint == "find" ? l10n("Passcode.Face.Miss." + face.miss) :
+    l10n("Passcode.Face.Hint." + face.hint)
+func faceArrow(action) = action == "left" ? "←" : (action == "right" ? "→" : (action == "up" ? "↑" : "•"))
+
+component FacePanel(face) {
+    VStack(spacing: 10, alignment: .center) {
+        Text(faceArrow(face.action)).font(size: 72, weight: .bold).color(face.light ? "#000000" : "text").textAlign(.center).frame(height: 84).id("faceArrow").accessibility(role: "none")
+        Text(faceText(face)).font(size: 20, weight: .semibold).color(face.light ? "#000000" : "text").textAlign(.center).frame(maxWidth: 320).id("faceText")
+        TextButton(title: l10n("Alert.Cancel"), size: 13, color: face.light ? "#000000" : "accent", padH: 8, height: 28, scale: 1.03).id("stopFace").margin(top: 8)
+            .onTap { coldStartLock.stopFace() }
+    }.padding(h: 24, top: 12, bottom: 16).background(face.light ? "#FFFFFF" : "background").cornerRadius(20).pixelCenter()
+}
+
 component RecoveryPanel(text, retry, actions) {
     VStack(spacing: 0, alignment: .center) {
         Text(text).font(size: 13).color(.secondary).textAlign(.center).frame(maxWidth: 360).padding(h: pageInset).id("recovery")
@@ -129,7 +148,16 @@ ZStack {
     } else {
         Rect().background(.emptyChatBackground).id("background").fillWidth().fillHeight().accessibility(role: "none")
     }
-    if lock.recovery == nil {
+    if lock.face != nil && lock.face.light {
+        Rect().background("#FFFFFF").id("faceLight").fillWidth().fillHeight().accessibility(role: "none")
+    }
+    if lock.recovery == nil && lock.face != nil {
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            FacePanel(face: lock.face)
+            Spacer()
+        }.fillWidth().fillHeight()
+    } else if lock.recovery == nil {
         VStack(spacing: 0, alignment: .center) {
             Spacer()
             if lock.touchId {
@@ -138,6 +166,10 @@ ZStack {
             PasscodeEntry(verifying: lock.verifying)
             if noticeText(lock.notice, lock.wait) != "" {
                 LockNotice(text: noticeText(lock.notice, lock.wait), bubbled: look.bubbled)
+            }
+            if faceGaveUp(lock.notice) {
+                TextButton(title: l10n("Passcode.Lock.FaceAgain"), size: 13, color: "accent", padH: 8, height: 28, scale: 1.03).id("retryFace").margin(top: 6)
+                    .onTap { coldStartLock.retryFace() }
             }
             if lock.touchId {
                 TouchIdBlock()
