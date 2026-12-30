@@ -30,7 +30,7 @@ public final class ArchiveStore {
     private let photoFiles: ArchivePhotoFiles
     private let mostPhotoBytes: Int64
     private var keepDays: Int?
-    private let database: ArchiveDatabase
+    let database: ArchiveDatabase
     private var purgedAt: Int64 = 0
 
     public init(directory: URL, key: Data, keepDays: Int?, mostPhotoBytes: Int64 = ArchiveStore.mostPhotoBytes, now: Date = Date()) throws {
@@ -312,6 +312,8 @@ public final class ArchiveStore {
             try database.run("DELETE FROM message_version WHERE saved_at < ?", with: [limit])
             try database.run("DELETE FROM deletion WHERE noticed_at < ?", with: [limit])
             try database.run("DELETE FROM pause WHERE ended < ?", with: [limit])
+            try database.run("DELETE FROM warning WHERE shown_at < ?", with: [limit])
+            try database.run("DELETE FROM reminder WHERE done_at < ?1 OR due_at < ?1", with: [limit])
             try database.run("DELETE FROM photo WHERE version NOT IN (SELECT id FROM message_version)", with: [])
         }
         removeLostPhotoFiles()
@@ -327,7 +329,7 @@ public final class ArchiveStore {
         return try database.run(sql, with: []).first?.first as? Int ?? 0
     }
 
-    private func transaction<Result>(_ work: () throws -> Result) throws -> Result {
+    func transaction<Result>(_ work: () throws -> Result) throws -> Result {
         try database.run("BEGIN IMMEDIATE", with: [])
         do {
             let result = try work()
@@ -339,7 +341,7 @@ public final class ArchiveStore {
         }
     }
 
-    private static func seconds(_ date: Date) -> Int64 {
+    static func seconds(_ date: Date) -> Int64 {
         return Int64(date.timeIntervalSince1970)
     }
 
@@ -401,11 +403,15 @@ public final class ArchiveStore {
             ) WITHOUT ROWID
             """,
             "PRAGMA user_version = 1",
-        ] {
+        ] + warningTables + reminderTables {
             try database.run(sql, with: [])
         }
         if try database.run("SELECT 1 FROM pragma_table_info('message_version') WHERE name = 'important'", with: []).isEmpty {
             try database.run("ALTER TABLE message_version ADD COLUMN important INTEGER NOT NULL DEFAULT 0", with: [])
+        }
+        let known = Set(try database.run("SELECT name FROM pragma_table_info('reminder')", with: []).compactMap { $0[0] as? String })
+        for column in reminderColumns where !known.contains(String(column.prefix { $0 != " " })) {
+            try database.run("ALTER TABLE reminder ADD COLUMN \(column)", with: [])
         }
         guard try database.run("PRAGMA quick_check(1)", with: []).first?.first as? String == "ok" else {
             throw NSError(domain: "ArchiveStore", code: unreadableCodes[0])

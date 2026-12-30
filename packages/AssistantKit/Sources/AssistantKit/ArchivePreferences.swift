@@ -14,11 +14,19 @@ public struct ArchivePreferences: Equatable {
     public var isOn: Bool
     public var keepDays: Int
     public var choices: [Choice]
+    public var ruleChoices: [RiskRule: Bool]
+    public var hasPanel: Bool
 
-    public init(isOn: Bool, keepDays: Int = 365, choices: [Choice] = []) {
+    public init(isOn: Bool, keepDays: Int = 365, choices: [Choice] = [], ruleChoices: [RiskRule: Bool] = [:], hasPanel: Bool = true) {
         self.isOn = isOn
         self.keepDays = keepDays
         self.choices = choices
+        self.ruleChoices = ruleChoices
+        self.hasPanel = hasPanel
+    }
+
+    public var rules: Set<RiskRule> {
+        return isOn ? Set(RiskRule.allCases.filter { ruleChoices[$0] ?? $0.isOnAtFirst }) : []
     }
 
     public func chosenChats(account: Int64) -> [Int64]? {
@@ -37,10 +45,12 @@ public enum ArchivePreferenceChange: Equatable {
     case saveAllChats(account: Int64)
     case saveOnly([Int64], account: Int64)
     case deleteEverything
+    case useRule(RiskRule, Bool)
+    case showPanel(Bool)
 
     public func weakens(_ preferences: ArchivePreferences) -> Bool {
         switch self {
-        case .turnOn, .saveAllChats: return false
+        case .turnOn, .saveAllChats, .useRule, .showPanel: return false
         case .turnOff: return preferences.isOn
         case .deleteEverything: return true
         case let .keepDays(days): return days < preferences.keepDays
@@ -61,6 +71,8 @@ public enum ArchivePreferenceChange: Equatable {
         case let .saveOnly(chats, account):
             preferences.choices.removeAll { $0.account == account }
             preferences.choices.append(.init(account: account, chats: chats))
+        case let .useRule(rule, isUsed): preferences.ruleChoices[rule] = isUsed
+        case let .showPanel(isShown): preferences.hasPanel = isShown
         }
     }
 }
