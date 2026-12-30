@@ -2990,7 +2990,7 @@
       {"name": "turnOffTouchId","kind": "action","access": "app","summary": "Turns unlocking with Touch ID off and deletes the saved passcode. Turning it on goes through open(\"touchId\")."},
       {"name": "openFaceTest","kind": "action","access": "app","summary": "Pushes the test screen of the face check."},
       {"name": "openFaceHistory","kind": "action","access": "app","summary": "Pushes the history of face checks."},
-      {"name": "changeFace","parameters": ["name","value"],"optional": 1,"kind": "action","access": "app","summary": "Changes a setting of the face check: off, blur, presence (1 or 0), interval, lockAfter (seconds), keepDays, clearHistory. A change that makes the protection weaker asks for a finger, or for the passcode without Touch ID."}
+      {"name": "changeFace","parameters": ["name","value"],"optional": 1,"kind": "action","access": "app","summary": "Changes a setting of the face check: off, turn (the lock also asks to turn the head), blur, presence (1 or 0), interval, lockAfter (seconds), keepDays, clearHistory. A change that makes the protection weaker asks for a finger, or for the passcode without Touch ID."}
     ]
   },
   {
@@ -3041,7 +3041,7 @@
     "sensitive": "security",
     "summary": "The history of face checks. The picture of an event is Media(\"faceHistory:<id>\").",
     "functions": [
-      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, count (all saved events) and events, newest first, at most 300. Each has id, date (Unix seconds), place (launch, lock, blur, presence), outcome (user, stranger, fake, nobody, unclear, dark, blind, withoutFace), suspicious (stranger or fake) and picture (a picture was saved). Updates when an event is added or removed."}
+      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, count (all saved events) and events, newest first, at most 300. Each has id, date (Unix seconds), place (launch, lock, blur, presence), outcome (user, stranger, fake, nobody, unclear, dark, blind, withoutFace), suspicious (stranger or fake) and picture (a picture was saved). checks has all saved events, newest first, each with date, place, outcome, likeness and live (0 to 1), reason (accepted, stranger, lookedFake, noAction, wrongAction, nobody, tooDark, or nil for older events) and seconds (how long the user waited for the face, or nil). Updates when an event is added or removed."}
     ]
   },
   {

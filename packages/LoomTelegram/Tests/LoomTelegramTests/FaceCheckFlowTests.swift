@@ -173,4 +173,45 @@ final class FaceCheckFlowTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(harness.calls, ["passcodeSettings.changeFace clearHistory"])
     }
+
+    func testTheHistoryCountsEveryResult() throws {
+        let (harness, runtime) = try screen("settings.face_history", "faceHistory.state", ["passcodeSettings.changeFace"])
+        func check(_ date: Double, _ place: String, _ outcome: String, _ likeness: Double = 0.7, live: Double = 0.2, reason: String? = nil, seconds: Double? = nil) -> Value {
+            return .record(["date": .double(date), "place": .string(place), "outcome": .string(outcome), "likeness": .double(likeness), "live": .double(live), "reason": reason.map(Value.string) ?? .null, "seconds": seconds.map(Value.double) ?? .null])
+        }
+        func show(_ checks: [Value]) {
+            harness.push?(.record(["ready": .bool(true), "count": .int(checks.count), "events": .list([]), "checks": .list(checks)]))
+        }
+        func value(_ id: String) -> String? {
+            guard let row = elements(runtime).first(where: { $0.style.id == id }) else { return nil }
+            var texts = [String]()
+            func visit(_ element: Element) {
+                if !element.style.text.isEmpty { texts.append(element.style.text) }
+                element.children.forEach(visit)
+            }
+            visit(row)
+            return texts.last
+        }
+        let old = [
+            check(10, "lock", "user", 0.8), check(9, "launch", "user", 0.55), check(8, "lock", "unclear", 0.7), check(7, "lock", "unclear", 0.4), check(6, "lock", "unclear", 0),
+            check(5, "lock", "nobody", 0), check(4, "blur", "fake"), check(4, "blur", "fake", live: 0.9), check(4, "blur", "unclear", 0.7), check(3, "blur", "stranger", 0.1), check(2, "presence", "dark", 0),
+        ]
+        show(old)
+        XCTAssertEqual(["user", "movement", "unsure", "short", "nobody"].map { value("count-lock-" + $0) }, ["2", "1", "1", "1", "1"])
+        XCTAssertNil(value("count-lock-fake"))
+        XCTAssertEqual(["fake", "screen", "short", "stranger"].map { value("count-blur-" + $0) }, ["1", "1", "1", "1"])
+        XCTAssertEqual(value("count-presence-dark"), "1")
+        try tap(runtime, "counts")
+        try XCTUnwrap(harness.pick)(.string("now"))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertNil(value("count-lock-user"))
+        show([check(13, "lock", "unclear", 0.7, reason: "nobody", seconds: 10), check(12, "lock", "unclear", 0.4, reason: "stranger"), check(11, "lock", "user", 0.8, reason: "accepted", seconds: 1.2)] + old)
+        XCTAssertEqual(["user", "short", "unsure"].map { value("count-lock-" + $0) }, ["1", "1", "1"])
+        XCTAssertNil(value("count-lock-movement"))
+        let places = ["lock", "launch", "blur"]
+        let outcomes = ["user", "unclear", "fake", "nobody", "stranger"]
+        show((0 ..< 2000).map { check(3000 - Double($0), places[$0 % 3], outcomes[$0 % 5], 0.7, seconds: 1) })
+        XCTAssertEqual(value("count-blur-user"), "133")
+        XCTAssertEqual(value("count-lock-user"), "267")
+    }
 }

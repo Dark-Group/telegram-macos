@@ -33,15 +33,19 @@ public struct FaceEvent: Codable, Equatable {
     public var outcome: Outcome
     public var likeness: Double
     public var live: Double
+    public var reason: String?
+    public var seconds: Double?
     public var hasPicture: Bool
 
-    public init(date: Date = Date(), place: Place, outcome: Outcome, likeness: Double = 0, live: Double = 0, hasPicture: Bool = false) {
+    public init(date: Date = Date(), place: Place, outcome: Outcome, likeness: Double = 0, live: Double = 0, reason: String? = nil, seconds: Double? = nil, hasPicture: Bool = false) {
         id = Self.stamp(date) + "-" + UUID().uuidString.prefix(8)
         self.date = date
         self.place = place
         self.outcome = outcome
         self.likeness = likeness
         self.live = live
+        self.reason = reason
+        self.seconds = seconds
         self.hasPicture = hasPicture
     }
 

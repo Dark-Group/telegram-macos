@@ -33,7 +33,11 @@ public enum PasscodeLoomScreens {
                 return nil
             }
             let installsForWallet = arguments.native("installsForWallet", as: Bool.self) ?? false
-            return LoomScreenConfiguration(libraries: PasscodeSettingsLoomLibrary.make(context: context, installsForWallet: installsForWallet))
+            var libraries = PasscodeSettingsLoomLibrary.make(context: context, installsForWallet: installsForWallet)
+            if #available(macOS 14.0, *) { // ASSISTANT-HOOK
+                libraries = libraries.merged(with: FaceHistoryLoomLibrary.make(FaceCheckAccess.journal(StrictTouchId.rootPath(context.sharedContext.accountManager))))
+            }
+            return LoomScreenConfiguration(libraries: libraries)
         }
         if #available(macOS 14.0, *) { // ASSISTANT-HOOK
             for id in ["settings.face"] + (FaceCheckAccess.isTestEnabled ? ["settings.face_test"] : []) {

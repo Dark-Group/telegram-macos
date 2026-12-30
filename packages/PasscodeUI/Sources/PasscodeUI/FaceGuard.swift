@@ -7,6 +7,7 @@ struct FaceGuard: Equatable {
 
     var isOn = false
     var seal: Data?
+    var asksToTurn = false
     var blursOnLeave = true
     var checksPresence = true
     var interval: Int32 = 60
@@ -18,6 +19,7 @@ enum FaceChange: Equatable {
     case off
     case touchIdOff
     case clearHistory
+    case asksToTurn(Bool)
     case blursOnLeave(Bool)
     case checksPresence(Bool)
     case interval(Int32)
@@ -30,6 +32,7 @@ enum FaceChange: Equatable {
         case "off": self = .off
         case "touchIdOff": self = .touchIdOff
         case "clearHistory": self = .clearHistory
+        case "turn": self = .asksToTurn(value == 1)
         case "blur": self = .blursOnLeave(value == 1)
         case "presence": self = .checksPresence(value == 1)
         case "interval":
@@ -49,6 +52,7 @@ enum FaceChange: Equatable {
         switch self {
         case .off, .touchIdOff: return face.isOn
         case .clearHistory: return true
+        case let .asksToTurn(isOn): return !isOn && face.asksToTurn
         case let .blursOnLeave(isOn): return !isOn && face.blursOnLeave
         case let .checksPresence(isOn): return !isOn && face.checksPresence
         case let .interval(seconds): return seconds > face.interval
@@ -61,6 +65,7 @@ enum FaceChange: Equatable {
         switch self {
         case .off: face.isOn = false
         case .touchIdOff, .clearHistory: break
+        case let .asksToTurn(isOn): face.asksToTurn = isOn
         case let .blursOnLeave(isOn): face.blursOnLeave = isOn
         case let .checksPresence(isOn): face.checksPresence = isOn
         case let .interval(seconds): face.interval = seconds

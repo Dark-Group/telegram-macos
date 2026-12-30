@@ -24,6 +24,10 @@ public struct FaceLimits: Codable, Equatable {
     public var quickSpan = 0.5
     public var fullTime = 5.0
     public var quickTime = 3.0
+    public var unlockSpan = 0.8
+    public var unlockTime = 10.0
+    public var surelyAnother = 0.3
+    public var framesToBeSure = 40
 
     public init() {
     }

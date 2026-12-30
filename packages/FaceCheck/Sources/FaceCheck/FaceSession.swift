@@ -1,5 +1,6 @@
 public enum FaceCheckKind: String, Codable {
     case full
+    case unlock
     case quick
     case presence
 }
@@ -47,7 +48,7 @@ public struct FaceSession {
     }
 
     public var live: Double {
-        return FaceMath.low(ready.map(\.live))
+        return FaceMath.low(proof.map(\.live))
     }
 
     public var prompt: LiveAction? {
@@ -55,7 +56,7 @@ public struct FaceSession {
     }
 
     public var isLive: Bool {
-        return hasLookedLive && screens.count >= limits.screenLooks && screen < limits.screen
+        return (kind == .unlock ? live >= limits.live && proof.count >= limits.framesToAccept : hasLookedLive) && screens.count >= limits.screenLooks && screen < limits.screen
     }
 
     public var screen: Double {
@@ -77,9 +78,12 @@ public struct FaceSession {
         }
         if !continuity.holds(sample) { startOver() }
         if hint == .hold { ready.append(sample) }
-        if sample.faces == 1, let screen = sample.screen { screens.append(screen) }
+        if sample.faces == 1, let screen = sample.screen, kind != .unlock || (hint == .hold && proves(sample)) { screens.append(screen) }
         if ready.count >= limits.framesToAccept, live >= limits.live { hasLookedLive = true }
-        verdict = refusal(sample) ?? decision() ?? (sample.time - start > time ? missing : nil)
+        if let refused = refusal(sample) {
+            if kind == .unlock { startOver() } else { verdict = refused }
+        }
+        verdict = verdict ?? decision() ?? (sample.time - start > time ? missing : nil)
     }
 
     private mutating func startOver() {
@@ -94,11 +98,36 @@ public struct FaceSession {
     }
 
     private var time: Double {
-        return kind == .full ? limits.fullTime : limits.quickTime
+        switch kind {
+        case .full: return limits.fullTime
+        case .unlock: return limits.unlockTime
+        case .quick, .presence: return limits.quickTime
+        }
     }
 
     private var straight: Double {
         return kind == .full ? limits.straight : limits.straightForQuick
+    }
+
+    private var span: Double {
+        return kind == .unlock ? limits.unlockSpan : limits.quickSpan
+    }
+
+    private func proves(_ sample: FaceSample) -> Bool {
+        return kind != .unlock || sample.likeness >= limits.match
+    }
+
+    private var proof: [FaceSample] {
+        return ready.filter(proves)
+    }
+
+    private var hasEnoughLooks: Bool {
+        return kind != .unlock || screens.count >= limits.screenLooks
+    }
+
+    private var isSurelyAnother: Bool {
+        guard kind == .unlock, ready.count >= limits.framesToBeSure, let last = ready.last, last.likeness < limits.surelyAnother else { return false }
+        return FaceMath.median(ready.suffix(limits.framesToBeSure).map(\.likeness)) < limits.surelyAnother
     }
 
     private var isMatched: Bool {
@@ -106,7 +135,7 @@ public struct FaceSession {
     }
 
     private mutating func refusal(_ sample: FaceSample) -> FaceVerdict? {
-        guard sample.faces == 1, isMatched else { return nil }
+        guard sample.faces == 1, isMatched || (kind == .unlock && another > 0) else { return nil }
         guard sample.likeness >= limits.matchWhileMoving else {
             another += 1
             return another >= limits.framesOfAnother ? .stranger : nil
@@ -124,15 +153,16 @@ public struct FaceSession {
     }
 
     private func decision() -> FaceVerdict? {
-        guard isMatched, let first = ready.first, let last = ready.last else { return nil }
-        guard isLive else { return ready.count >= limits.framesToRefuse ? .lookedFake : nil }
-        return kind == .full ? (hasMoved ? .accepted : nil) : (last.time - first.time >= limits.quickSpan ? .accepted : nil)
+        let proof = proof
+        guard isMatched, let first = proof.first, let last = proof.last else { return isSurelyAnother ? .stranger : nil }
+        guard isLive else { return proof.count >= limits.framesToRefuse && hasEnoughLooks ? .lookedFake : nil }
+        return kind == .full ? (hasMoved ? .accepted : nil) : (last.time - first.time >= span ? .accepted : nil)
     }
 
     private var missing: FaceVerdict {
         if ready.count < limits.framesToMatch { return .nobody }
         if !isMatched { return .stranger }
-        if ready.count >= limits.framesToAccept, !isLive { return .lookedFake }
+        if proof.count >= limits.framesToAccept, hasEnoughLooks, !isLive { return .lookedFake }
         return kind == .full && !hasMoved ? .noAction : .nobody
     }
 

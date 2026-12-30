@@ -175,7 +175,7 @@ func measureRecording() throws {
 func simulate() throws {
     let limits = try changedLimits(CommandLine.arguments.dropFirst(3))
     let samples = try lines(CommandLine.arguments[2]).map { try JSONDecoder().decode(Measured.self, from: $0).sample }.sorted { $0.time < $1.time }
-    let checks: [(FaceCheckKind, LiveAction)] = [(.quick, .up), (.presence, .up)] + LiveAction.allCases.map { (.full, $0) }
+    let checks: [(FaceCheckKind, LiveAction)] = [(.unlock, .up), (.quick, .up), (.presence, .up)] + LiveAction.allCases.map { (.full, $0) }
     var totals: [String: [String: Int]] = [:]
     for start in stride(from: 0, to: (samples.last?.time ?? 0) - 1.5, by: 0.25) {
         for (kind, action) in checks {
