@@ -2,7 +2,7 @@
 
 Updated: 2026-12-30
 
-**Now:** S6c ("Keep For" counted with the time of Telegram's servers) is built on the branch `s6c-retention-clock`. It is **not installed** in the user's own Messenger yet, which still deletes old records with the clock of the Mac.
+**Now:** S6c ("Keep For" counted with the time of Telegram's servers) is merged with [pull request 13](https://github.com/Dark-Group/telegram-macos/pull/13). Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app and its data. The time of the servers was confirmed there five minutes after the launch, and the first clean-up ran without an error.
 
 L4 (look first, blur only when needed) is merged with [pull request 12](https://github.com/Dark-Group/telegram-macos/pull/12). Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app, its data and the face models. It opens and works there, said the user about a minute after the installation. The longer rows of the table are still to be seen in normal use.
 
@@ -16,7 +16,7 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** install S6c, then one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+**Next:** one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
 
 ## S6c: what is tested
 
@@ -37,11 +37,12 @@ In the app, test profile with an offline account and made-up records, clock of t
 | With the time of the servers, one minute later | 330, 58: nothing deleted |
 | With the time of the servers, 366 days later | 10, 2: the 320 are gone. The 10 were deleted in the chat once more in the launch before, so their term began again |
 
+In the user's own Messenger, 2026-12-30: the system log says "The time of the servers is confirmed, the clock of the Mac differs by 0 s" 5 min 13 s after the launch. No error, and the journal of the archive was empty in the same minute, as after every clean-up.
+
 Not tested:
 
 | Row | Why |
 |---|---|
-| Two readings of the real time of the servers, five minutes apart | the test profile is offline. After the installation the system log says "The time of the servers is confirmed" about five minutes after the connection |
 | A clock of the Mac that is really wrong | the clock of the user's Mac is never changed; made-up times only |
 | A message scheduled from the calendar in a chat that is not saved, or whose settings this Mac does not know | by reading the code only |
 
