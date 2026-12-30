@@ -187,7 +187,7 @@ extension ChatController {
                 return nil
             } else {
                 let relativeOffset: CGFloat = top - rect.maxY
-                return ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(message), relativeOffset: Double(relativeOffset))
+                return ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(message).withoutAssistantCopy, relativeOffset: Double(relativeOffset)) // ASSISTANT-HOOK
             }
         }
         

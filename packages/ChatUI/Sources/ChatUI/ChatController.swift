@@ -1193,7 +1193,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         let historyViewUpdate = historyViewUpdate1 |> map { update in
             let id = historyViewUpdateId.modify { $0 &+ 1 }
             return (update.0, update.1, update.2, update.3, id)
-        }
+        } |> ChatAssistantRows.added(context: context, peerId: peerId, mode: mode, isHidden: hiddenChatsFloor != nil, queue: queue) // ASSISTANT-HOOK
 
         let diceCache = context.diceCache
         let animatedEmojiPackGeneration = diceCache.animatedEmojiPackGeneration

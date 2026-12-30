@@ -11,6 +11,7 @@ import InAppSettings
 import TelegramTheme
 
 public func canDeleteMessage(_ message:Message, account:Account, chatLocation: ChatLocation, mode: ChatMode) -> Bool {
+    if message.isAssistantCopy { return false } // ASSISTANT-HOOK
 
     if case .searchHashtag = mode.customChatContents?.kind {
         return false
@@ -61,6 +62,7 @@ public func canDeleteMessage(_ message:Message, account:Account, chatLocation: C
 
 public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any MessagePermissionSource) -> Bool {
     let message = messageForForwarding(sourceMessage)
+    if message.isAssistantCopy { return false } // ASSISTANT-HOOK
 
     if let attribute = message.attributes.first(where: { $0 is EphemeralMessageAttribute }) as? EphemeralMessageAttribute, attribute.isForwardingDisabled {
         return false
@@ -129,6 +131,7 @@ public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any Mes
 }
 
 public func canDeleteForEveryoneMessage(_ message:Message, context: any AccountContextProtocol) -> Bool {
+    if message.isAssistantCopy { return false } // ASSISTANT-HOOK
     if message.peers[message.id.peerId] is TelegramChannel || message.peers[message.id.peerId] is TelegramSecretChat {
         return false
     } else if let user = message.peers[message.id.peerId] as? TelegramUser, user.isBot {
@@ -177,6 +180,7 @@ public func mustDeleteForEveryoneMessage(_ message:Message) -> Bool {
 }
 
 public func canReplyMessage(_ message: Message, peerId: PeerId, chatLocation: ChatLocation, mode: ChatMode, threadData: MessageHistoryThreadData? = nil) -> Bool {
+    if message.isAssistantCopy { return false } // ASSISTANT-HOOK
     if let peer = coreMessageMainPeer(message) {
         if message.isScheduledMessage {
             return false
@@ -229,6 +233,7 @@ public func canReplyMessage(_ message: Message, peerId: PeerId, chatLocation: Ch
 }
 
 public func canEditMessage(_ message:Message, chatInteraction: any MessagePermissionSource, context: any AccountContextProtocol, ignorePoll: Bool = false) -> Bool {
+    if message.isAssistantCopy { return false } // ASSISTANT-HOOK
     
     
     if case .searchHashtag = chatInteraction.permissionMode.customChatContents?.kind {
@@ -391,10 +396,12 @@ public func canFactCheck(_ message: Message) -> Bool {
 }
 
 public func canPinMessage(_ message:Message, for peer:Peer, account:Account) -> Bool {
+    if message.isAssistantCopy { return false } // ASSISTANT-HOOK
     return false
 }
 
 public func canReportMessage(_ message: Message, _ context: any AccountContextProtocol) -> Bool {
+    if message.isAssistantCopy { return false } // ASSISTANT-HOOK
     if message.isScheduledMessage || message.flags.contains(.Failed) || message.flags.contains(.Sending) {
         return false
     }

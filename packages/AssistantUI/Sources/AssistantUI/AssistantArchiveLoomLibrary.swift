@@ -9,6 +9,7 @@ import SelectPeersUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramMediaImages
 import TGUIKit
 
 enum AssistantArchiveLoomLibrary {
@@ -22,6 +23,13 @@ enum AssistantArchiveLoomLibrary {
             let texts = args.map(\.text)
             let request = ArchiveRequest(chat: Int64(texts[2]), kind: .init(rawValue: texts[0]) ?? .all, query: texts[1])
             return feed.show(request, update)
+        }
+        libraries.implementSource("assistantArchive.versions") { [weak context] args, _, update in
+            guard let context, args.count == 2, let chat = Int64(args[0].text), let message = args[1].asInt else { return {} }
+            let disposable = hooks.versions(context, chat, Int32(clamping: message)).start(next: { entries in
+                update(.record(["ready": .bool(true), "rows": .list(entries.map(row))]))
+            })
+            return { disposable.dispose() }
         }
         libraries.implementAction("assistantArchive.loadMore") { _, _ in feed.loadMore() }
         libraries.implementSource("assistantArchive.pauses") { _, _, update in
@@ -126,8 +134,31 @@ enum AssistantArchiveLoomLibrary {
     private static func side(_ parts: [ArchiveDiff.Part], _ media: [ArchivedMedia]) -> Value {
         return .record([
             "parts": .list(parts.filter { !$0.text.isEmpty }.map { .record(["text": .string($0.text), "changed": .bool($0.isChanged)]) }),
-            "media": .list(media.map { .record(["kind": .string($0.kind.rawValue), "name": .string($0.name ?? "")]) }),
+            "media": .list(media.map { item in
+                .record([
+                    "kind": .string(item.kind.rawValue),
+                    "name": .string(item.name ?? ""),
+                    "id": .string(item.id ?? ""),
+                    "image": .string(item.photo.map(pictureName) ?? ""),
+                    "width": .int(item.photo?.width ?? 0),
+                    "height": .int(item.photo?.height ?? 0),
+                    "small": .bool(item.photo?.isSmall == true),
+                ])
+            }),
         ])
+    }
+
+    static func pictureName(_ photo: ArchivedPhoto) -> String {
+        return LoomMediaImages.name(photo.isSmall ? AssistantLoomScreens.smallPicture + photo.file : photo.file)
+    }
+
+    static func pictures(_ context: any AccountContextProtocol, _ hooks: AssistantUIHooks) -> LoomMediaImages {
+        let media = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages, itemForKey: { [weak context] name in
+            context.map { context in
+                .init(media: media, dimensions: nil, usesSharedCache: false, signal: { scale in hooks.picture(context, name, scale) })
+            }
+        })
     }
 }
 

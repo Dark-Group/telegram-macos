@@ -7,15 +7,54 @@ public struct ArchivedMedia: Codable, Equatable {
 
     public var kind: Kind
     public var name: String?
+    public var id: String?
+    public var photo: ArchivedPhoto?
 
-    public init(kind: Kind, name: String? = nil) {
+    public init(kind: Kind, name: String? = nil, id: String? = nil, photo: ArchivedPhoto? = nil) {
         self.kind = kind
         self.name = name
+        self.id = id
+        self.photo = photo
     }
 
     enum CodingKeys: String, CodingKey {
         case kind = "k"
         case name = "n"
+        case id = "i"
+    }
+
+    public func isSame(as other: ArchivedMedia) -> Bool {
+        return kind == other.kind && name == other.name && (id == nil || other.id == nil || id == other.id)
+    }
+}
+
+public struct ArchivedPhoto: Equatable {
+    public var file: String
+    public var width: Int
+    public var height: Int
+    public var isSmall: Bool
+
+    public init(file: String, width: Int, height: Int, isSmall: Bool) {
+        self.file = file
+        self.width = width
+        self.height = height
+        self.isSmall = isSmall
+    }
+}
+
+public struct ArchivePhotoSource {
+    public var place: Int
+    public var width: Int
+    public var height: Int
+    public var isSmall: Bool
+    public var load: () -> Data?
+
+    public init(place: Int, width: Int, height: Int, isSmall: Bool, load: @escaping () -> Data?) {
+        self.place = place
+        self.width = width
+        self.height = height
+        self.isSmall = isSmall
+        self.load = load
     }
 }
 

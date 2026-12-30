@@ -18,6 +18,10 @@ public struct ArchiveEvent: Equatable {
             self.text = text
             self.media = media
         }
+
+        public func isSame(as other: Content) -> Bool {
+            return text == other.text && media.count == other.media.count && zip(media, other.media).allSatisfy { $0.isSame(as: $1) }
+        }
     }
 
     public enum Outcome: Equatable {
@@ -36,7 +40,7 @@ public struct ArchiveEvent: Equatable {
     public func outcome(stored: Content?) -> Outcome? {
         if let next { return .edited(next) }
         if let stored {
-            let cameBack = deletion != nil && stored == Content(text: message.text, media: message.media)
+            let cameBack = deletion != nil && stored.isSame(as: Content(text: message.text, media: message.media))
             return cameBack ? nil : .edited(stored)
         }
         guard let deletion else { return .gone }

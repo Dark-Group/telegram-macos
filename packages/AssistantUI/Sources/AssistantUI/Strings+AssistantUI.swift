@@ -19,6 +19,8 @@ enum L {
         static var archiveOff: String { Localization.translate(key: "Assistant.Archive.Off", hash: 0x906d8ad354be66b6) }
         static var archiveOneChat: String { Localization.translate(key: "Assistant.Archive.OneChat", hash: 0x9d7defc0b4ea785e) }
         static func archivePause(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Assistant.Archive.Pause", hash: 0x603505043bf09a44, [p1, p2]) }
+        static var archivePhotoNotSaved: String { Localization.translate(key: "Assistant.Archive.PhotoNotSaved", hash: 0x2cb9ebb80f9e09e0) }
+        static var archivePhotoSmall: String { Localization.translate(key: "Assistant.Archive.PhotoSmall", hash: 0xb2bfd1e3e3da5027) }
         static var archiveProof: String { Localization.translate(key: "Assistant.Archive.Proof", hash: 0xa411ae7424d17880) }
         static var archiveSearch: String { Localization.translate(key: "Assistant.Archive.Search", hash: 0x8ad0560dc3179349) }
         static func archiveSent(_ p1: String) -> String { Localization.translate(key: "Assistant.Archive.Sent", hash: 0x11ea4d9b2d22cbac, [p1]) }
@@ -27,6 +29,18 @@ enum L {
         static var archiveTitle: String { Localization.translate(key: "Assistant.ArchiveTitle", hash: 0x54a1c22c9cdc6012) }
         static var archiveUnreadable: String { Localization.translate(key: "Assistant.Archive.Unreadable", hash: 0x70ebbfd3853f8614) }
         static var archiveYou: String { Localization.translate(key: "Assistant.Archive.You", hash: 0xd107dfc0a654ab4d) }
+        static func chatDeleted(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.Deleted", hash: 0x9369facaa10c8f47, [p1]) }
+        static func chatDeletedEarlier(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.DeletedEarlier", hash: 0xfa350525e1f688fe, [p1]) }
+        static func chatDeletedToday(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.DeletedToday", hash: 0x85b828d8fc02aa9f, [p1]) }
+        static var chatHide: String { Localization.translate(key: "Assistant.Chat.Hide", hash: 0x603b08896d91043e) }
+        static func chatMissing(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.Missing", hash: 0x107cef977f4acc14, [p1]) }
+        static func chatMissingEarlier(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.MissingEarlier", hash: 0x35f02cd6426c7a02, [p1]) }
+        static func chatMissingToday(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.MissingToday", hash: 0xe26f73909c9758e6, [p1]) }
+        static func chatNotSaved(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.NotSaved", hash: 0x7b5bcace990b3808, [p1]) }
+        static var chatRemove: String { Localization.translate(key: "Assistant.Chat.Remove", hash: 0x9f88cce0b343d4a2) }
+        static var chatRemoveInfo: String { Localization.translate(key: "Assistant.Chat.RemoveInfo", hash: 0xd10d76288fba4b55) }
+        static var chatShow: String { Localization.translate(key: "Assistant.Chat.Show", hash: 0x8f7e174a95bd6487) }
+        static var chatVersions: String { Localization.translate(key: "Assistant.Chat.Versions", hash: 0xb3cbc44bf34d5b5f) }
         static var settingsAllChats: String { Localization.translate(key: "Assistant.Settings.AllChats", hash: 0xdf77d4380f84eefe) }
         static var settingsChats: String { Localization.translate(key: "Assistant.Settings.Chats", hash: 0xc26dc1d80771fb9a) }
         static var settingsChooseChats: String { Localization.translate(key: "Assistant.Settings.ChooseChats", hash: 0x13e6afcd4e2fd54d) }
@@ -45,6 +59,7 @@ enum L {
     }
 
     enum chat {
+        static var contextCopyText: String { Localization.translate(key: "Chat.Context.CopyText", hash: 0x22eb243ba73cda50) }
         static var listContact: String { Localization.translate(key: "Chat.List.Contact", hash: 0x45b3bc682d95d5c9) }
         static var listGIF: String { Localization.translate(key: "Chat.List.GIF", hash: 0x9dc0a6b38d860c86) }
         static var listInstantVideo: String { Localization.translate(key: "Chat.List.InstantVideo", hash: 0xf156125e7b5e5ce2) }
@@ -65,6 +80,10 @@ enum L {
     enum inputAttach {
         static var popoverFile: String { Localization.translate(key: "InputAttach.Popover.File", hash: 0x6c75544c32862edc) }
         static var popoverPoll: String { Localization.translate(key: "InputAttach.Popover.Poll", hash: 0x355fdfdedebe9578) }
+    }
+
+    enum navigation {
+        static var close: String { Localization.translate(key: "Navigation.Close", hash: 0x0f8046ea7253d2de) }
     }
 
     enum newTodo {

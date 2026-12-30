@@ -1,0 +1,31 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta fullScreen = true
+meta backdrop = "blur"
+meta modalBackground = "clear"
+meta background = "clear"
+meta header = false
+meta sensitive = true
+meta widthState = "viewportWidth"
+meta heightState = "viewportHeight"
+
+import ui
+
+state photo = ["image": "", "width": 0, "height": 0, "small": false]
+state viewportWidth = 0
+state viewportHeight = 0
+
+on key(name) { if name == "escape" { ui.done() } }
+
+func room(length) = max(1, length - 80)
+func scale() = photo.width > 0 && photo.height > 0 ? min(1, room(viewportWidth) / photo.width, room(viewportHeight) / photo.height) : 0
+
+VStack(spacing: 12, alignment: .center) {
+    Spacer()
+    if viewportWidth > 0 && viewportHeight > 0 {
+        Image(photo.image).frame(width: scale() > 0 ? photo.width * scale() : min(room(viewportWidth), room(viewportHeight)), height: scale() > 0 ? photo.height * scale() : min(room(viewportWidth), room(viewportHeight)))
+            .id("picture").accessibility(l10n("Chat.List.Photo"), role: "image")
+    }
+    if photo.small { Text(l10n("Assistant.Archive.PhotoSmall")).font(.caption).color(.white).padding(h: 10, v: 6).background("#00000099").cornerRadius(12) }
+    Spacer()
+}.fillWidth().fillHeight().background("#000000B3").id("close").accessibility(l10n("Navigation.Close"), role: "button").onTap { ui.done() }

@@ -20,7 +20,7 @@ extension ChatHistoryLocationInput {
     }
 
     public func afterHoleChange(visibleAnchor: MessageIndex?, shownMessages: [MessageIndex], count: Int, id: Int32) -> ChatHistoryLocationInput {
-        guard let anchor = visibleAnchor ?? shownMessages.first else {
+        guard let anchor = (visibleAnchor ?? shownMessages.first)?.withoutAssistantCopy else { // ASSISTANT-HOOK
             var next = self
             next.id = id
             return next

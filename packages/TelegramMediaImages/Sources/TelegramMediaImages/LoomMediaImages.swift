@@ -244,9 +244,9 @@ public final class LoomMediaImages: LoomImageSource {
         }
     }
 
-    public static func localTransformation(data: Data, scale: CGFloat) -> ImageDataTransformation {
-        ImageDataTransformation(data: ImageRenderData(nil, data, true), execute: { arguments, data in
-            drawChatWebpageSnippetPhoto(arguments: arguments, data: data, scale: scale, applyOrientation: false)
+    public static func localTransformation(data: Data, scale: CGFloat, applyOrientation: Bool = false, isComplete: Bool = true) -> ImageDataTransformation { // ASSISTANT-HOOK
+        ImageDataTransformation(data: ImageRenderData(nil, data, isComplete), execute: { arguments, data in
+            drawChatWebpageSnippetPhoto(arguments: arguments, data: data, scale: scale, applyOrientation: applyOrientation)
         })
     }
 

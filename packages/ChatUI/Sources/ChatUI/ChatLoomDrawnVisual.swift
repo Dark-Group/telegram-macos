@@ -503,7 +503,7 @@ struct ChatLoomVisualBubble {
         } else if let image {
             let reference = ImageMediaReference.message(message: MessageReference(parent), media: image)
             spec = Image(name: base, media: image, arguments: arguments, positionFlags: flags, signal: { scale in
-                chatMessagePhoto(account: account, imageReference: reference, scale: scale)
+                AssistantPhotos.signal(image, scale: scale) ?? chatMessagePhoto(account: account, imageReference: reference, scale: scale) // ASSISTANT-HOOK
             }, rowScoped: list)
         } else if let file {
             let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
@@ -647,9 +647,10 @@ struct ChatLoomVisualBubble {
         store.touch(key)
         for (index, entry) in layout.cells.enumerated() {
             let ordinal = layout.cells[..<index].filter { $0.message.stableId == entry.message.stableId }.count
-            guard let cell = mediaCell(entry.media, parent: entry.message, frame: entry.frame, flags: entry.position,
+            guard var cell = mediaCell(entry.media, parent: entry.message, frame: entry.frame, flags: entry.position,
                                        parameters: entry.parameters, grouped: grouped && layout.paid == nil, groupWidth: geometry.media.width,
                                        isPaid: layout.paid != nil, context: item.context, key: key, store: store, list: !item.isBubbled, ordinal: ordinal) else { return nil }
+            if ChatAssistantRows.isMixed(item.messages), let badge = ChatAssistantRows.cellBadge(entry.message, size: cell.frame.size) { cell.pin = badge } // ASSISTANT-HOOK
             result.cells.append(cell)
             if let accessory = cell.accessory {
                 let origin = CGPoint(x: cell.frame.minX + accessory.frame.minX + accessory.textOrigin.x,

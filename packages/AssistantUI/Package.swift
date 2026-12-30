@@ -4,8 +4,10 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("AssistantKit", "../AssistantKit"),
+    ("BasicAlerts", "../BasicAlerts"),
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("HiddenChatHooks", "../HiddenChatHooks"),
     ("InputDataUI", "../InputDataUI"),
     ("LocalAnimations", "../LocalAnimations"),

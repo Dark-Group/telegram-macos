@@ -21,6 +21,7 @@ enum ChatCompactVisibilityBadge {
     }
 
     static func title(_ message: Message, incoming: Bool) -> String? {
+        if let title = ChatAssistantRows.title(message) { return title } // ASSISTANT-HOOK
         let replacement = message.activeEphemeralReplacementMessage != nil
         guard replacement || hasPrivateNamespace(message) else { return nil }
         if incoming || replacement { return L.welcomeMessage.onlyVisibleToYou }
@@ -40,11 +41,12 @@ enum ChatCompactVisibilityBadge {
 
         let text: ChatHostSelectableText?
         let icon: CGImage
-        let color: NSColor
+        let fill: NSColor
 
-        init(title: String, color: NSColor, maxWidth: CGFloat, scale: CGFloat) {
-            self.color = color
-            self.icon = TelegramThemeHooks.shared.image(.iconEyeOff).precomposed(color, scale: scale)
+        init(title: String, color: NSColor, isDeleted: Bool = false, maxWidth: CGFloat, scale: CGFloat) { // ASSISTANT-HOOK
+            self.fill = isDeleted ? theme.colors.redUI : color.withAlphaComponent(0.15) // ASSISTANT-HOOK
+            let color = isDeleted ? NSColor.white : color // ASSISTANT-HOOK
+            self.icon = TelegramThemeHooks.shared.image(isDeleted ? .menuDelete : .iconEyeOff).precomposed(color, scale: scale)
             let lineFont = NSFont.normal(.text)
             let lineHeight = floor(CTFontGetAscent(lineFont) + CTFontGetDescent(lineFont))
             let baseline = lineHeight - 2 * floor(lineHeight * 0.12)
@@ -66,7 +68,7 @@ enum ChatCompactVisibilityBadge {
 
         func add(frame: CGRect, to chrome: inout ChatLoomDrawnRowChrome) {
             let pill = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: pillHeight)
-            chrome.boxes.append(.init(frame: pill, color: color.withAlphaComponent(0.15), radius: pill.height / 2, bar: nil))
+            chrome.boxes.append(.init(frame: pill, color: fill, radius: pill.height / 2, bar: nil))
             let iconFrame = CGRect(x: pill.minX + Self.horizontalPadding, y: pill.midY - Self.iconSize / 2, width: Self.iconSize, height: Self.iconSize)
             chrome.marks.append(.init(image: icon, frame: iconFrame))
             if let text {

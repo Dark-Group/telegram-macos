@@ -824,7 +824,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                                                 isList: isList, listAvatarColumn: ChatCompactChrome.listAvatarColumn(chatInteraction), selecting: selecting,
                                                 listDateWidth: listDateWidth, reactions: reactions, reply: compactReply, verticalMonoforum: verticalMonoforum)
         visibilityBadge = visibilityTitle.map {
-            ChatCompactVisibilityBadge.Layout(title: $0, color: presentation.colors.greenUI, maxWidth: blockWidth, scale: presentation.scaleFactor)
+            ChatCompactVisibilityBadge.Layout(title: $0, color: presentation.colors.greenUI, isDeleted: message?.isAssistantCopy == true, maxWidth: blockWidth, scale: presentation.scaleFactor)
         }
         input.visibilityBadge = visibilityBadge?.size
         if let reply = previewReply {
@@ -1522,6 +1522,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         if let edit {
             guard let placed = ChatCompactChrome.addEdit(edit, stamp: stamp) else { return nil }
             editText = placed
+            extras.regions += ChatCompactChrome.earlierVersionsRegion(messages, edit, stamp: stamp) // ASSISTANT-HOOK
         }
         if let peer = self.chrome.header?.verification, let rect = self.chrome.header?.verificationFrame(content: content) {
             guard ChatLoomTextBubble.valid(rect) else { return nil }

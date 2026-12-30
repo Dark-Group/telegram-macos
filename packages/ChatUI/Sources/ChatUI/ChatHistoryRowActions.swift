@@ -753,6 +753,7 @@ extension ChatHistoryRowActions {
     }
 
     static func messageSideMenu(_ message: Message, interaction chatInteraction: ChatInteraction) -> Signal<Window?, NoError> {
+        if message.isAssistantCopy { return .single(nil) } // ASSISTANT-HOOK
         return shortcutsMenu(for: message, interaction: chatInteraction)
     }
 

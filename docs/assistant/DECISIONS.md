@@ -179,7 +179,7 @@ Open for L3: a program that runs as the same macOS user can read the file `face-
 Known limits:
 - A moderator who deletes **all messages of one member** in this app: Telegram deletes them on the server first and here last. If a new message arrives in between, those messages can reach the archive as deleted.
 - What waits for an answer from Telegram is in memory only. If the app quits in those seconds, the messages are not saved. The same happens without an answer: the next change in that chat is saved again as soon as the answer has come.
-- Media is saved as a kind and a file name. A photo replaced by another photo with the same caption looks the same in the archive.
+- Media is saved as a kind and a file name. **Changed in S5** for photos, see below.
 - S4 and S5 have to check again before they show a record: the chat may be hidden or protected **since** the record was saved.
 
 Where the key of the archive could live (S3):
@@ -195,7 +195,7 @@ Where the key of the archive could live (S3):
 ## Archive window (S4), 2026-12-29
 
 Chosen by the user:
-- Saving starts at once: the user's own Messenger was replaced by a build of `main` with S3 on 2026-12-29, the switch is on. The old app is kept next to it.
+- Saving starts at once: the user's own Messenger was replaced by a build of `main` with S3 on 2026-12-29, the switch is on. The old app was kept next to it and was removed at the end of S4, after the user had tried the new one.
 - Languages of the window: Russian, besides English.
 
 | Decision | Why |
@@ -227,3 +227,61 @@ Known limits:
 - A chat whose settings this Mac has forgotten counts as not protected when a record is shown.
 - A picture of the whole window, taken by a connected agent or by macOS, shows the archive like everything else on the screen. No agent is connected on this Mac.
 - In English the time says "1 months" when Telegram's language files are not loaded yet. Telegram's own settings do the same.
+
+## Deleted photos (S5, part A), 2026-12-29
+
+Chosen by the user on 2026-12-29:
+- The photos themselves are saved, and the marks are shown inside the chat. Photos come first.
+- Photos take at most 1 GB. Then the oldest ones are removed, and the texts stay.
+- An image sent as a file is saved up to 10 MB.
+- When only a small preview is on this Mac, it is kept, and the window says that it is only a small copy.
+
+| Decision | Why |
+|---|---|
+| The photo is secured with a hard link that is made on the queue of Telegram's media cache (`MediaBox.dataQueue`) | Telegram removes the file on the same queue, right after our hook. The queue is serial, so the link is always there first, and the database transaction waits for nothing: 0.2 ms for 1,000 photos. A partly downloaded file is linked the same way, so no picture waits in memory |
+| The link lies in `assistant-archive/incoming` and is as encrypted as Telegram's own file. It is removed when the message is saved or refused, and the folder is emptied at every launch | The filter may wait up to 10 seconds for the settings of a chat. Nothing stays behind after a crash |
+| No link is made when the message is already known to be refused (secret, view once, timer, protected, auto-delete, channel, Saved Messages) | Such a photo is never touched, not even for a second |
+| For an edit the photo is read directly from the cache, and only if it was replaced | Telegram does not remove the old file then, and a photo that is still in the chat needs no copy |
+| Every photo is a file of its own in `assistant-archive/photos`, encrypted with AES-GCM. The key is derived from the key of the archive, and the name of the file is part of the seal | "Delete Everything" makes a new key, so old files cannot be read by anyone. A file put under another name does not open. Inside the database the photos would be read completely at every launch, because the check for damage reads the whole file |
+| The texts are saved first and for themselves. Photos follow one by one, and an error with them is ignored | The text matters more. In the first version an error with one photo took the texts of the whole batch with it; found by the review |
+| The limit of 1 GB is kept while a batch is saved, not only after it | A thousand large pictures at once would first fill the disk |
+| The identity of the media is a part of the record | A photo replaced by another one with the same caption, and then deleted, would have lost the second photo |
+| Records from before S5 have no identity. They are treated as the same message when the kind and the name are the same | Otherwise a message that came back would look changed |
+| When a damaged or unreadable archive is set aside, its photos are set aside with it and removed after the same time | A mistake with the key must not destroy them |
+| A partly downloaded photo is read up to the last complete step (progressive JPEG) | The list of chats downloads only this first part. For a chat that was never opened, it is usually all there is |
+
+Known limits:
+- A photo in a chat that was not opened on this Mac is saved only as the small preview from the list of chats, or not at all. Nothing is downloaded for the archive.
+- Images sent as files are not downloaded by themselves with Telegram's default settings (Settings, Data and Storage), so usually only their preview is there.
+- The tiny blurred picture that comes with every message is not kept.
+- An image file without a size in its data is shown in a square and cut at the edges.
+- On macOS 10.13 and 10.14 no photos are saved: the system has no CryptoKit.
+
+## Marks inside the chat (S5, part B), 2026-12-30
+
+Chosen by the user:
+- The deleted message has a red badge at the top of the bubble (variant A of three). Telegram already draws such a badge for messages that only the user can see. Ours is solid red with white text: red text on a light red ground could not be read on the blue bubbles of the dark theme.
+- The marks can be hidden for a while: an item in the menu of a chat and in the menu above the chat list, or Shift+Cmd+D. It works for all chats at once, saving goes on, and the marks come back with the same item or after a restart.
+- A record can be removed from the menu of a deleted message. Telegram does not say who deleted a message, so what the user deletes on the phone stays in the chat as well.
+
+| Decision | Why |
+|---|---|
+| Our rows are merged into Telegram's history view before anything else looks at it, with one call in `ChatController.swift` | Telegram builds only the changed rows with three shortcuts, and all three compare views by the identity of their messages. Our messages are the same objects every time, so the shortcuts work with them and needed no change |
+| A chat without records gets Telegram's own view, the same object | Nothing can differ from stock Telegram there |
+| A deleted message gets a namespace of its own (1002), which counts as one of Telegram's "only for this account" namespaces | Telegram itself then refuses reply, edit, selection, pin, reaction, reading and views. A new action that Telegram adds later is refused by default |
+| Reply, edit, forward, delete, pin and report are also refused in Telegram's shared permission functions, selection in the selection itself, and storing in the core | Telegram's rules for such messages have holes: a reply with Cmd+Up, an edit with the arrow key, "Select" on an album, a click on the name of the author. Found by the review; each of them would have sent the id of a deleted message to the server or stored its text outside the archive |
+| Everything that Telegram collects from the visible rows (read position, views, mentions, pinned message, translation) gets the rows without ours | The read position would stop at a deleted message, and real messages would stay unread |
+| The rows are read once per chat, at most 5,000 changes, and again only when something changes in this chat | Scrolling never waits for the archive |
+| A chat with records waits at most 0.15 s for them when it opens, all others do not wait | Otherwise the rows would jump in after the chat is shown |
+| A photo in the chat is read from the archive when it is drawn, never copied into Telegram's cache | The key of the archive has to be enough to lose everything |
+| In an album with some deleted photos the badge is on the photo itself, with the time | The other photos of the album are still there |
+| Updates of the chat wait in order until the first answer of the archive | The very first one carries the place where the chat opens; it must not be skipped |
+| Media that is not saved is a line of text, for example "Voice message, not saved" | There is nothing to play |
+| "Edited" is underlined and opens before and after, only when a saved text or photo differs from the message as it is now | Otherwise a reaction or a formatting change would look like an edit |
+
+Known limits:
+- The search inside a chat does not find deleted messages. The archive window does.
+- A deleted message has no links, formatting, reply header or forward header: the archive keeps plain text.
+- Messages of a basic group from before it became a supergroup are not shown as deleted in the supergroup.
+- When the text of an album belongs to a deleted photo, a right click on that text opens the menu of the deleted message. The other photos keep their own menu.
+
