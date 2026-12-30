@@ -1,0 +1,40 @@
+title "Assistant.Reminder.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 340
+meta sensitive = true
+
+import assistantArchive
+import ui
+
+state chat = ""
+state message = 0
+state isPerson = false
+state note = ""
+state untilAnswer = false
+state times = [] from assistantArchive.reminderTimes(chat, message)
+
+func label(time) = time.day == "hour" ? l10n("Assistant.Reminder.InAnHour") : l10n(time.day == "message" ? "Assistant.Reminder.FromMessage" : time.day == "today" ? "Assistant.Reminder.TodayAt" : "Assistant.Reminder.TomorrowAt", time.clock)
+
+on picked(seconds) {
+    assistantArchive.remind(chat, message, note, seconds, untilAnswer)
+    ui.done()
+}
+
+SettingsScreen {
+    SectionGap()
+    Card { InputRow(text: $note, id: "note", placeholder: l10n("Assistant.Reminder.Note"), limit: 200) }
+    if isPerson {
+        SectionGap()
+        Card { SwitchRow(title: l10n("Assistant.Reminder.UntilAnswer"), on: untilAnswer, id: "untilAnswer", controlled: true).onTap { untilAnswer = !untilAnswer } }
+    }
+    SectionGap()
+    Card {
+        for time in times key time.day {
+            ActionRow(title: label(time), id: "time-\(time.day)").onTap { emit("picked", time.at) }
+            RowSeparator()
+        }
+        ActionRow(title: l10n("Assistant.Reminder.PickTime"), id: "pick").onTap { ui.pickDate("picked", nil, l10n("Assistant.Reminder.Title"), l10n("Assistant.Reminder.Done")) }
+    }
+    SectionGap()
+}

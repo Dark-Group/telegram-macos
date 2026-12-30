@@ -2730,6 +2730,10 @@ private final class PreviewSenderSession: NSObject {
             call.send(event, [.string("sourceInvalid"), .string("")])
             return
         }
+        let isCurrent = capturePendingSendAction() // ASSISTANT-HOOK
+        if PreviewSenderChatHooks.shared.asksAboutCaption(context, chatSession.peerId, textView.interactions.presentation.inputText.string, { [weak self] in // ASSISTANT-HOOK
+            if isCurrent() { self?.executeSend(event: event, silent: silent, atDate: atDate, asSpoiler: asSpoiler, via: via, call: call) } // ASSISTANT-HOOK
+        }) { return } // ASSISTANT-HOOK
 
         if let appFile {
             let inputState = textView.interactions.presentation

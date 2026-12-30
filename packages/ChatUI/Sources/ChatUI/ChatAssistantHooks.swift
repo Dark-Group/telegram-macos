@@ -16,12 +16,18 @@ public struct ChatAssistantHooks {
 
     public var rows: (any AccountContextProtocol, PeerId) -> Signal<Merge?, NoError>
     public var open: (any AccountContextProtocol, Message) -> Void
+    public var openWarning: (any AccountContextProtocol, Message, @escaping (MessageId) -> Void) -> Void
     public var menu: (any AccountContextProtocol, Message, String?) -> [ContextMenuItem]
+    public var asksBeforeSending: (any AccountContextProtocol, PeerId, String, MessageId?, @escaping () -> Void) -> Bool
+    public var panelCounts: (any AccountContextProtocol, PeerId) -> (warnings: Int, reminders: Int)?
 
-    public init(rows: @escaping (any AccountContextProtocol, PeerId) -> Signal<Merge?, NoError>, open: @escaping (any AccountContextProtocol, Message) -> Void, menu: @escaping (any AccountContextProtocol, Message, String?) -> [ContextMenuItem]) {
+    public init(rows: @escaping (any AccountContextProtocol, PeerId) -> Signal<Merge?, NoError>, open: @escaping (any AccountContextProtocol, Message) -> Void, openWarning: @escaping (any AccountContextProtocol, Message, @escaping (MessageId) -> Void) -> Void, menu: @escaping (any AccountContextProtocol, Message, String?) -> [ContextMenuItem], asksBeforeSending: @escaping (any AccountContextProtocol, PeerId, String, MessageId?, @escaping () -> Void) -> Bool, panelCounts: @escaping (any AccountContextProtocol, PeerId) -> (warnings: Int, reminders: Int)?) {
         self.rows = rows
         self.open = open
+        self.openWarning = openWarning
         self.menu = menu
+        self.asksBeforeSending = asksBeforeSending
+        self.panelCounts = panelCounts
     }
 }
 
@@ -65,11 +71,37 @@ enum ChatAssistantRows {
     }
 
     static func hasEarlierVersions(_ message: Message) -> Bool {
-        return !message.isAssistantCopy && mark(message) != nil
+        return !message.isAssistantCopy && marks(message).contains { $0.title == nil }
     }
 
     static func title(_ message: Message) -> String? {
-        return message.isAssistantCopy ? mark(message)?.title : nil
+        return marks(message).lazy.compactMap(\.title).first
+    }
+
+    struct BadgeStyle {
+        let fill: NSColor
+        let icon: TelegramThemeImage
+    }
+
+    static func badgeStyle(_ message: Message) -> BadgeStyle? {
+        guard title(message) != nil else { return nil }
+        if message.isAssistantCopy { return BadgeStyle(fill: theme.colors.redUI, icon: .menuDelete) }
+        let isReminder = marks(message).contains { $0.title != nil && $0.badge != nil }
+        return isReminder ? BadgeStyle(fill: reminderColor, icon: .iconChatInputScheduled) : BadgeStyle(fill: warningColor, icon: .iconRatingAlert)
+    }
+
+    private static let warningColor = NSColor(0xb85c00)
+    private static let reminderColor = NSColor(0x2f6fb5)
+
+    static func openRegion(_ region: ChatLoomTextBubble.Region, of item: ChatHistoryMessageRow) -> Bool {
+        if region == .earlierVersions, let message = item.messages.first(where: hasEarlierVersions) {
+            return open(message, context: item.context)
+        }
+        guard region == .guestBadge, let message = item.messages.first(where: { !$0.isAssistantCopy && title($0) != nil }), let hooks = ChatAssistantHooks.shared else { return false }
+        hooks.openWarning(item.context, message) { [weak interaction = item.chatInteraction] earlier in
+            interaction?.focusMessageId(message.id, .init(messageId: earlier, string: nil), .CenterEmpty)
+        }
+        return true
     }
 
     static func stored(_ messages: [Message]) -> [Message] {
@@ -86,6 +118,20 @@ enum ChatAssistantRows {
         return true
     }
 
+    static func asksBeforeSending(_ interaction: ChatInteraction, again: @escaping () -> Void) -> Bool {
+        guard let hooks = ChatAssistantHooks.shared, interaction.mode == .history else { return false }
+        if interaction.richTextDraft != nil { interaction.flushRichTextDraft?() }
+        let presentation = interaction.presentation
+        let formatted = presentation.state == .normal && presentation.textRestriction == nil ? interaction.richTextDraft : nil
+        guard formatted != nil || presentation.abilityToSend else { return false }
+        let text = formatted.map { richTextPlainPreview(from: $0).text } ?? presentation.inputForSending.inputText
+        guard !text.isEmpty else { return false }
+        let deferred = interaction.captureDeferredSendAction()
+        return hooks.asksBeforeSending(interaction.interactionContext, interaction.peerId, text, presentation.interfaceState.editState?.message.id) {
+            if deferred.takeIfCurrent() { again() }
+        }
+    }
+
     static func menuItems(_ message: Message, text: ChatDrawnSelectableText?, context: any AccountContextProtocol) -> [ContextMenuItem]? {
         guard message.isAssistantCopy else { return nil }
         var selected: String?
@@ -96,7 +142,7 @@ enum ChatAssistantRows {
     }
 
     static func cellBadge(_ message: Message, size: CGSize) -> ChatLoomTextBubble.Check? {
-        guard message.isAssistantCopy, let title = mark(message)?.badge, size.width > 40, size.height > 32 else { return nil }
+        guard message.isAssistantCopy, let title = marks(message).first?.badge, size.width > 40, size.height > 32 else { return nil }
         let text = NSAttributedString.initialize(string: title, color: .white, font: .medium(.small))
         let isShort = size.width < text.size().width + 36
         let bounds = CGSize(width: isShort ? 24 : ceil(text.size().width) + 30, height: 20)
@@ -121,10 +167,32 @@ enum ChatAssistantRows {
         return .init(image: image, frame: CGRect(origin: CGPoint(x: 6, y: 6), size: bounds))
     }
 
+    static func panelImage(_ image: CGImage, _ interaction: ChatInteraction) -> CGImage? {
+        guard let counts = ChatAssistantHooks.shared?.panelCounts(interaction.interactionContext, interaction.peerId) else { return nil }
+        let count = counts.warnings > 0 ? counts.warnings : counts.reminders
+        guard count > 0 else { return image }
+        let size = image.backingSize
+        let text = NSAttributedString.initialize(string: count > 9 ? "9+" : "\(count)", color: .white, font: .bold(9))
+        let badge = CGRect(x: size.width - 13, y: size.height - 13, width: 13, height: 13)
+        return generateImage(size, contextGenerator: { size, context in
+            context.clear(CGRect(origin: .zero, size: size))
+            context.draw(image, in: CGRect(origin: .zero, size: size))
+            context.setBlendMode(.clear)
+            context.fillEllipse(in: badge.insetBy(dx: -1.5, dy: -1.5))
+            context.setBlendMode(.normal)
+            context.setFillColor((counts.warnings > 0 ? warningColor : reminderColor).cgColor)
+            context.fillEllipse(in: badge)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            text.draw(at: CGPoint(x: badge.midX - text.size().width / 2, y: badge.midY - text.size().height / 2))
+            NSGraphicsContext.restoreGraphicsState()
+        }, scale: System.backingScale)
+    }
+
     private static let badges = Atomic<[String: CGImage]>(value: [:])
 
-    private static func mark(_ message: Message) -> AssistantMarkAttribute? {
-        return message.attributes.lazy.compactMap { $0 as? AssistantMarkAttribute }.first
+    private static func marks(_ message: Message) -> [AssistantMarkAttribute] {
+        return message.attributes.compactMap { $0 as? AssistantMarkAttribute }
     }
 }
 
@@ -141,6 +209,6 @@ extension ChatCompactChrome {
 
     static func earlierVersionsRegion(_ messages: [Message], _ edit: Edit, stamp: CGRect) -> [(region: ChatLoomTextBubble.Region, frame: CGRect)] {
         guard let frame = edit.frame, messages.contains(where: ChatAssistantRows.hasEarlierVersions) else { return [] }
-        return [(.guestBadge, frame.offsetBy(dx: stamp.minX, dy: stamp.minY).insetBy(dx: -4, dy: -4))]
+        return [(.earlierVersions, frame.offsetBy(dx: stamp.minX, dy: stamp.minY).insetBy(dx: -4, dy: -4))]
     }
 }

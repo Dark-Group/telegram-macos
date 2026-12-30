@@ -4,7 +4,7 @@ meta ready = "data"
 import assistantArchive
 import ui
 
-state data = ["ready": false, "isOn": false, "keepDays": 365, "keepChoices": [], "chosen": nil, "hasFile": false] from assistantArchive.settings()
+state data = ["ready": false, "isOn": false, "keepDays": 365, "keepChoices": [], "chosen": nil, "hasFile": false, "rules": [], "hasPanel": true, "shown": 0, "helped": 0, "falseAlarms": 0] from assistantArchive.settings()
 state wantedDays = 0
 
 func period(days) = l10n("Timer.Months_other", days >= 365 ? 12 : floor(days / 30))
@@ -36,6 +36,19 @@ SettingsScreen {
                 .onTap { ui.menu("keepPicked", data.keepChoices.map(d => ["title": period(d), "id": d, "checked": d == data.keepDays])) }
         }
         Footer(text: l10n("Assistant.Settings.Info"), tight: true)
+        if data.isOn {
+            SectionGap()
+            Header(text: l10n("Assistant.Rules.Title"))
+            Card {
+                for rule, i in data.rules key rule.name {
+                    if i > 0 { RowSeparator() }
+                    SwitchRow(title: l10n("Assistant.Rules." + rule.name), on: rule.on, id: "rule-\(rule.name)", controlled: true).onTap { assistantArchive.change("rule", [rule.name, !rule.on]) }
+                }
+            }
+            Footer(text: l10n("Assistant.Rules.Info") + (data.shown > 0 ? " " + l10n("Assistant.Rules.Counts", str(data.shown), str(data.helped), str(data.falseAlarms)) : ""), tight: true)
+            SectionGap()
+            Card { SwitchRow(title: l10n("Assistant.Panel.Switch"), on: data.hasPanel, id: "panel", controlled: true).onTap { assistantArchive.change("panel", !data.hasPanel) } }
+        }
         if data.hasFile {
             SectionGap()
             Card { LinkRow(title: l10n("Assistant.Settings.Show"), id: "show").onTap { ui.open("assistant.archive", [:], "push") } }

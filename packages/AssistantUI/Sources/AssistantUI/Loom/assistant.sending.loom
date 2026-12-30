@@ -1,0 +1,25 @@
+meta presentation = "modal"
+meta header = false
+meta width = 320
+meta sensitive = true
+
+import ui
+
+state title = ""
+state text = ""
+
+on key(name) {
+    if name == "return" || name == "escape" { ui.done() } else { ui.pass() }
+}
+on cancel() { ui.done() }
+
+ScrollView {
+    VStack(spacing: 14, alignment: .center) {
+        Text(title).font(.title).color(.text).textAlign(.center).fillWidth().id("title")
+        Text(text).font(.body).color(.text).textAlign(.center).fillWidth().id("text")
+        VStack(spacing: 8) {
+            ModalWideButton(title: l10n("Assistant.Sending.Back"), color: "accentText", background: "accent").onTap { ui.done() }.id("back")
+            ModalWideButton(title: l10n("Assistant.Sending.Send"), color: "secondary").onTap { ui.done("send") }.id("send")
+        }.fillWidth()
+    }.padding(h: 24, top: 24, bottom: 16).fillWidth()
+}

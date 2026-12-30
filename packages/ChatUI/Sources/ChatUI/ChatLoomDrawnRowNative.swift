@@ -1044,7 +1044,7 @@ final class ChatLoomDrawnRowNative {
         let item = target.item
         let presentation = item.chatInteraction.presentation
         let stampRegions: [ChatLoomTextBubble.Region] = [.sending, .failed]
-        let inStamp = target.region(at: local) != .effect && target.region(at: local) != .guestBadge && ( // ASSISTANT-HOOK
+        let inStamp = target.region(at: local) != .effect && target.region(at: local) != .earlierVersions && ( // ASSISTANT-HOOK
             target.time?.contains(local) == true || target.region(at: local).map { stampRegions.contains($0) } == true)
         if !item.chatInteraction.isLogInteraction, !item.chatInteraction.disableSelectAbility, !target.actions.sending,
            presentation.state != .selecting, inStamp, let time = target.time ?? target.regions.first(where: { $0.frame.contains(local) })?.frame {

@@ -677,6 +677,7 @@ extension ChatController {
                 return
             }
             let interaction = self.chatInteraction
+            if submission == nil, ChatAssistantRows.asksBeforeSending(interaction, again: { [weak interaction] in interaction?.sendMessageWithAnalytics?(silent, atDate, messageEffect, nil, part) }) { return } // ASSISTANT-HOOK
             let presentation = interaction.presentation
             let draft = presentation.effectiveInput
             if interaction.appliedAIEditorDraft != nil {

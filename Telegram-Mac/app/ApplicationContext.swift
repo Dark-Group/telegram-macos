@@ -1392,6 +1392,10 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
             TelegramLoomPlugins.closeDock(context)
             if self.loomPluginDock == nil { return }
         }
+        if let dock = AssistantDock.shared.pane(in: self, hasChat: hasSelectedChatPeer) { // ASSISTANT-HOOK
+            view.setTrailing(pane: dock.pane, width: 320, minimumLeadingWidth: 380, animated: animated, overlayWhenNarrow: true, replacementIsPop: replacementIsPop, owner: dock.chat) // ASSISTANT-HOOK
+            return // ASSISTANT-HOOK
+        } // ASSISTANT-HOOK
         let forum = forumSidebarOpen && forumSidebarOwner === context.bindings.rootNavigation().controller && hasSelectedChatPeer ? forumSidebarController : nil
         let canFitSideBySide = view.splitView.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
         let compact = view.splitView.layoutState == .single || view.splitView.layoutState == .minimisize

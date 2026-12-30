@@ -285,3 +285,64 @@ Known limits:
 - Messages of a basic group from before it became a supergroup are not shown as deleted in the supergroup.
 - When the text of an album belongs to a deleted photo, a right click on that text opens the menu of the deleted message. The other photos keep their own menu.
 
+
+## Rules, side panel, reminders (S6), 2026-12-30
+
+Chosen by the user (the proposals of the plan were taken as they were):
+- The rules work only in private chats with people. No groups, no bots, no service accounts.
+- On from the start: another card number, edited after the user's reply, price changed by an edit, check of the card before sending. Off at first: deleted promise, prepayment and hurry, check of the sum before sending. After the trial on the user's own chats (no warning from any rule) the user was advised to turn on the first two, which only mark, and to leave the check of the sum off for the first week, because it interrupts.
+- No system notification for a warning, only the mark in the chat. The price: an edit in a chat that is not open is seen when the chat is opened.
+- "Unanswered" means questions only: older than 3 hours when the user has to answer, older than a day when the other person has to, never older than 14 days.
+- Every warning can be answered with "It helped" or "False alarm". The numbers stay on this Mac.
+- Our own reminders instead of Telegram's sample add-on.
+
+| Decision | Why |
+|---|---|
+| Nothing about cards is stored. The newest 2,000 messages of a chat are read from Telegram's own database when the chat is opened and when something in it changes | 10 ms for the database and 4 ms for the rules, so a table of hashes and last digits is not needed |
+| Rules look at meaning, not at the text: sums, cards, numbers, days, promises, negations | A spelling mistake or "4,2 mln" instead of "4 200 000" is not a change |
+| What was edited in the first 2 minutes without an answer is a correction | Otherwise every typing mistake would be a warning |
+| Two cards within 10 minutes without an answer between them are one set | Sellers send Uzcard and Humo together |
+| Cards that begin with 8600, 9860, 5614 or 6262 count without the check digit, all others only with it | An order number of 16 digits is not a card |
+| The time of an edit is the earlier one of Telegram's date and the moment it was noticed | Telegram moves the date when a reaction or a link preview arrives, and that would turn an old edit into one "after the reply" |
+| "Deleted promise" and "prepayment and hurry" need a price or a card somewhere in the chat | "I'll bring it tomorrow" between friends is not a deal |
+| One message has one warning, the strongest one | Two badges for one edit say the same |
+| The agreed sum is the last sum both sides named, within 14 days, and another sum named by the other person ends it. The first version of a message counts, not a later edit | The template must show what was agreed |
+| The warning is the badge of S5 in orange, with up to three lines | No new element in Telegram's rows |
+| The question before sending is a window of our own in which Return and Escape go back to the text | In Telegram's alerts Return means "OK", and Return is the key that sends |
+| Reminders are system notifications with a time, planned in macOS | The sample add-on uses a timer inside the app: nothing comes while Messenger is closed or locked. It also shows the text of the message, keeps a copy of it in an open file and does not open the message |
+| The text of a reminder notification is always "You have a reminder" | macOS keeps the text from the moment it is planned, so it cannot depend on the lock |
+| Reminders, answers and silenced rules are in the file of the archive | Encrypted with the same key, and gone with "Delete Everything" and "Log Out and Erase". Planned notifications that are not in the file are removed at the next launch |
+| The panel is a column of ours in the main window, not an add-on panel | It is covered by the lock and the blur, and agents do not see it |
+| The panel and the rules need saving to be on | They compare with what was deleted and edited, and one switch turns everything off |
+| Signals of the assistant are delivered with our own `inOrder(on:)`, not with `deliverOn` | `deliverOn` runs at once when it is already on the queue. So the end of a signal could overtake its value, and the value was lost: 78 of 20,000 in a test. Since S4 it could leave the archive page or the marks in a chat empty until the next change. Found by the trial, which stopped after 42 of 301 made-up chats |
+| The deal template is in Uzbek (Latin or Cyrillic) or Russian, as the last 50 messages are written | It is a text for the other person, not for the user |
+
+### Calendar and scheduled messages, 2026-12-30
+
+Asked for by the user after S6 was installed: see the reminders of the open chat, see all of them in a calendar, and from the calendar choose a person and set either a reminder or a message that is sent at that time.
+
+| Decision | Why |
+|---|---|
+| A message that is sent later is a scheduled message of Telegram itself | It goes out from Telegram's server, also when the Mac is off. Our code has no timer that sends |
+| This changes "the assistant never sends anything" from the handoff in one point: the user can schedule a message with a click on "Schedule" | The user asked for it. Nothing is scheduled by a rule, and the text is always the user's own |
+| "Change or Cancel" opens Telegram's own page with the scheduled messages of the chat | Changing, cancelling and sending at once already work there |
+| The check before sending also looks at a scheduled message | A wrong card number is as bad tomorrow as today |
+| A reminder can end by itself when the other person writes | "Remind me if they don't answer" is the usual case in a deal |
+| A time named in the message ("ertaga soat 15:00", "12 января") is the first choice in the reminder window. Words like "tomorrow" count from the day of the message | It saves the date picker in the usual case |
+| Repeating reminders are left out | Simple ones first, for the trial week |
+| A message with a reminder has a blue mark with the time; the button of the panel shows the number of warnings, or of reminders when there are none | The user wants to see in the chat what was planned |
+
+Known limits:
+- Files and voice messages have no badge in the chat. Their warnings are only in the panel.
+- The calendar shows the scheduled messages that this Mac knows, from the newest 200 chats, the newest 200 archived chats and every chat where something was scheduled from the calendar. One that was scheduled on the phone while Messenger was closed appears after its chat was opened here.
+- A message in a chat with paid messages, or where the user may not write, cannot be scheduled from the calendar. Neither can one for more than a year ahead: Telegram refuses it.
+- A message that Telegram did not accept stays in the calendar in red, "could not be scheduled".
+- "soat 5" without "ertalab" is read as 17:00: hours from 1 to 7 are taken for the afternoon. It is only a suggestion, with the date and time visible.
+- If the other person answers while Messenger is closed, the notification still comes once. The reminder is gone after the next launch.
+- Only messages that are on this Mac are compared. If the first card was sent long before that, it is not known.
+- Numbers written as words ("to'rt million") are not understood.
+- The check before sending does not see: quick replies, results of inline bots, the separate editor for long formatted texts, answers typed into a notification.
+- A chat whose settings this Mac does not know yet has no warnings. Telegram loads them when the chat is opened.
+- The list of unanswered questions leaves out only chats that are known to be protected or to delete messages by themselves; it stores nothing.
+- A reminder for another account opens the chat, not the message.
+- After signing out of an account its planned notification can still come once until the next launch of Messenger. It has no names in it.

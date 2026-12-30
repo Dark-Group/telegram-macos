@@ -3,6 +3,7 @@ import BasicAlerts
 import Foundation
 import InputDataUI
 import LocalAnimations
+import Localization
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -12,26 +13,33 @@ import TGUIKit
 
 public enum AssistantLoomScreens {
     public static let archive = "assistant.archive"
+    private static let panel = "assistant.panel"
+    private static let sending = "assistant.sending"
+    private static let reminder = "assistant.remind"
+    private static let calendar = "assistant.calendar"
+    private static let plan = "assistant.plan"
     private static let photo = "assistant.photo"
     private static let versions = "assistant.versions"
     public static let smallPicture = "small_"
 
     public static func isProtected(_ screen: String) -> Bool {
-        return [archive, photo, versions].contains(screen)
+        return [archive, photo, versions, panel, sending, reminder, calendar, plan].contains(screen)
     }
 
     public static func register() {
-        LoomScreenRegistry.registerScreen(archive, bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context, let hooks = AssistantUIHooks.shared else { return nil }
-            let closing = MetaDisposable()
-            return LoomScreenConfiguration(libraries: AssistantArchiveLoomLibrary.make(context: context, hooks: hooks), images: AssistantArchiveLoomLibrary.pictures(context, hooks), onClose: { closing.dispose() }, configure: { controller in
-                closing.set((hooks.isLocked() |> filter { $0 } |> deliverOnMainQueue).start(next: { [weak controller] _ in
-                    guard let controller, let navigation = controller.navigationController, navigation.controller === controller else { return }
-                    navigation.back(animated: false)
-                }))
-            })
+        for id in [archive, calendar] {
+            LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in
+                guard let context = arguments.context, let hooks = AssistantUIHooks.shared else { return nil }
+                let closing = MetaDisposable()
+                return LoomScreenConfiguration(libraries: AssistantArchiveLoomLibrary.make(context: context, hooks: hooks), images: AssistantArchiveLoomLibrary.pictures(context, hooks), onClose: { closing.dispose() }, configure: { controller in
+                    closing.set((hooks.isLocked() |> filter { $0 } |> deliverOnMainQueue).start(next: { [weak controller] _ in
+                        guard let controller, let navigation = controller.navigationController, navigation.controller === controller else { return }
+                        navigation.back(animated: false)
+                    }))
+                })
+            }
         }
-        for id in [photo, versions] {
+        for id in [photo, versions, sending, reminder, plan] {
             LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in
                 guard let context = arguments.context, let hooks = AssistantUIHooks.shared else { return nil }
                 let closing = MetaDisposable()
@@ -41,6 +49,10 @@ public enum AssistantLoomScreens {
                     }))
                 })
             }
+        }
+        LoomScreenRegistry.registerScreen(panel, bundle: .module, requiresAccount: true) { _, arguments in
+            guard let context = arguments.context, let hooks = AssistantUIHooks.shared else { return nil }
+            return LoomScreenConfiguration(libraries: AssistantArchiveLoomLibrary.make(context: context, hooks: hooks))
         }
         LoomScreenRegistry.register("assistant.settings", bundle: .module) { context, _ in
             AssistantUIHooks.shared.map { AssistantArchiveLoomLibrary.make(context: context, hooks: $0) }
@@ -95,19 +107,34 @@ public enum AssistantLoomScreens {
     }, mark: { deletion in
         let date = Date(timeIntervalSince1970: TimeInterval(deletion.noticedAt))
         let isToday = Calendar.current.isDateInToday(date)
-        let time = (isToday ? today : earlier).string(from: date)
+        let clock = AssistantLoomScreens.time.string(from: date)
+        let time = isToday ? clock : "\(AssistantLoomScreens.day(date, "dMMM")), \(clock)"
         if deletion.wasFoundMissing {
             return AssistantMarkAttribute(title: isToday ? L.assistant.chatMissingToday(time) : L.assistant.chatMissingEarlier(time), badge: L.assistant.chatMissing(time))
         }
         return AssistantMarkAttribute(title: isToday ? L.assistant.chatDeletedToday(time) : L.assistant.chatDeletedEarlier(time), badge: L.assistant.chatDeleted(time))
     })
 
-    private static let today = formatter("jmm")
-    private static let earlier = formatter("dMMMjmm")
-
-    private static func formatter(_ template: String) -> DateFormatter {
+    static let time: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("jmm")
+        return formatter
+    }()
+
+    private static let dayFormatters = Atomic<[String: DateFormatter]>(value: [:])
+
+    static func day(_ date: Date, _ template: String = "dMMMM") -> String {
+        return formatter(template).string(from: date)
+    }
+
+    static func formatter(_ template: String) -> DateFormatter {
+        let language = appCurrentLanguage.languageCode
+        let name = language + template
+        if let formatter = dayFormatters.with({ $0[name] }) { return formatter }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language)
         formatter.setLocalizedDateFormatFromTemplate(template)
+        _ = dayFormatters.modify { $0.merging([name: formatter]) { $1 } }
         return formatter
     }
 

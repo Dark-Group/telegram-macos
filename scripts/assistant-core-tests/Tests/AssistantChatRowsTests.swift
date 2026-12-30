@@ -194,4 +194,42 @@ final class AssistantChatRowsTests: StateSyncTestCase {
         print("MERGETIME", ms, "ms for 5,000 deleted and 200 edited")
         XCTAssertLessThan(ms, 200)
     }
+
+    private func marks(_ message: Message) -> [String] {
+        return message.attributes.compactMap { ($0 as? AssistantMarkAttribute).map { $0.title ?? "edited" } }
+    }
+
+    func testAWarningIsAMarkOfItsOwn() throws {
+        store([1, 2, 3], text: { $0 == 2 ? "new" : "text \($0)" })
+        let peers = fixture.transaction { transaction in [self.friend: transaction.getPeer(self.friend)].compactMapValues { $0 } } ?? [:]
+        let texts = AssistantChatTexts(media: { _ in "" }, mark: { _ in AssistantMarkAttribute(title: "deleted", badge: "badge") })
+        func rows(_ warnings: [Int32: String], _ events: [ArchiveEvent]) throws -> AssistantChatRows {
+            return try XCTUnwrap(AssistantChatRows(events: events, warnings: warnings, chat: self.friend, peers: peers, texts: texts, content: \.archivedContent))
+        }
+        let view = try view()
+        let warned = try rows([1: "card", 2: "price", 4: "promise"], [event(2, "old"), event(4, deletion: false)]).merge(into: view, threadId: nil)
+        XCTAssertEqual(warned.entries.map { marks($0.message) }, [["card"], ["edited", "price"], [], ["deleted\npromise"]])
+        XCTAssertEqual(Set(warned.entries.map(\.message.id.namespace)), [Namespaces.Message.Cloud, AssistantMessageHook.deletedNamespace])
+        XCTAssertEqual(warned.entries[1].message.text, "new")
+        XCTAssertTrue(warned.entries[2].message === view.entries[2].message)
+        let versions = [try rows([1: "card"], []).merge(into: view, threadId: nil), view].map { $0.entries[0].message.stableVersion }
+        XCTAssertNotEqual(versions[0], versions[1], "an open chat draws the warning and takes it away")
+        XCTAssertNil(fixture.message(messageId(friend, 1))?.attributes.first { $0 is AssistantMarkAttribute }, "nothing is written into Telegram's database")
+        XCTAssertTrue(try rows([9: "not here"], []).merge(into: view, threadId: nil) === view)
+    }
+
+    func testAReminderIsAMarkThatFollowsItsTime() throws {
+        store([1, 2])
+        let view = try view()
+        func shown(_ warnings: [Int32: String], _ reminders: [Int32: String]) throws -> Message {
+            let rows = try XCTUnwrap(AssistantChatRows(events: [], warnings: warnings, reminders: reminders, chat: friend, peers: [:], texts: .init(media: { _ in "" }, mark: { _ in AssistantMarkAttribute() }), content: \.archivedContent))
+            return rows.merge(into: view, threadId: nil).entries[0].message
+        }
+        func mark(_ message: Message) -> AssistantMarkAttribute? { message.attributes.lazy.compactMap { $0 as? AssistantMarkAttribute }.first }
+        let first = try shown([:], [1: "at 18:00"])
+        XCTAssertEqual([mark(first)?.title, mark(first)?.badge], ["at 18:00", AssistantChatRows.reminderBadge])
+        XCTAssertNotEqual(first.stableVersion, try shown([:], [1: "at 19:00"]).stableVersion, "a postponed reminder is drawn again")
+        let both = try shown([1: "card"], [1: "at 18:00"])
+        XCTAssertEqual([mark(both)?.title, mark(both)?.badge], ["card\nat 18:00", nil], "a warning keeps its colour")
+    }
 }

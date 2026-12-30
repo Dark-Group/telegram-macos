@@ -1,0 +1,1 @@
+../../../packages/AssistantUI/Sources/AssistantUI/AssistantDealReader.swift

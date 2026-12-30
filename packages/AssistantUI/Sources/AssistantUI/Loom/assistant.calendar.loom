@@ -1,0 +1,71 @@
+title "Assistant.Calendar.Title"
+meta sensitive = true
+meta ready = "data"
+
+import assistantArchive
+import ui
+
+state month = 0
+state day = 0
+state data = ["ready": false, "title": "", "weekdays": [], "days": [], "rows": [], "selected": 0, "selectedTitle": "", "canAdd": false, "addAt": 0] from assistantArchive.calendar(month, day)
+
+component Day(d) {
+    let selected = d.date == data.selected
+    VStack(spacing: 3, alignment: .center) {
+        Text(str(d.number)).font(size: 13, weight: d.isToday ? "semibold" : "regular").color(selected ? "accentText" : d.isToday ? "accent" : d.isInMonth ? "text" : "secondary")
+        HStack(spacing: 3, alignment: .center) {
+            for kind, i in slice(d.kinds, 0, 3) key i { Rectangle().fill(selected ? "accentText" : kind == "message" ? "accent" : "#d9822b").frame(width: 5, height: 5).cornerRadius(2.5) }
+        }.frame(height: 5)
+    }.justify(.center).frame(height: 44).fillWidth().background(selected ? "accent" : "").cornerRadius(10).opacity(d.isInMonth ? 1 : 0.5).onTap { day = d.date }.id("day-\(d.date)").accessibility(d.label, role: "button")
+}
+
+component Planned(p) {
+    HStack(spacing: 12, alignment: .top) {
+        Text(p.clock).font(.row).color(p.isLate || p.isRefused ? "red" : p.kind == "message" ? "accent" : "#d9822b").frame(width: 46)
+        VStack(spacing: 3, alignment: .leading) {
+            Text(p.text).font(.row).color(.text).lineLimit(3).fillWidth()
+            Text(p.title + " · " + l10n(p.isRefused ? "Assistant.Calendar.Refused" : p.kind == "message" ? "Assistant.Calendar.WillBeSent" : p.untilAnswer ? "Assistant.Calendar.UntilAnswer" : "Assistant.Calendar.Reminder")).font(.caption).color(.secondary).lineLimit(1).fillWidth()
+            HStack(spacing: 14, alignment: .center) {
+                if p.kind == "message" {
+                    TextButton(title: l10n("Assistant.Calendar.Change")).onTap { assistantArchive.openScheduled(p.chat) }.id("change-\(p.id)")
+                } else {
+                    TextButton(title: l10n("Assistant.Reminder.Done")).onTap { assistantArchive.finishReminder(p.id) }.id("done-\(p.id)")
+                    TextButton(title: l10n("Assistant.Panel.Show")).onTap { assistantArchive.openReminder(p.id) }.id("open-\(p.id)")
+                }
+            }.padding(top: 2)
+        }.grow(1)
+    }.padding(h: 14, v: 11).fillWidth().id("planned-\(p.kind)-\(p.id)")
+}
+
+SettingsScreen {
+    SectionGap()
+    Card {
+        VStack(spacing: 6) {
+            HStack(spacing: 8, alignment: .center) {
+                TextButton(title: "‹", size: 20, padH: 20).onTap { month = month - 1 }.id("previous").accessibility(l10n("Assistant.Calendar.Previous"), role: "button")
+                Spacer()
+                Text(data.title).font(.title).color(.text).lineLimit(1).id("month")
+                Spacer()
+                TextButton(title: "›", size: 20, padH: 20).onTap { month = month + 1 }.id("next").accessibility(l10n("Assistant.Calendar.Next"), role: "button")
+            }.fillWidth()
+            HStack(spacing: 2) { for name, i in data.weekdays key i { Text(name).font(.caption).color(.secondary).textAlign(.center).fillWidth() } }.fillWidth()
+            for week, i in chunk(data.days, 7) key i {
+                HStack(spacing: 2) { for d in week key d.date { Day(d: d) } }.fillWidth()
+            }
+        }.padding(h: 12, top: 10, bottom: 12).fillWidth()
+    }
+    SectionGap()
+    Header(text: data.selectedTitle)
+    Card {
+        for p, i in data.rows key p.kind + str(p.id) {
+            if i > 0 { RowSeparator() }
+            Planned(p: p)
+        }
+        if data.ready && isEmpty(data.rows) { Text(l10n("Assistant.Calendar.Nothing")).font(.body).color(.secondary).padding(h: 14, v: 12).fillWidth().id("nothing") }
+        if data.canAdd {
+            RowSeparator()
+            ActionRow(title: l10n("Assistant.Calendar.Add"), id: "add").onTap { ui.open("assistant.plan", ["at": data.addAt], "modal") }
+        }
+    }
+    Footer(text: l10n("Assistant.Calendar.Info"), tight: true)
+}

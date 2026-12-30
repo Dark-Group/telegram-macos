@@ -2,13 +2,56 @@
 
 Updated: 2026-12-30
 
-**Now:** S5 (deleted photos are saved, deleted and edited messages are marked inside the chat) is built on the branch `s5-photos-chat-marks`, tested, and installed in the user's own Messenger since 2026-12-30: part A at 09:58, part B at 10:40. S1, L1 to L3, S2, S3 and S4 are merged into `main`. Saving is on in the user's Messenger since 2026-12-29, 21:20.
+**Now:** S6 (warnings without AI, side panel, reminders, deal template, calendar with scheduled messages) is built on the branch `s6-rules-panel`, tested, and installed in the user's own Messenger since 2026-12-30, 14:13. The user confirmed it. S1, L1 to L3, S2, S3, S4 and S5 are merged into `main`. Saving is on in the user's Messenger since 2026-12-29, 21:20.
 
 L3 (lock with the face check, blur, presence): the lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use.
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** S6. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+**Next:** V1, then one week of normal use. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## S6: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/AssistantKit`: sums, cards, words, rules, check before sending, unanswered questions, reminders, time from a text, months, an archive written by S5 | 87 of 87 |
+| Made-up chats in Uzbek (Latin, Cyrillic) and Russian | 19 of 19 found, 0 false alarms in 27 ordinary chats |
+| Number formats: sums / numbers that are not sums / cards | 49 / 56 / 22 texts, all right |
+| Long and hostile texts, a chat of 2,000 messages with 10 cards each | every text under 0.2 s, the chat under 1 s (Debug) |
+| `scripts/assistant-core-tests` with the reading of a chat, exclusions, live changes, stored settings, 300 openings of one chat, 20,000 answers in a row | 62 of 62 on the new sync path, 61 of 61 on the old one (one does not apply there) |
+| Reading 2,000 stored messages when a chat is opened, Debug | 10 ms in Telegram's database, 4 ms for the rules when the texts are known, about 70 ms the first time |
+| Screen tests with the panel, the reminder, the question before sending and the rules in the settings, `AssistantArchiveFlowTests` | 24 of 24 (from a temporary package) |
+| Independent review of the code, three times | 13, 8 and 8 findings, all fixed; the fixes of the last round were not reviewed again. The worst: a message with a huge number ("100000000 mlrd") closed the app, and a chat was read on after it was closed |
+
+Trial of all seven rules on every private chat stored on the user's Mac, 2026-12-30, counts only: **no warning and no question from any rule**, so no false alarm. The sample is small, because Messenger is used since 2026-12-28 and keeps only what was opened or loaded here; the week of normal use is the real test. The slowest chat took 11 ms to read and 14 ms to check.
+
+By hand in the app, test profile with an offline account and a made-up deal, 2026-12-30:
+
+| Row | Result |
+|---|---|
+| Warnings in the chat: another card, price after the reply, deleted promise, prepayment and hurry | passed; with bubbles and without, dark and light |
+| A click on a warning: the earlier message, or the text before and after | passed |
+| "It helped", "False alarm", the menu of a message, the number on the button | passed |
+| Question before sending: Return, Escape and "Back" keep the text, only a click sends; the same for an edit | passed |
+| The same with hidden marks | passed |
+| The same for the caption of a photo | **not tested** by hand |
+| Panel next to the chat, together with the panel of an add-on (Quick Notes) | passed |
+| Panel in a narrow window | **not tested** |
+| Lock (Cmd+L) with the panel open, and back | passed: nothing is shown, the rows are empty until it is unlocked |
+| Panel under the blur | **not tested**: the cover lies over every window, see L3 |
+| Reminder while Messenger is closed | passed: macOS delivered it |
+| A click on that reminder while Messenger is closed | passed on 2026-12-30 in the user's Messenger: after signing in the message opened |
+| "Confirm the deal" takes the sum both sides named, not the edited one | passed |
+| A warning in a real chat | **not seen yet**: no rule had a reason so far |
+| Rules, panel or saving switched off | passed: no marks, no button, no question |
+| Calendar: a month, points on the days, a reminder about a person, a scheduled message, Telegram's page to change it | passed. The user scheduled a message to Saved Messages in their own Messenger and Telegram delivered it |
+| Check before sending on a message scheduled from the calendar | passed: "Back" sends nothing, "Send Anyway" makes one message |
+| Lock over the calendar and the window for a new item | passed: both close, nothing is left on the screen |
+| Reminders of the open chat first in the panel, the blue mark on a message | passed |
+| A reminder that ends when the other person writes | passed: it was gone after a new message, the other one stayed |
+| Panel, deal template, reminder and lock in the user's own Messenger, texts in Russian | passed on 2026-12-30, seen by the user |
+
+How to run it with a made-up deal: as for S4, plus `MESSENGER_DEAL_SEED=<seconds>`, which fills the chat with "Alice Cooper" and after that time edits a price, deletes a promise and sends another card. `MESSENGER_REMINDER_SECONDS=<n>` makes every new reminder due after n seconds. `MESSENGER_RULES_TRIAL=1` tries all rules on the stored private chats 10 seconds after the launch and writes only counts to `rules-trial-0.json` in the profile folder; it shows and saves nothing else.
 
 ## S5, part B: what is tested
 
@@ -32,7 +75,8 @@ L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened
 | Dark and light theme, with and without bubbles; Escape in the full view of a photo | passed |
 | Marks in topics, in a real group, with a real second person | **not tested** in the app, only in the core tests |
 | The user's own Messenger, a text deleted on the phone | passed on 2026-12-30: the badge appeared in the chat |
-| The same with a new photo; "Edited"; Shift+Cmd+D | **not tested** by the user |
+| The same with a new photo; Shift+Cmd+D | passed on 2026-12-30, seen by the user |
+| "Edited" in a real chat | **not tested** by the user |
 
 How to run it with a made-up chat: as for S4, plus `MESSENGER_CHAT_SEED=<seconds>`, which fills the chat with "Alice Cooper" and deletes eight messages after that time.
 
@@ -89,7 +133,7 @@ By hand, 2026-12-29:
 
 How to run it with made-up records: a Debug build with `TG_ISOLATED_PROFILE=<name>`, `TG_OFFLINE_SEED=<any folder>` and `MESSENGER_ARCHIVE_SEED=<number of changes>`, after turning the switch on (see S2). The records are written only when the archive of that profile is empty.
 
-After a change of `TelegramLibraries.json` Xcode does not sign the helper service `LoomCompileService` again. Before installing a build run `codesign --verify --deep` on it; if it fails, delete every `LoomCompileService.xpc` in the build products and build once more.
+After a change of `TelegramLibraries.json` Xcode does not sign the helper service `LoomCompileService` again. Before installing a build run `codesign --verify --deep` on it; if it fails, delete every `LoomCompileService.xpc` in the build products and build once more. The same happens to `TelegramShare.appex` after a change of `ru.lproj/Localizable.strings`: delete it in the build products and inside `Messenger.app/Contents/PlugIns`, then build again.
 
 ## S3: what is tested
 

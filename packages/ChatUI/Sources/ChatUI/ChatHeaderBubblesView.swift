@@ -160,6 +160,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     private var hasPluginSidePanel = false
 
     private func pluginBadged(_ image: CGImage) -> CGImage {
+        if let image = ChatAssistantRows.panelImage(image, chatInteraction) { return image } // ASSISTANT-HOOK
         let size = image.backingSize
         let diameter: CGFloat = 10
         let badge = CGRect(x: size.width - diameter, y: size.height - diameter, width: diameter, height: diameter)
@@ -567,6 +568,10 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
 
     func refreshPluginHeader() {
         let panels = chatInteraction.mode == .history && ChatPluginHooks.hasSidePanel?(chatInteraction.interactionContext, chatInteraction.peerId) == true
+        if panels { // ASSISTANT-HOOK
+            setCluster(.panel, image: pluginBadged(TelegramThemeHooks.shared.image(.iconMonoforumToggle).precomposed(theme.colors.text))) // ASSISTANT-HOOK
+            needsLayout = true // ASSISTANT-HOOK
+        } // ASSISTANT-HOOK
         if panels != hasPluginSidePanel {
             hasPluginSidePanel = panels
             needsLayout = true
