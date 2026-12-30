@@ -208,6 +208,17 @@ final class FaceCheckFlowTests: XCTestCase {
         show([check(13, "lock", "unclear", 0.7, reason: "nobody", seconds: 10), check(12, "lock", "unclear", 0.4, reason: "stranger"), check(11, "lock", "user", 0.8, reason: "accepted", seconds: 1.2)] + old)
         XCTAssertEqual(["user", "short", "unsure"].map { value("count-lock-" + $0) }, ["1", "1", "1"])
         XCTAssertNil(value("count-lock-movement"))
+        try XCTUnwrap(harness.pick)(.string("all"))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        show([
+            check(420, "presence", "user"), check(400, "presence", "stranger", 0.1), check(331, "blur", "user"), check(300, "presence", "nobody", 0),
+            check(230, "blur", "user"), check(215, "blur", "unclear"), check(201, "presence", "dark", 0), check(200, "presence", "nobody", 0), check(100, "blur", "user"),
+        ])
+        XCTAssertEqual(value("count-presence-mistake"), "2")
+        show([check(25, "blur", "user"), check(21, "presence", "user"), check(20, "presence", "stranger", 0.1), check(1, "presence", "stranger", 0.1)])
+        XCTAssertEqual(value("count-presence-mistake"), "1")
+        show([check(400, "presence", "stranger", 0.1), check(100, "blur", "user")])
+        XCTAssertNil(value("count-presence-mistake"))
         let places = ["lock", "launch", "blur"]
         let outcomes = ["user", "unclear", "fake", "nobody", "stranger"]
         show((0 ..< 2000).map { check(3000 - Double($0), places[$0 % 3], outcomes[$0 % 5], 0.7, seconds: 1) })

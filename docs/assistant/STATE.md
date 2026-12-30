@@ -2,7 +2,9 @@
 
 Updated: 2026-12-30
 
-**Now:** S6b (every chat is saved, except the ones the user excludes) is built on the branch `s6b-excluded-chats`. Installed in the user's own Messenger on 2026-12-30, after a copy of the app and the archive.
+**Now:** L4 (look first, blur only when needed) is built on the branch `l4-look-first`. Not installed in the user's own Messenger yet, and nothing of it was tried with a real face.
+
+S6b (every chat is saved, except the ones the user excludes) is merged with [pull request 11](https://github.com/Dark-Group/telegram-macos/pull/11). Installed in the user's own Messenger on 2026-12-30, after a copy of the app and the archive.
 
 L3b (the lock opens with the finger or the passcode and one look, without turning the head) is merged and installed. The user decided on 2026-12-30 to check it in normal use instead of in series first, so the targets of the stage (at most 1 of 30 refused, half of the unlocks under 1.5 s, no phone gets through) are **not proven yet**, see below.
 
@@ -12,7 +14,39 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** L4 (look first, blur only when needed), then V1, then one week of normal use. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+**Next:** try L4 in normal use, then S6c, V1 and one week of normal use. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## L4: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/FaceCheck`: every row of the table of L4 with a fake clock, the tests of L3 in the strict mode, a live stranger who then holds up a photo | 108 of 108 |
+| The new photo test with the check of L3 | fails, so the weakness was real |
+| `swift test --package-path packages/PasscodeUI`: old settings, order of the choices, corners | 100 of 100 |
+| Screen tests of the lock, the settings and the history | 50 of 50 (from a temporary package) |
+| Strict mode against the code of L3, random events | no difference in 1.6 million steps; the same for "Don't Blur" and for Messenger in focus |
+| Full check and check of the lock against L3b, random sequences | no difference in 60,000 |
+| The stricter quick check on the kept recordings | 0 phones opened, as before; the user refused in 2 more of 777 checks |
+| Independent review of the code | 8 findings, all fixed. The worst: a click could end a look that had begun, and a look that was cut off by another window was not repeated. The fixes were not reviewed again, but went through the same random comparison |
+| The real cover and windows in a small test program, another app in front, camera refused | passed: blurred when the interval ends, locked after the set time |
+| The same with the window hidden behind another one | passed: no look at all, covered after the interval, one quick check when it is seen again, then it waits for the click |
+| Corners of the cover against a real window of macOS 27.3 | the same shape, also after resizing |
+| Settings and history on the screen, English, light and dark | drawn outside the app and looked at |
+| Debug build | succeeded |
+
+Not tested yet:
+
+| Row | Why |
+|---|---|
+| Everything with a real face: working next to Messenger, second monitor, leaving, coming back, another person, a phone with a picture | needs the user at the camera |
+| Another app at the camera (FaceTime, Zoom) | the flag was read only while no camera was in use |
+| Lid closed, dark room, call in Messenger | by unit tests only |
+| Mission Control, full screen, minimized and shown again (the chat may be seen for a moment while the window opens), media viewer, separate chat | needs the app in front |
+| Texts in Russian on the screen | not seen yet |
+| Changing the setting with Touch ID or the passcode in the app | by unit and screen tests only |
+| Battery and memory with one look a minute; false blurs in one working day (target: at most 3) | normal use |
+
+A test build must not be started on the user's Mac while they work: on 2026-12-30 it came to the front although it was started in the background, and was closed at once. How often the camera was wrong: Settings > Privacy > Passcode Lock > History of Checks > "Probably by mistake".
 
 ## S6b: what is tested
 

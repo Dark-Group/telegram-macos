@@ -349,17 +349,37 @@ final class FaceSessionTests: XCTestCase {
         }
     }
 
-    func testAPictureAndALiveFaceInTurnsAreNeverTheUser() {
-        for likeness in [0.1, 0.35, 0.45, 0.49] {
-            for (pictures, faces) in [(3, 12), (5, 5), (2, 2), (1, 3), (8, 2)] {
-                time = 0
-                var session = unlock()
-                var count = 0
-                show(&session, 400) {
-                    count += 1
-                    return count % (pictures + faces) < pictures ? calm(live: 0.05, screen: 0.6) : calm(likeness: likeness)
+    func testALiveStrangerWhoThenHoldsUpAPhotoStaysBlurred() {
+        for kind in [FaceCheckKind.quick, .presence] {
+            for likeness in [0.1, 0.2, 0.35, 0.39] {
+                for frames in [3, 5, 10, 15, 25, 40, 60, 70] {
+                    for (live, screen) in [(0.05, 0.6), (0.05, 0.02), (0.6, 0.6)] {
+                        time = 0
+                        var session = FaceSession(kind, limits: FaceLimits(), action: .left)
+                        show(&session, frames) { calm(likeness: likeness) }
+                        show(&session, 400) { calm(live: live, screen: screen) }
+                        XCTAssertNotNil(session.verdict)
+                        XCTAssertNotEqual(session.verdict, .accepted, "\(kind) \(likeness) \(frames) \(live) \(screen)")
+                        XCTAssertFalse(session.isLive)
+                    }
                 }
-                XCTAssertNotEqual(session.verdict, .accepted, "\(likeness) \(pictures) \(faces)")
+            }
+        }
+    }
+
+    func testAPictureAndALiveFaceInTurnsAreNeverTheUser() {
+        for kind in [FaceCheckKind.unlock, .quick, .presence] {
+            for likeness in [0.1, 0.35, 0.45, 0.49] where kind != .presence || likeness < FaceLimits().matchForPresence {
+                for (pictures, faces) in [(3, 12), (5, 5), (2, 2), (1, 3), (8, 2)] {
+                    time = 0
+                    var session = FaceSession(kind, limits: FaceLimits(), action: .left)
+                    var count = 0
+                    show(&session, 400) {
+                        count += 1
+                        return count % (pictures + faces) < pictures ? calm(live: 0.05, screen: 0.6) : calm(likeness: likeness)
+                    }
+                    XCTAssertNotEqual(session.verdict, .accepted, "\(kind) \(likeness) \(pictures) \(faces)")
+                }
             }
         }
     }

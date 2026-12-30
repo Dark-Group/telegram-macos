@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreMediaIO
 
 @available(macOS 14.0, *)
 public final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
@@ -33,6 +34,26 @@ public final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         let found = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera], mediaType: .video, position: .unspecified)
         return found.devices.first { device in
             Identity(type: device.deviceType, transport: device.transportType, maker: device.manufacturer, isContinuity: device.isContinuityCamera).isTrusted
+        }
+    }
+
+    public static var isRunningSomewhere: Bool {
+        var address = CMIOObjectPropertyAddress(
+            mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices), mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+        )
+        let system = CMIOObjectID(kCMIOObjectSystemObject)
+        var size: UInt32 = 0
+        guard CMIOObjectGetPropertyDataSize(system, &address, 0, nil, &size) == 0, size > 0 else { return false }
+        var cameras = [CMIOObjectID](repeating: 0, count: Int(size) / MemoryLayout<CMIOObjectID>.stride)
+        guard CMIOObjectGetPropertyData(system, &address, 0, nil, size, &size, &cameras) == 0 else { return false }
+        address.mSelector = CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere)
+        address.mScope = CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard)
+        address.mElement = CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard)
+        return cameras.contains { camera in
+            var isRunning: UInt32 = 0
+            var used: UInt32 = 0
+            return CMIOObjectGetPropertyData(camera, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &used, &isRunning) == 0 && isRunning != 0
         }
     }
 

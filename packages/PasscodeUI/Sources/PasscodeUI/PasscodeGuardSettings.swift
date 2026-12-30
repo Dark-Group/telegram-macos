@@ -1,4 +1,5 @@
 import Darwin
+import FaceCheck
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -74,7 +75,9 @@ struct PasscodeGuardSettings: Codable, Equatable {
         face.isOn = try container.decodeIfPresent(Int32.self, forKey: "fo") == 1
         face.seal = try container.decodeIfPresent(Data.self, forKey: "fs")
         face.asksToTurn = try container.decodeIfPresent(Int32.self, forKey: "ft") == 1
-        face.blursOnLeave = try container.decodeIfPresent(Int32.self, forKey: "fb") != 0
+        let blursOnLeave = try container.decodeIfPresent(Int32.self, forKey: "fb") != 0
+        let away = try container.decodeIfPresent(Int32.self, forKey: "fw")
+        face.away = away.map { PresencePolicy.Away(rawValue: $0) ?? .blur } ?? (blursOnLeave ? .look : .off)
         face.checksPresence = try container.decodeIfPresent(Int32.self, forKey: "fp") != 0
         face.interval = try container.decodeIfPresent(Int32.self, forKey: "fi") ?? face.interval
         face.lockAfter = try container.decodeIfPresent(Int32.self, forKey: "fl") ?? face.lockAfter
@@ -91,7 +94,8 @@ struct PasscodeGuardSettings: Codable, Equatable {
         try container.encode(Int32(face.isOn ? 1 : 0), forKey: "fo")
         try container.encodeIfPresent(face.seal, forKey: "fs")
         try container.encode(Int32(face.asksToTurn ? 1 : 0), forKey: "ft")
-        try container.encode(Int32(face.blursOnLeave ? 1 : 0), forKey: "fb")
+        try container.encode(Int32(face.away == .off ? 0 : 1), forKey: "fb")
+        try container.encode(face.away.rawValue, forKey: "fw")
         try container.encode(Int32(face.checksPresence ? 1 : 0), forKey: "fp")
         try container.encode(face.interval, forKey: "fi")
         try container.encode(face.lockAfter, forKey: "fl")

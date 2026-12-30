@@ -27,9 +27,9 @@ final class PasscodeSettingsFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
     }
 
-    private static func face(supported: Bool = true, models: Bool = true, on: Bool = false, turn: Bool = false, presence: Bool = true) -> Value {
+    private static func face(supported: Bool = true, models: Bool = true, on: Bool = false, turn: Bool = false, away: Int = 2, presence: Bool = true) -> Value {
         .record([
-            "supported": .bool(supported), "models": .bool(models), "on": .bool(on), "turn": .bool(turn), "blur": .bool(true), "presence": .bool(presence),
+            "supported": .bool(supported), "models": .bool(models), "on": .bool(on), "turn": .bool(turn), "away": .int(away), "presence": .bool(presence),
             "interval": .int(60), "lockAfter": .int(900), "keepDays": .int(7),
             "intervals": .list([30, 60, 120, 300].map(Value.int)), "lockTimes": .list([300, 900, 3600].map(Value.int)), "keepChoices": .list([1, 3, 7, 14, 30].map(Value.int)),
         ])
@@ -196,14 +196,14 @@ final class PasscodeSettingsFlowTests: XCTestCase {
         let h = Harness()
         let runtime = try runtime(h)
         h.push?(Self.state(has: true, touchId: true, face: Self.face(on: true)))
-        XCTAssertEqual(ids(runtime), ["turnOff", "change", "autoLock", "touchId", "face", "turn", "blur", "presence", "interval", "lockAfter", "myFace", "history", "keepDays"])
+        XCTAssertEqual(ids(runtime), ["turnOff", "change", "autoLock", "touchId", "face", "turn", "away", "presence", "interval", "lockAfter", "myFace", "history", "keepDays"])
         XCTAssertTrue(elements(runtime, { $0.kind == .text }).map { $0.style.text }.contains("Passcode.Face.On\n\nPasscode.Face.Turn.Info"))
-        for id in ["face", "turn", "blur", "presence", "myFace", "history", "touchId"] {
+        for id in ["face", "turn", "presence", "myFace", "history", "touchId"] {
             try tap(runtime, id)
             pump(runtime)
         }
-        XCTAssertEqual(h.calls, ["changeFace off", "changeFace turn 1", "changeFace blur 0", "changeFace presence 0", "open face", "openFaceHistory", "turnOffTouchId"])
-        for (id, count, value) in [("interval", 4, 120), ("lockAfter", 3, 300), ("keepDays", 5, 14)] {
+        XCTAssertEqual(h.calls, ["changeFace off", "changeFace turn 1", "changeFace presence 0", "open face", "openFaceHistory", "turnOffTouchId"])
+        for (id, count, value) in [("away", 3, 1), ("interval", 4, 120), ("lockAfter", 3, 300), ("keepDays", 5, 14)] {
             try tap(runtime, id)
             pump(runtime)
             XCTAssertEqual(h.menuTitles.count, count)
@@ -215,7 +215,14 @@ final class PasscodeSettingsFlowTests: XCTestCase {
         try tap(runtime, "turn")
         pump(runtime)
         XCTAssertEqual(h.calls.last, "changeFace turn 0")
-        h.push?(Self.state(has: true, face: Self.face(on: true, presence: false)))
+        for (away, name) in [(2, "look"), (1, "blur"), (0, "off")] {
+            h.push?(Self.state(has: true, face: Self.face(on: true, away: away, presence: false)))
+            let texts = elements(runtime, { $0.kind == .text }).map { $0.style.text }
+            XCTAssertTrue(texts.contains("Passcode.Face.Away." + name))
+            XCTAssertTrue(texts.contains("Passcode.Face.Away.Info." + name + "\n\nPasscode.Face.WhileOpen.Info"))
+            XCTAssertEqual(ids(runtime).contains("interval"), away == 2)
+        }
+        h.push?(Self.state(has: true, face: Self.face(on: true, away: 1, presence: false)))
         XCTAssertFalse(ids(runtime).contains("interval"))
         XCTAssertTrue(elements(runtime, { $0.kind == .text }).map { $0.style.text }.contains("Passcode.Face.On.NoTouchId\n\nPasscode.Face.Turn.Info"))
         h.push?(Self.state(has: true, faceTest: true, face: Self.face()))

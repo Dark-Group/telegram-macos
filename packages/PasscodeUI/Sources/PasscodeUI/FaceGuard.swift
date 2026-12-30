@@ -1,3 +1,4 @@
+import FaceCheck
 import Foundation
 
 struct FaceGuard: Equatable {
@@ -8,7 +9,7 @@ struct FaceGuard: Equatable {
     var isOn = false
     var seal: Data?
     var asksToTurn = false
-    var blursOnLeave = true
+    var away = PresencePolicy.Away.look
     var checksPresence = true
     var interval: Int32 = 60
     var lockAfter: Int32 = 900
@@ -20,7 +21,7 @@ enum FaceChange: Equatable {
     case touchIdOff
     case clearHistory
     case asksToTurn(Bool)
-    case blursOnLeave(Bool)
+    case away(PresencePolicy.Away)
     case checksPresence(Bool)
     case interval(Int32)
     case lockAfter(Int32)
@@ -33,7 +34,9 @@ enum FaceChange: Equatable {
         case "touchIdOff": self = .touchIdOff
         case "clearHistory": self = .clearHistory
         case "turn": self = .asksToTurn(value == 1)
-        case "blur": self = .blursOnLeave(value == 1)
+        case "away":
+            guard let away = number.flatMap(PresencePolicy.Away.init) else { return nil }
+            self = .away(away)
         case "presence": self = .checksPresence(value == 1)
         case "interval":
             guard let number, FaceGuard.intervals.contains(number) else { return nil }
@@ -53,7 +56,7 @@ enum FaceChange: Equatable {
         case .off, .touchIdOff: return face.isOn
         case .clearHistory: return true
         case let .asksToTurn(isOn): return !isOn && face.asksToTurn
-        case let .blursOnLeave(isOn): return !isOn && face.blursOnLeave
+        case let .away(away): return away.isWeaker(than: face.away)
         case let .checksPresence(isOn): return !isOn && face.checksPresence
         case let .interval(seconds): return seconds > face.interval
         case let .lockAfter(seconds): return seconds > face.lockAfter
@@ -66,7 +69,7 @@ enum FaceChange: Equatable {
         case .off: face.isOn = false
         case .touchIdOff, .clearHistory: break
         case let .asksToTurn(isOn): face.asksToTurn = isOn
-        case let .blursOnLeave(isOn): face.blursOnLeave = isOn
+        case let .away(away): face.away = away
         case let .checksPresence(isOn): face.checksPresence = isOn
         case let .interval(seconds): face.interval = seconds
         case let .lockAfter(seconds): face.lockAfter = seconds

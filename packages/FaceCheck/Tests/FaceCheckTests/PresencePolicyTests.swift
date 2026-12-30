@@ -14,7 +14,7 @@ final class PresencePolicyTests: XCTestCase {
     }
 
     private func policy(_ change: (inout PresencePolicy.Settings) -> Void = { _ in }) -> PresencePolicy {
-        var settings = PresencePolicy.Settings(isOn: true)
+        var settings = PresencePolicy.Settings(isOn: true, away: .blur)
         change(&settings)
         return PresencePolicy(settings: settings, now: now)
     }
@@ -216,7 +216,7 @@ final class PresencePolicyTests: XCTestCase {
     }
 
     func testNoLooksDuringACallOrWithTheLidClosedOrInTheBackground() {
-        var policy = policy { $0.blursOnLeave = false }
+        var policy = policy { $0.away = .off }
         idle = 100
         isInCall = true
         XCTAssertEqual(run(&policy, to: 300), [])
