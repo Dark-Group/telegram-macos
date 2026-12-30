@@ -44,7 +44,7 @@ extension ArchiveStore {
     ]
 
     public func show(_ warnings: [RiskWarning], account: Int64, chat: Int64, now: Date = Date()) throws -> [ShownWarning] {
-        guard !warnings.isEmpty else { return [] }
+        guard !warnings.isEmpty, !isExcluded(chat, account: account) else { return [] }
         let known = try database.run("SELECT message, rule, answer, answered_at FROM warning WHERE account = ? AND chat = ?", with: [account, chat])
         var answers = [String: (answer: RiskAnswer?, at: Int64)]()
         for row in known {

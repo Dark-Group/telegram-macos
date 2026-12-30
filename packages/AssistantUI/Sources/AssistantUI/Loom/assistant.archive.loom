@@ -14,6 +14,7 @@ state query = ""
 state applied = ""
 state gear = ["image": "icon.chatHeaderBotSettings", "label": "Assistant.Settings.Title"]
 state data = ["ready": false, "rows": [], "hasMore": false, "revision": 0] from assistantArchive.records(["all", "deleted", "edited"][kind], applied, chat)
+state isSaved = nil from assistantArchive.isSaved(chat)
 state pauses = [] from assistantArchive.pauses()
 state settings = ["ready": false, "isOn": true, "hasUnreadableFile": false] from assistantArchive.settings()
 
@@ -74,10 +75,10 @@ ScrollView {
             }
         }.padding(h: pageInset, top: 10, bottom: 14).frame(maxWidth: 680).alignSelf(.center)
         if settings.hasUnreadableFile { Text(l10n("Assistant.Archive.Unreadable")).font(.caption).color(.red).textAlign(.center).padding(h: 34, bottom: 12).fillWidth() }
-        if !data.ready {
+        if !data.ready || (isSaved == nil && isEmpty(data.rows)) {
             LoadingRow(height: 120)
         } else if isEmpty(data.rows) {
-            Message(text: l10n(applied != "" ? "Assistant.Archive.NothingFound" : settings.isOn ? "Assistant.Archive.Empty" : "Assistant.Archive.Off"))
+            Message(text: l10n(applied != "" ? "Assistant.Archive.NothingFound" : !settings.isOn ? "Assistant.Archive.Off" : isSaved ? "Assistant.Archive.Empty" : "Assistant.Archive.NotSaved"))
         } else {
             List(spacing: 0) {
                 for r, i in data.rows key r.id {

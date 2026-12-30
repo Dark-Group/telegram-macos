@@ -13,6 +13,7 @@ struct ArchiveSettings: Codable, Equatable {
     var rulesInUse: [String]?
     var rulesNotInUse: [String]?
     var hasPanel: Bool?
+    var exclusions: [ArchiveExclusion]?
 
     enum CodingKeys: String, CodingKey {
         case databaseKey = "k"
@@ -21,6 +22,7 @@ struct ArchiveSettings: Codable, Equatable {
         case rulesInUse = "r"
         case rulesNotInUse = "o"
         case hasPanel = "p"
+        case exclusions = "x"
     }
 
     mutating func apply(_ preferences: ArchivePreferences) {
@@ -29,10 +31,18 @@ struct ArchiveSettings: Codable, Equatable {
         rulesInUse = preferences.ruleChoices.filter(\.value).map(\.key.rawValue)
         rulesNotInUse = preferences.ruleChoices.filter { !$0.value }.map(\.key.rawValue)
         hasPanel = preferences.hasPanel
+        exclusions = preferences.exclusions.isEmpty ? nil : preferences.exclusions
+    }
+
+    mutating func apply(_ change: ArchivePreferenceChange) {
+        var changed = preferences(isOn: true)
+        change.apply(to: &changed)
+        apply(changed)
+        if change == .deleteEverything { databaseKey = ArchiveStore.makeKey() }
     }
 
     func preferences(isOn: Bool) -> ArchivePreferences {
-        var preferences = ArchivePreferences(isOn: isOn, keepDays: Int(keepDays), choices: choices ?? [], hasPanel: hasPanel ?? true)
+        var preferences = ArchivePreferences(isOn: isOn, keepDays: Int(keepDays), choices: choices ?? [], hasPanel: hasPanel ?? true, exclusions: exclusions ?? [])
         for rule in (rulesInUse ?? []).compactMap(RiskRule.init) { preferences.ruleChoices[rule] = true }
         for rule in (rulesNotInUse ?? []).compactMap(RiskRule.init) { preferences.ruleChoices[rule] = false }
         return preferences
@@ -78,15 +88,15 @@ struct ArchiveBatch {
         let chat: PeerId
         let linkedChat: PeerId?
 
-        func checked(_ rules: ArchiveChatRules?, hiddenChats: Set<PeerId>, choices: [ArchivePreferences.Choice] = []) -> ArchiveCandidate {
+        func checked(_ rules: ArchiveChatRules?, hiddenChats: Set<PeerId>, choices: [ArchivePreferences.Choice] = [], exclusions: [ArchiveExclusion] = []) -> ArchiveCandidate {
             var candidate = candidate
             let message = candidate.message.id
             candidate.isInAutoDeleteChat = rules?.deletesMessages == true
             candidate.isCopyProtected = candidate.isCopyProtected || rules?.protectsMessages == true
             candidate.areChatSettingsUnknown = rules?.isKnown != true
             candidate.isInHiddenChat = [chat, linkedChat, rules?.linkedChat].contains { $0.map(hiddenChats.contains) == true }
-            let preferences = ArchivePreferences(isOn: true, choices: choices)
-            candidate.isChatNotChosen = ![message.chat, rules?.migratedFrom?.toInt64()].contains { $0.map { preferences.saves(account: message.account, chat: $0) } == true }
+            let preferences = ArchivePreferences(isOn: true, choices: choices, exclusions: exclusions)
+            candidate.isChatNotChosen = !preferences.saves(account: message.account, chat: message.chat, formerly: rules?.migratedFrom?.toInt64())
             return candidate
         }
     }
@@ -123,6 +133,29 @@ struct ArchiveChatRules {
     private static func deletes(_ timeout: CachedPeerAutoremoveTimeout) -> Bool? {
         guard case let .known(value) = timeout else { return nil }
         return (value?.effectiveValue ?? 0) > 0
+    }
+}
+
+extension ArchiveChatNumbers {
+    init(_ transaction: Transaction, _ chat: PeerId) {
+        let current = (transaction.getPeer(chat) as? TelegramGroup)?.migrationReference?.peerId ?? chat
+        let formerly = ArchiveChatRules(transaction.getPeerCachedData(peerId: current)).migratedFrom ?? (current == chat ? nil : chat)
+        self.init(current.toInt64(), formerly: formerly?.toInt64())
+    }
+
+    static func excluded(_ transaction: Transaction, _ exclusions: [ArchiveExclusion], hiddenChats: Set<PeerId>) -> [ArchiveChatNumbers] {
+        var found = [ArchiveChatNumbers]()
+        for exclusion in exclusions {
+            let chat = PeerId(exclusion.chat)
+            var numbers = ArchiveChatNumbers(transaction, chat)
+            if numbers.formerly == nil { numbers.formerly = exclusion.formerly }
+            let current = PeerId(numbers.chat)
+            guard let peer = transaction.getPeer(current) else { continue }
+            let related = numbers.all.map { PeerId($0) } + [peer.associatedPeerId, ArchiveChatRules(transaction.getPeerCachedData(peerId: current)).linkedChat].compactMap { $0 }
+            guard hiddenChats.isDisjoint(with: related), !found.contains(where: { $0.chat == numbers.chat }) else { continue }
+            found.append(numbers)
+        }
+        return found
     }
 }
 

@@ -1,0 +1,46 @@
+meta presentation = "modal"
+meta header = false
+meta width = 380
+meta sensitive = true
+
+import ui
+
+state chats = []
+state atOnce = false
+
+func ranked() = sortBy(sortBy(chats.filter(c => c.records > 0), c => -c.records), c => -c.important)
+func named() = slice(ranked(), 0, 5)
+func rest() = count(chats) - count(named())
+func contents(c) = join([l10n("Assistant.Exclude.Records", str(c.records)), c.photos > 0 ? l10n("Assistant.Exclude.Photos", str(c.photos)) : "", c.important > 0 ? l10n("Assistant.Exclude.Important", str(c.important)) : ""].filter(t => t != ""), ", ")
+func total(list) = ["records": sum(list, "records"), "photos": sum(list, "photos"), "important": sum(list, "important")]
+
+on key(name) {
+    if name == "return" || name == "escape" { ui.done() } else { ui.pass() }
+}
+on cancel() { ui.done() }
+
+component Line(title, value, color = "text") {
+    HStack(spacing: 10, alignment: .top) {
+        Text(title).font(.body).color(color).lineLimit(1).grow(1)
+        Text(value).font(.body).color(.secondary).textAlign(.trailing).frame(maxWidth: 235)
+    }.fillWidth()
+}
+
+ScrollView {
+    VStack(spacing: 14, alignment: .center) {
+        Text(count(chats) == 1 ? l10n("Assistant.Exclude.TitleOne") : l10n("Assistant.Exclude.TitleMany", str(count(chats)))).font(.title).color(.text).textAlign(.center).fillWidth().id("title")
+        VStack(spacing: 7) {
+            for c, i in slice(ranked(), 0, 5) key i { Line(title: c.title, value: contents(c)) }
+            if rest() > 0 { Line(title: l10n("Assistant.Exclude.More", str(rest())), value: contents(total(slice(ranked(), 5, count(chats)))), color: "secondary") }
+        }.fillWidth().id("chats")
+        Text(l10n(atOnce ? "Assistant.Exclude.AtOnce" : "Assistant.Exclude.Later") + " " + l10n(count(chats) == 1 ? "Assistant.Exclude.StaysOne" : "Assistant.Exclude.StaysMany")).font(.body).color(.text).textAlign(.center).fillWidth().id("text")
+        HStack(spacing: 10, alignment: .center) {
+            Checkbox(selected: atOnce, selectedImage: "check", unselectedImage: "icon.chatToggleUnselected")
+            Text(l10n("Assistant.Exclude.Box")).font(.body).color(.text)
+        }.padding(v: 2).pressOpacity(1).onTap { atOnce = !atOnce }.id("atOnce").accessibility(l10n("Assistant.Exclude.Box"), role: "checkbox")
+        VStack(spacing: 8) {
+            ModalWideButton(title: l10n("Assistant.Exclude.Back"), color: "accentText", background: "accent").onTap { ui.done() }.id("back")
+            ModalWideButton(title: l10n(atOnce ? "Assistant.Exclude.ConfirmAtOnce" : "Assistant.Exclude.Confirm"), color: "red").onTap { ui.done(atOnce ? "atOnce" : "later") }.id("exclude")
+        }.fillWidth()
+    }.padding(h: 24, top: 24, bottom: 16).fillWidth()
+}

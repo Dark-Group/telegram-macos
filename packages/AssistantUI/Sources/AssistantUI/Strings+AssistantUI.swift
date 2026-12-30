@@ -15,6 +15,7 @@ enum L {
         static var archiveMark: String { Localization.translate(key: "Assistant.Archive.Mark", hash: 0xb7f4ad4b7bbbf1c9) }
         static var archiveMarked: String { Localization.translate(key: "Assistant.Archive.Marked", hash: 0x0147c889166c4d4c) }
         static var archiveMissing: String { Localization.translate(key: "Assistant.Archive.Missing", hash: 0x8a594ccaf6f0bda3) }
+        static var archiveNotSaved: String { Localization.translate(key: "Assistant.Archive.NotSaved", hash: 0x6c623209e4c51c88) }
         static var archiveNothingFound: String { Localization.translate(key: "Assistant.Archive.NothingFound", hash: 0xcbff71657a9e470a) }
         static var archiveOff: String { Localization.translate(key: "Assistant.Archive.Off", hash: 0x906d8ad354be66b6) }
         static var archiveOneChat: String { Localization.translate(key: "Assistant.Archive.OneChat", hash: 0x9d7defc0b4ea785e) }
@@ -43,6 +44,7 @@ enum L {
         static func chatDeleted(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.Deleted", hash: 0x9369facaa10c8f47, [p1]) }
         static func chatDeletedEarlier(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.DeletedEarlier", hash: 0xfa350525e1f688fe, [p1]) }
         static func chatDeletedToday(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.DeletedToday", hash: 0x85b828d8fc02aa9f, [p1]) }
+        static var chatDontSave: String { Localization.translate(key: "Assistant.Chat.DontSave", hash: 0x6994e7f71ab52317) }
         static var chatHide: String { Localization.translate(key: "Assistant.Chat.Hide", hash: 0x603b08896d91043e) }
         static func chatMissing(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.Missing", hash: 0x107cef977f4acc14, [p1]) }
         static func chatMissingEarlier(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.MissingEarlier", hash: 0x35f02cd6426c7a02, [p1]) }
@@ -50,13 +52,29 @@ enum L {
         static func chatNotSaved(_ p1: String) -> String { Localization.translate(key: "Assistant.Chat.NotSaved", hash: 0x7b5bcace990b3808, [p1]) }
         static var chatRemove: String { Localization.translate(key: "Assistant.Chat.Remove", hash: 0x9f88cce0b343d4a2) }
         static var chatRemoveInfo: String { Localization.translate(key: "Assistant.Chat.RemoveInfo", hash: 0xd10d76288fba4b55) }
+        static var chatSaveAgain: String { Localization.translate(key: "Assistant.Chat.SaveAgain", hash: 0x7c0ca058307a13cd) }
         static var chatShow: String { Localization.translate(key: "Assistant.Chat.Show", hash: 0x8f7e174a95bd6487) }
         static var chatVersions: String { Localization.translate(key: "Assistant.Chat.Versions", hash: 0xb3cbc44bf34d5b5f) }
         static var currencySum: String { Localization.translate(key: "Assistant.Currency.Sum", hash: 0x1f21fb18c20f7ca2) }
         static var dealTitle: String { Localization.translate(key: "Assistant.Deal.Title", hash: 0x76aa70379efb245f) }
+        static var excludeAtOnce: String { Localization.translate(key: "Assistant.Exclude.AtOnce", hash: 0x6a604a03d038c370) }
+        static var excludeBack: String { Localization.translate(key: "Assistant.Exclude.Back", hash: 0x8a70142fedbaae59) }
+        static var excludeBox: String { Localization.translate(key: "Assistant.Exclude.Box", hash: 0xf8c957f1c0599135) }
+        static var excludeConfirm: String { Localization.translate(key: "Assistant.Exclude.Confirm", hash: 0x90a218ad88d8dc73) }
+        static var excludeConfirmAtOnce: String { Localization.translate(key: "Assistant.Exclude.ConfirmAtOnce", hash: 0xf254a05d92ad57cf) }
+        static func excludeImportant(_ p1: String) -> String { Localization.translate(key: "Assistant.Exclude.Important", hash: 0x12bb58662502daa7, [p1]) }
+        static var excludeLater: String { Localization.translate(key: "Assistant.Exclude.Later", hash: 0x90205c69849a5833) }
+        static func excludeMore(_ p1: String) -> String { Localization.translate(key: "Assistant.Exclude.More", hash: 0x5b2a262deacf4d6e, [p1]) }
+        static func excludePhotos(_ p1: String) -> String { Localization.translate(key: "Assistant.Exclude.Photos", hash: 0x9bc28966b51312d5, [p1]) }
+        static func excludeRecords(_ p1: String) -> String { Localization.translate(key: "Assistant.Exclude.Records", hash: 0xc18cffaa09b909ba, [p1]) }
+        static var excludeStaysMany: String { Localization.translate(key: "Assistant.Exclude.StaysMany", hash: 0xfd687f089114dca7) }
+        static var excludeStaysOne: String { Localization.translate(key: "Assistant.Exclude.StaysOne", hash: 0xd842fe97c2c496c6) }
+        static func excludeTitleMany(_ p1: String) -> String { Localization.translate(key: "Assistant.Exclude.TitleMany", hash: 0x99368753e333615b, [p1]) }
+        static var excludeTitleOne: String { Localization.translate(key: "Assistant.Exclude.TitleOne", hash: 0x997e5a5c120ebc4d) }
         static var panelNoReminders: String { Localization.translate(key: "Assistant.Panel.NoReminders", hash: 0xdf8da951327d5433) }
         static var panelNoUnanswered: String { Localization.translate(key: "Assistant.Panel.NoUnanswered", hash: 0x2360a40c72b7be60) }
         static var panelNoWarnings: String { Localization.translate(key: "Assistant.Panel.NoWarnings", hash: 0x19601914bcf640ad) }
+        static var panelNotSaved: String { Localization.translate(key: "Assistant.Panel.NotSaved", hash: 0x253ad02ab449dbe8) }
         static var panelReminders: String { Localization.translate(key: "Assistant.Panel.Reminders", hash: 0x0e1560973cf60801) }
         static var panelRemindersHere: String { Localization.translate(key: "Assistant.Panel.RemindersHere", hash: 0xede2523e2fc969b2) }
         static var panelShow: String { Localization.translate(key: "Assistant.Panel.Show", hash: 0x5a21d5054d8ff0bb) }
@@ -115,6 +133,9 @@ enum L {
         static func settingsChosen(_ p1: String) -> String { Localization.translate(key: "Assistant.Settings.Chosen", hash: 0x80574a562559095b, [p1]) }
         static var settingsDelete: String { Localization.translate(key: "Assistant.Settings.Delete", hash: 0xea0144e740a5208e) }
         static var settingsDeleteInfo: String { Localization.translate(key: "Assistant.Settings.DeleteInfo", hash: 0xc122b181f1f212c1) }
+        static var settingsExcept: String { Localization.translate(key: "Assistant.Settings.Except", hash: 0xd6db32057b762585) }
+        static var settingsExceptNobody: String { Localization.translate(key: "Assistant.Settings.ExceptNobody", hash: 0x7d5e36144c1d5d14) }
+        static var settingsExcludeChats: String { Localization.translate(key: "Assistant.Settings.ExcludeChats", hash: 0x42b2b5201e4354b5) }
         static var settingsInfo: String { Localization.translate(key: "Assistant.Settings.Info", hash: 0x55beba6692aee72c) }
         static var settingsKeep: String { Localization.translate(key: "Assistant.Settings.Keep", hash: 0xb481ec2292333124) }
         static func settingsKeepLess(_ p1: String) -> String { Localization.translate(key: "Assistant.Settings.KeepLess", hash: 0xc033c494593f6f16, [p1]) }

@@ -9,6 +9,7 @@ import ui
 state chat = ""
 state isPerson = false
 state warnings = ["ready": false, "rows": [], "quiet": []] from assistantArchive.warnings(chat)
+state isSaved = nil from assistantArchive.isSaved(chat)
 state unanswered = ["ready": false, "rows": []] from assistantArchive.unanswered()
 state reminders = ["ready": false, "rows": []] from assistantArchive.reminders()
 
@@ -69,7 +70,7 @@ VStack(spacing: 0) {
             if isPerson {
                 Header(text: l10n("Assistant.Panel.Warnings"))
                 Card {
-                    if warnings.ready && isEmpty(warnings.rows) { Nothing(text: l10n("Assistant.Panel.NoWarnings")) }
+                    if warnings.ready && isSaved != nil && isEmpty(warnings.rows) { Nothing(text: l10n(isSaved ? "Assistant.Panel.NoWarnings" : "Assistant.Panel.NotSaved")) }
                     for w, i in warnings.rows key w.message {
                         if i > 0 { RowSeparator() }
                         Warning(w: w)

@@ -275,4 +275,107 @@ final class AssistantArchiveMappingTests: StateSyncTestCase {
         XCTAssertNil(written.checked(upgraded, hiddenChats: [], choices: [.init(account: account, chats: [old.toInt64()])]).skip)
         XCTAssertEqual(written.checked(upgraded, hiddenChats: [], choices: [.init(account: account, chats: [])]).skip, .notChosen)
     }
+
+    private func group(_ number: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(number)) }
+
+    private func supergroupData(formerly old: PeerId?) -> CachedChannelData {
+        return CachedChannelData().withUpdatedAutoremoveTimeout(.known(nil)).withUpdatedLinkedDiscussionPeerId(.known(nil)).withUpdatedMigrationReference(old.map { ChannelMigrationReference(maxMessageId: MessageId(peerId: $0, namespace: Namespaces.Message.Cloud, id: 1)) })
+    }
+
+    func testExcludedChatsAreNotSaved() throws {
+        let account = StateSyncFixture.accountPeerId.toInt64()
+        func excluded(_ chat: PeerId, _ account: Int64) -> [ArchiveExclusion] { [.init(account: account, chat: .init(chat.toInt64()), excludedAt: 1)] }
+        let message = try item(try stored())
+        XCTAssertNil(message.checked(known, hiddenChats: []).skip)
+        XCTAssertEqual(message.checked(known, hiddenChats: [], exclusions: excluded(friend, account)).skip, .notChosen)
+        XCTAssertNil(message.checked(known, hiddenChats: [], exclusions: excluded(friend, account + 1)).skip)
+        XCTAssertNil(message.checked(known, hiddenChats: [], exclusions: excluded(group(77), account)).skip)
+
+        let old = group(77), new = StateSyncFixture.channelPeerId(321)
+        fixture.seedPeers([StateSyncFixture.makeChannel(id: new, accessHash: 1, title: "G", isBroadcast: false)])
+        let written = try item(try stored(chat: new, author: friend))
+        XCTAssertNil(written.checked(ArchiveChatRules(supergroupData(formerly: old)), hiddenChats: []).skip)
+        XCTAssertEqual(written.checked(ArchiveChatRules(supergroupData(formerly: old)), hiddenChats: [], exclusions: excluded(old, account)).skip, .notChosen)
+        XCTAssertEqual(written.checked(ArchiveChatRules(supergroupData(formerly: old)), hiddenChats: [], choices: [.init(account: account, chats: [new.toInt64()])], exclusions: excluded(old, account)).skip, .notChosen)
+        var preferences = ArchivePreferences(isOn: true, exclusions: excluded(old, account))
+        ArchivePreferenceChange.renewExclusions([.init(new.toInt64(), formerly: old.toInt64())], account: account, at: 2).apply(to: &preferences)
+        XCTAssertEqual(written.checked(ArchiveChatRules(supergroupData(formerly: nil)), hiddenChats: [], exclusions: preferences.exclusions).skip, .notChosen, "also when Telegram no longer names the old group")
+    }
+
+    func testTheListShowsAnUpgradedGroupOnceAndNeverAHiddenChat() throws {
+        let old = group(77), other = group(78), new = StateSyncFixture.channelPeerId(321), channel = StateSyncFixture.channelPeerId(500)
+        fixture.seedPeers([StateSyncFixture.makeChannel(id: new, accessHash: 1, title: "G", isBroadcast: false)])
+        let account = StateSyncFixture.accountPeerId.toInt64()
+        func list(_ chats: [ArchiveChatNumbers], hidden: Set<PeerId> = []) throws -> [ArchiveChatNumbers] {
+            let exclusions = chats.map { ArchiveExclusion(account: account, chat: $0, excludedAt: 1) }
+            return try XCTUnwrap(fixture.transaction { ArchiveChatNumbers.excluded($0, exclusions, hiddenChats: hidden) })
+        }
+        let upgraded = ArchiveChatNumbers(new.toInt64(), formerly: old.toInt64())
+        XCTAssertEqual(try list([.init(old.toInt64()), .init(friend.toInt64())]), [.init(friend.toInt64())], "a chat this Mac does not know stays excluded and is not offered")
+        _ = fixture.transaction { transaction in
+            func group(_ id: PeerId, _ migration: TelegramGroupToChannelMigrationReference?) -> TelegramGroup {
+                TelegramGroup(id: id, title: "G", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: migration, creationDate: 0, version: 1)
+            }
+            transaction.updatePeersInternal([group(old, .init(peerId: new, accessHash: 1)), group(other, nil)]) { $1 }
+        }
+        XCTAssertEqual(try list([.init(old.toInt64())]), [upgraded], "its settings are not known yet")
+        _ = fixture.transaction { transaction in
+            transaction.updatePeerCachedData(peerIds: [new]) { _, _ in self.supergroupData(formerly: old).withUpdatedLinkedDiscussionPeerId(.known(channel)) }
+        }
+        XCTAssertEqual(try list([.init(old.toInt64()), .init(new.toInt64()), .init(other.toInt64())]), [upgraded, .init(other.toInt64())])
+        for hidden in [old, new, channel] { XCTAssertEqual(try list([.init(old.toInt64()), .init(friend.toInt64())], hidden: [hidden]), [.init(friend.toInt64())]) }
+        XCTAssertEqual(try list([.init(other.toInt64(), formerly: 5)]), [.init(other.toInt64(), formerly: 5)], "what was known stays known")
+    }
+
+    func testExclusionsAreStoredAndOlderBuildsStillReadTheSettings() throws {
+        struct BeforeExclusions: Codable {
+            var k: Data
+            var d: Int32
+            var c: [ArchivePreferences.Choice]?
+            var r: [String]?
+            var o: [String]?
+            var p: Bool?
+        }
+        let before = BeforeExclusions(k: Data([1, 2]), d: 90, c: [.init(account: 1, chats: [5])], r: ["promiseDeleted"], o: ["cardChanged"], p: false)
+        var settings = try XCTUnwrap(PreferencesEntry(before)?.get(ArchiveSettings.self))
+        XCTAssertNil(settings.exclusions)
+        XCTAssertEqual(settings.preferences(isOn: true).exclusions, [])
+        settings.apply(.keepDays(30))
+        XCTAssertNil(settings.exclusions, "without exclusions the settings look as before")
+
+        settings.apply(.changeExclusions(add: [.init(7), .init(-9, formerly: -8)], remove: [], account: 1, at: 1_800_000_000))
+        settings.apply(.changeExclusions(add: [.init(7)], remove: [], account: 2, at: ArchiveExclusion.atOnce))
+        settings.apply(.changeExclusions(add: [.init(8)], remove: [], account: 2, at: nil))
+        let stored = try XCTUnwrap(PreferencesEntry(settings))
+        XCTAssertEqual(stored.get(ArchiveSettings.self), settings)
+        XCTAssertEqual(settings.exclusions?.map(\.excludedAt), [1_800_000_000, 1_800_000_000, 0, nil])
+        XCTAssertEqual(settings.preferences(isOn: true).choices, [.init(account: 1, chats: [5])])
+        XCTAssertEqual(settings.preferences(isOn: true).ruleChoices, [.promiseDeleted: true, .cardChanged: false])
+        XCTAssertEqual(settings.databaseKey, Data([1, 2]))
+        let older = try XCTUnwrap(stored.get(BeforeExclusions.self))
+        XCTAssertEqual(older.k, Data([1, 2]))
+        XCTAssertEqual(older.d, 30)
+        settings.apply(.deleteEverything)
+        XCTAssertNotEqual(settings.databaseKey, Data([1, 2]))
+        XCTAssertEqual(settings.exclusions?.count, 4)
+    }
+
+    func testTwoChangesAtOnceDoNotUndoEachOther() throws {
+        let manager = try XCTUnwrap(fixture.accountManager)
+        let changes: [ArchivePreferenceChange] = [.changeExclusions(add: [.init(7)], remove: [], account: 1, at: 5), .keepDays(30), .changeExclusions(add: [.init(8)], remove: [7], account: 1, at: 6), .showPanel(false), .useRule(.priceChanged, false)]
+        let done = expectation(description: "stored")
+        done.expectedFulfillmentCount = changes.count
+        for change in changes { _ = ArchiveSettings.update(manager) { $0.apply(change) }.start(next: { _ in done.fulfill() }) }
+        wait(for: [done], timeout: 5)
+        let loaded = expectation(description: "loaded")
+        _ = ArchiveSettings.load(manager).start(next: { settings in
+            let preferences = settings?.preferences(isOn: true)
+            XCTAssertEqual(preferences?.exclusions, [.init(account: 1, chat: .init(8), excludedAt: 6)])
+            XCTAssertEqual(preferences?.keepDays, 30)
+            XCTAssertEqual(preferences?.hasPanel, false)
+            XCTAssertEqual(preferences?.ruleChoices, [.priceChanged: false])
+            loaded.fulfill()
+        })
+        wait(for: [loaded], timeout: 5)
+    }
 }

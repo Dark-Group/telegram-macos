@@ -15,6 +15,7 @@ import TGUIKit
 enum AssistantArchiveLoomLibrary {
     static func make(context: any AccountContextProtocol, hooks: AssistantUIHooks) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.library("assistantArchive")])
+        let weakContext = WeakContext(context)
         let account = context.peerId.toInt64()
         let feed = ArchiveFeed(changes: hooks.changes(context), access: combineLatest(hooks.access(context), hooks.isLocked()) |> map { $1 }, load: { [weak context] request in
             context.map { hooks.page($0, request) } ?? .complete()
@@ -49,8 +50,17 @@ enum AssistantArchiveLoomLibrary {
         }
         let state = Promise<AssistantArchiveState>()
         state.set(hooks.state())
-        libraries.implementSource("assistantArchive.settings") { _, _, update in
-            let disposable = (combineLatest(state.get(), hooks.panel.counts()) |> deliverOnMainQueue).start(next: { state, counts in
+        libraries.implementSource("assistantArchive.isSaved") { [weak context] args, _, update in
+            guard let context, let chat = args.first.flatMap({ Int64($0.text) }) else {
+                update(.bool(true))
+                return {}
+            }
+            let disposable = (hooks.isSaved(context, PeerId(chat)) |> deliverOnMainQueue).start(next: { update(.bool($0)) })
+            return { disposable.dispose() }
+        }
+        libraries.implementSource("assistantArchive.settings") { [weak context] _, _, update in
+            guard let context else { return {} }
+            let disposable = (combineLatest(state.get(), hooks.panel.counts(), hooks.excluded(context)) |> deliverOnMainQueue).start(next: { state, counts, excluded in
                 let preferences = state.preferences
                 let rules = preferences.rules
                 update(.record([
@@ -58,7 +68,8 @@ enum AssistantArchiveLoomLibrary {
                     "isOn": .bool(preferences.isOn),
                     "keepDays": .int(preferences.keepDays),
                     "keepChoices": .list(ArchivePreferences.keepChoices.map { .int($0) }),
-                    "chosen": preferences.chosenChats(account: account).map { .int($0.count) } ?? .null,
+                    "chosen": preferences.chosenChats(account: account).map { .int(Set($0.map { PeerId($0) }).subtracting(hiddenChats(context)).count) } ?? .null,
+                    "excluded": .int(excluded.count),
                     "hasFile": .bool(state.hasFile),
                     "hasUnreadableFile": .bool(state.hasUnreadableFile),
                     "rules": .list(RiskRule.allCases.map { .record(["name": .string($0.rawValue), "on": .bool(rules.contains($0))]) }),
@@ -71,13 +82,15 @@ enum AssistantArchiveLoomLibrary {
             return { disposable.dispose() }
         }
         func apply(_ change: ArchivePreferenceChange, _ navigation: NavigationViewController?) {
-            _ = (state.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak context] state in
-                guard change.weakens(state.preferences) else {
-                    hooks.change(change)
-                    return
-                }
-                guard let context, let navigation else { return }
-                hooks.confirm(context, navigation, L.assistant.settingsTouchIdReason) { hooks.change(change) }
+            guard let context = weakContext.value else { return }
+            Self.apply(change, context, hooks, navigation)
+        }
+        func pick(_ title: String, selected: Set<PeerId>, _ completion: @escaping (any AccountContextProtocol, [PeerId]) -> Void) {
+            guard let context = weakContext.value else { return }
+            let everyChat = SelectChatsBehavior(settings: [.contacts, .groups, .bots], excludePeerIds: [context.peerId] + hiddenChats(context))
+            let picked = selectModalPeers(window: context.window, context: context, title: title, behavior: everyChat, selectedPeerIds: selected)
+            _ = (picked |> deliverOnMainQueue).start(next: { chats in
+                if let context = weakContext.value { completion(context, chats) }
             })
         }
         libraries.implementAction("assistantArchive.change") { [weak context] args, call in
@@ -97,22 +110,66 @@ enum AssistantArchiveLoomLibrary {
             case "allChats": apply(.saveAllChats(account: account), navigation)
             case "deleteEverything": apply(.deleteEverything, navigation)
             case "chooseChats":
-                guard let context else { return }
                 _ = (state.get() |> take(1) |> deliverOnMainQueue).start(next: { state in
-                    let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
-                    let hidden = visibility.hiddenPeerIds.union(visibility.privatePeerIds ?? [])
+                    guard let context = weakContext.value else { return }
+                    let hidden = hiddenChats(context)
                     let chosen = Set((state.preferences.chosenChats(account: account) ?? []).map { PeerId($0) })
-                    let everyChat = SelectChatsBehavior(settings: [.contacts, .groups, .bots], excludePeerIds: [context.peerId] + hidden)
-                    let picked = selectModalPeers(window: context.window, context: context, title: L.assistant.settingsChooseChats, behavior: everyChat, selectedPeerIds: chosen.subtracting(hidden))
-                    _ = (picked |> deliverOnMainQueue).start(next: { chats in
-                        apply(.saveOnly(Set(chats).union(chosen.intersection(hidden)).map { $0.toInt64() }, account: account), navigation)
-                    })
+                    pick(L.assistant.settingsChooseChats, selected: chosen.subtracting(hidden)) { context, chats in
+                        _ = (hooks.contents(context, chats) |> take(1) |> deliverOnMainQueue).start(next: { found in
+                            apply(.saveOnly(Set(chats).union(chosen.intersection(hidden)).map { $0.toInt64() }, account: account, formerly: found.flatMap(\.numbers.all)), navigation)
+                        })
+                    }
+                })
+            case "chooseExcluded":
+                guard let context else { return }
+                _ = (hooks.excluded(context) |> take(1) |> deliverOnMainQueue).start(next: { excluded in
+                    pick(L.assistant.settingsExcludeChats, selected: Set(excluded.map { PeerId($0.chat) })) { context, chats in
+                        let change = ArchiveChatNumbers.compare(excluded, with: Set(chats.map { $0.toInt64() }))
+                        exclude(Set(change.added.map { PeerId($0) }), saveAgain: change.removed, context, hooks, navigation)
+                    }
                 })
             default: break
             }
         }
         implementPanel(libraries, context: context, hooks: hooks)
         return libraries
+    }
+
+    private final class WeakContext {
+        weak var value: (any AccountContextProtocol)?
+
+        init(_ value: any AccountContextProtocol) {
+            self.value = value
+        }
+    }
+
+    private static func hiddenChats(_ context: any AccountContextProtocol) -> Set<PeerId> {
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
+        return visibility.hiddenPeerIds.union(visibility.privatePeerIds ?? [])
+    }
+
+    static func apply(_ change: ArchivePreferenceChange, _ context: any AccountContextProtocol, _ hooks: AssistantUIHooks, _ navigation: NavigationViewController?) {
+        _ = (hooks.state() |> take(1) |> deliverOnMainQueue).start(next: { [weak context] state in
+            guard change.weakens(state.preferences) else {
+                hooks.change(change)
+                return
+            }
+            guard let context, let navigation else { return }
+            hooks.confirm(context, navigation, L.assistant.settingsTouchIdReason) { hooks.change(change) }
+        })
+    }
+
+    static func exclude(_ chats: Set<PeerId>, saveAgain: [ArchiveChatNumbers] = [], _ context: any AccountContextProtocol, _ hooks: AssistantUIHooks, _ navigation: NavigationViewController?) {
+        guard !chats.isEmpty || !saveAgain.isEmpty else { return }
+        _ = (hooks.contents(context, Array(chats)) |> take(1) |> deliverOnMainQueue).start(next: { [weak context] found in
+            guard let context else { return }
+            let change = { [weak context] (isAtOnce: Bool) in
+                guard let context else { return }
+                apply(.changeExclusions(add: found.map(\.numbers), remove: saveAgain.flatMap(\.all), account: context.peerId.toInt64(), at: isAtOnce ? ArchiveExclusion.atOnce : nil), context, hooks, navigation)
+            }
+            guard found.contains(where: { $0.contents.records > 0 }) else { return change(false) }
+            AssistantLoomScreens.askBeforeExcluding(context, found, change)
+        })
     }
 
     static func row(_ entry: ArchiveEntry) -> Value {

@@ -18,6 +18,18 @@ public struct AssistantArchiveState: Equatable {
     }
 }
 
+public struct AssistantChatContents {
+    public var numbers: ArchiveChatNumbers
+    public var title: String
+    public var contents: ArchiveStore.Contents
+
+    public init(numbers: ArchiveChatNumbers, title: String, contents: ArchiveStore.Contents) {
+        self.numbers = numbers
+        self.title = title
+        self.contents = contents
+    }
+}
+
 public struct AssistantOpenQuestion {
     public var question: UnansweredQuestion
     public var chat: PeerId
@@ -114,6 +126,9 @@ public struct AssistantUIHooks {
     public var isLocked: () -> Signal<Bool, NoError>
     public var state: () -> Signal<AssistantArchiveState, NoError>
     public var change: (ArchivePreferenceChange) -> Void
+    public var isSaved: (any AccountContextProtocol, PeerId) -> Signal<Bool, NoError>
+    public var excluded: (any AccountContextProtocol) -> Signal<[ArchiveChatNumbers], NoError>
+    public var contents: (any AccountContextProtocol, [PeerId]) -> Signal<[AssistantChatContents], NoError>
     public var picture: (any AccountContextProtocol, String, CGFloat) -> Signal<ImageDataTransformation, NoError>
     public var versions: (any AccountContextProtocol, Int64, Int32) -> Signal<[ArchiveEntry], NoError>
     public var setImportant: (Bool, Int64) -> Void
@@ -121,7 +136,7 @@ public struct AssistantUIHooks {
     public var confirm: (any AccountContextProtocol, NavigationViewController, String, @escaping () -> Void) -> Void
     public var panel: AssistantPanelHooks
 
-    public init(page: @escaping (any AccountContextProtocol, ArchiveRequest) -> Signal<ArchivePage, NoError>, pauses: @escaping () -> Signal<[ArchiveStore.Pause], NoError>, changes: @escaping (any AccountContextProtocol) -> Signal<Void, NoError>, access: @escaping (any AccountContextProtocol) -> Signal<Void, NoError>, isLocked: @escaping () -> Signal<Bool, NoError>, state: @escaping () -> Signal<AssistantArchiveState, NoError>, change: @escaping (ArchivePreferenceChange) -> Void, picture: @escaping (any AccountContextProtocol, String, CGFloat) -> Signal<ImageDataTransformation, NoError>, versions: @escaping (any AccountContextProtocol, Int64, Int32) -> Signal<[ArchiveEntry], NoError>, setImportant: @escaping (Bool, Int64) -> Void, openChat: @escaping (any AccountContextProtocol, ArchivedMessage.ID, Int32) -> Void, confirm: @escaping (any AccountContextProtocol, NavigationViewController, String, @escaping () -> Void) -> Void, panel: AssistantPanelHooks) {
+    public init(page: @escaping (any AccountContextProtocol, ArchiveRequest) -> Signal<ArchivePage, NoError>, pauses: @escaping () -> Signal<[ArchiveStore.Pause], NoError>, changes: @escaping (any AccountContextProtocol) -> Signal<Void, NoError>, access: @escaping (any AccountContextProtocol) -> Signal<Void, NoError>, isLocked: @escaping () -> Signal<Bool, NoError>, state: @escaping () -> Signal<AssistantArchiveState, NoError>, change: @escaping (ArchivePreferenceChange) -> Void, isSaved: @escaping (any AccountContextProtocol, PeerId) -> Signal<Bool, NoError>, excluded: @escaping (any AccountContextProtocol) -> Signal<[ArchiveChatNumbers], NoError>, contents: @escaping (any AccountContextProtocol, [PeerId]) -> Signal<[AssistantChatContents], NoError>, picture: @escaping (any AccountContextProtocol, String, CGFloat) -> Signal<ImageDataTransformation, NoError>, versions: @escaping (any AccountContextProtocol, Int64, Int32) -> Signal<[ArchiveEntry], NoError>, setImportant: @escaping (Bool, Int64) -> Void, openChat: @escaping (any AccountContextProtocol, ArchivedMessage.ID, Int32) -> Void, confirm: @escaping (any AccountContextProtocol, NavigationViewController, String, @escaping () -> Void) -> Void, panel: AssistantPanelHooks) {
         self.page = page
         self.pauses = pauses
         self.changes = changes
@@ -129,6 +144,9 @@ public struct AssistantUIHooks {
         self.isLocked = isLocked
         self.state = state
         self.change = change
+        self.isSaved = isSaved
+        self.excluded = excluded
+        self.contents = contents
         self.picture = picture
         self.versions = versions
         self.setImportant = setImportant
