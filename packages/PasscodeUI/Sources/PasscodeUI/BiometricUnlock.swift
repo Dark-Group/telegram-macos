@@ -16,7 +16,7 @@ struct UnlockTools {
     var stopLooking: () -> Void = {}
     var note: (FaceEvent, FaceGuard) -> Void = { _, _ in }
 
-    static func live(_ rootPath: String?) -> UnlockTools {
+    static func live(_ rootPath: String?, reason: String) -> UnlockTools {
         guard let rootPath else { return UnlockTools() }
         var tools = UnlockTools()
         tools.isLidClosed = { FaceCheckAccess.isLidClosed }
@@ -24,7 +24,7 @@ struct UnlockTools {
         if #available(macOS 10.15, *) {
             let vault = StrictTouchId.vault(rootPath)
             tools.hasFinger = { vault.exists }
-            tools.readFinger = { StrictTouchId.read(vault, context: $0, reason: L.passcode.unlockTouchIdReason, completion: $1) }
+            tools.readFinger = { StrictTouchId.read(vault, context: $0, reason: reason, completion: $1) }
         }
         if #available(macOS 14.0, *) {
             let watch = FaceWatch(rootPath: rootPath)
@@ -69,6 +69,7 @@ final class BiometricUnlock {
     private var rootPath: String?
     private var store: PasscodeGuardStore?
     private var tools: UnlockTools
+    private let reason: String
     private var isPrepared = false
     private var submission: Submission?
     private var needsNewKey = false
@@ -80,8 +81,9 @@ final class BiometricUnlock {
     private var look: Look?
     private(set) var isCleared = false
 
-    init(_ accountManager: @escaping () -> AccountManager<TelegramAccountManagerTypes>?, model: ColdStartLockModel, store: PasscodeGuardStore? = nil, tools: UnlockTools = UnlockTools()) {
+    init(_ accountManager: @escaping () -> AccountManager<TelegramAccountManagerTypes>?, model: ColdStartLockModel, store: PasscodeGuardStore? = nil, tools: UnlockTools = UnlockTools(), reason: String = L.passcode.unlockTouchIdReason) {
         self.model = model
+        self.reason = reason
         self.accountManager = accountManager
         self.store = store
         self.tools = tools
@@ -110,7 +112,7 @@ final class BiometricUnlock {
         let store = PasscodeGuardStore(accountManager)
         self.rootPath = rootPath
         self.store = store
-        tools = .live(rootPath)
+        tools = .live(rootPath, reason: reason)
         return store
     }
 

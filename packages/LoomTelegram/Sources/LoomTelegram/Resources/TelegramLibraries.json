@@ -3046,6 +3046,30 @@
     ]
   },
   {
+    "name": "protectedChats",
+    "sensitive": "security",
+    "summary": "Settings of the chats that are out of the list and open with the finger and the face. App-shipped screen only.",
+    "functions": [
+      {
+        "name": "state",
+        "kind": "source",
+        "access": "app",
+        "summary": "Source: a record with ready, isOn, minutes (closed after so many minutes without input), times (the choices), count (chats of this account), hasPasscode and chats: a list of id and name while the protected chats are open, otherwise nil."
+      },
+      {
+        "name": "change",
+        "parameters": [
+          "name",
+          "value"
+        ],
+        "optional": 1,
+        "kind": "action",
+        "access": "app",
+        "summary": "on, off, minutes (value: minutes), show, lock or takeOut (value: id of the chat). Whatever makes the protection weaker asks for the finger, the passcode and the face first."
+      }
+    ]
+  },
+  {
     "name": "privacyShield",
     "sensitive": "security",
     "summary": "The cover over every window while Messenger is blurred. App-shipped screen only.",

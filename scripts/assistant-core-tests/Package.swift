@@ -9,6 +9,9 @@ let package = Package(
     platforms: [.macOS(.v12)],
     dependencies: [
         .package(path: "../../packages/AssistantKit"),
+        .package(path: "../../packages/ProtectedChats"),
+        .package(path: "../../packages/HiddenSpace"),
+        .package(path: "../../packages/FoundationUtils"),
         .package(path: core + "TelegramCore"),
         .package(path: core + "Postbox"),
         .package(path: core + "SSignalKit"),
@@ -17,9 +20,17 @@ let package = Package(
         .package(path: core + "EncryptionProvider"),
     ],
     targets: [
+        .target(
+            name: "HiddenChats",
+            dependencies: ["TelegramCore", "Postbox", .product(name: "SwiftSignalKit", package: "SSignalKit"), "FoundationUtils"],
+            path: "HiddenChats"),
+        .target(
+            name: "HiddenSpaceUI",
+            dependencies: ["HiddenChats", "HiddenSpace"],
+            path: "HiddenSpaceUI"),
         .testTarget(
             name: "AssistantCoreTests",
-            dependencies: ["AssistantKit", "TelegramCore", "Postbox", .product(name: "SwiftSignalKit", package: "SSignalKit"), "MtProtoKit", "TelegramApi", "EncryptionProvider"],
+            dependencies: ["AssistantKit", "ProtectedChats", "HiddenChats", "HiddenSpaceUI", "HiddenSpace", "TelegramCore", "Postbox", .product(name: "SwiftSignalKit", package: "SSignalKit"), "MtProtoKit", "TelegramApi", "EncryptionProvider"],
             path: "Tests",
             swiftSettings: [.define("TELEGRAM_NEWS_FEED_API"), .define("TELEGRAM_BOT_PROFILE_WIDGET_API")]
         ),

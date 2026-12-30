@@ -25,11 +25,13 @@ public extension AppAction where Input == (Bool, ColorPalette, ThemeSource), Out
 
 public enum WidgetLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("widget.hiddenspace", bundle: .module) { _, arguments in
-            guard let card = arguments.native("card", as: WidgetHiddenSpaceCard.self) else {
-                return nil
+        for id in ["widget.hiddenspace", "widget.protectedspace"] { // ASSISTANT-HOOK
+            LoomScreenRegistry.register(id, bundle: .module) { _, arguments in
+                guard let card = arguments.native("card", as: WidgetHiddenSpaceCard.self) else {
+                    return nil
+                }
+                return WidgetHiddenSpaceLoomLibrary.make(card: card)
             }
-            return WidgetHiddenSpaceLoomLibrary.make(card: card)
         }
     }
 }

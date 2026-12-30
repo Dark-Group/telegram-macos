@@ -103,6 +103,16 @@ enum L {
         static var promiseDelivery: String { Localization.translate(key: "Assistant.Promise.Delivery", hash: 0x86d9d9d3b5a55f12) }
         static var promiseGuarantee: String { Localization.translate(key: "Assistant.Promise.Guarantee", hash: 0x50ea1d02bc51e1e3) }
         static var promiseRefund: String { Localization.translate(key: "Assistant.Promise.Refund", hash: 0x828bdc6875bf18a6) }
+        static var protectedChats: String { Localization.translate(key: "Assistant.Protected.Chats", hash: 0x342cce982d108b2e) }
+        static var protectedClose: String { Localization.translate(key: "Assistant.Protected.Close", hash: 0xf87af35e01784d3d) }
+        static var protectedCloseInfo: String { Localization.translate(key: "Assistant.Protected.Close.Info", hash: 0xa9343b52c8626218) }
+        static var protectedEmpty: String { Localization.translate(key: "Assistant.Protected.Empty", hash: 0x428a88211574756a) }
+        static var protectedInfo: String { Localization.translate(key: "Assistant.Protected.Info", hash: 0x59c3c1070926c2ef) }
+        static var protectedLock: String { Localization.translate(key: "Assistant.Protected.Lock", hash: 0xd1e3bdf5da463ed6) }
+        static var protectedNoPasscodeWarning: String { Localization.translate(key: "Assistant.Protected.NoPasscode.Warning", hash: 0x2643c50d48e94dd9) }
+        static var protectedShow: String { Localization.translate(key: "Assistant.Protected.Show", hash: 0xd70eaeab3c8b6971) }
+        static var protectedTakeOut: String { Localization.translate(key: "Assistant.Protected.TakeOut", hash: 0xb1aa98ddbbb666b3) }
+        static var protectedTitle: String { Localization.translate(key: "Assistant.Protected.Title", hash: 0x5bcad0fb9f90fd9b) }
         static var reminderDone: String { Localization.translate(key: "Assistant.Reminder.Done", hash: 0x9feb8e23c3409509) }
         static func reminderFromMessage(_ p1: String) -> String { Localization.translate(key: "Assistant.Reminder.FromMessage", hash: 0x9dc3342ce6fd56fa, [p1]) }
         static var reminderInAnHour: String { Localization.translate(key: "Assistant.Reminder.InAnHour", hash: 0xd51acab31febe69c) }
@@ -202,6 +212,7 @@ enum L {
     }
 
     enum timer {
+        static func minutes(_ p1: Int) -> String { Localization.translate(key: "Timer.Minutes_other", pluralHashes: .init(zeroHolder: 0x60dca7bd1b58b59c, zero: 0x89a0565d8852bc1e, one: 0xcd31783c26ae6081, two: 0x1e2ba0bdc70b746f, few: 0x46b0c2a213e9cd49, many: 0xd6366cf5152b0f83, other: 0x70232a9f537f4be6), [p1]) }
         static func months(_ p1: Int) -> String { Localization.translate(key: "Timer.Months_other", pluralHashes: .init(zeroHolder: 0xfa1d18c169255f03, zero: 0x3114e033f42a7ef1, one: 0x9b8ed332bb61cb4a, two: 0xce784e9968e9d4e4, few: 0xa0ecbe12faf77519, many: 0xd9706b35fd68f3c5, other: 0xbdf5813645e4fc1e), [p1]) }
     }
 }

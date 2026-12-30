@@ -97,4 +97,21 @@ final class PasscodeAttemptsTests: XCTestCase {
         XCTAssertEqual(model.waitSeconds, 0)
         withExtendedLifetime(unlock) {}
     }
+
+    func testWrongPasscodesInACheckCountTogetherWithTheLock() {
+        let store = PasscodeGuardStore(nil)
+        func makeLock() -> (ColdStartLockModel, BiometricUnlock) {
+            let model = ColdStartLockModel(clock: { 0 }, schedule: { _, _ in })
+            let unlock = BiometricUnlock({ nil }, model: model, store: store)
+            model.onValue = { [unowned model] in $0 == "right" ? model.unlock() : model.rejectPasscode() }
+            return (model, unlock)
+        }
+        let (lock, lockUnlock) = makeLock(), (check, checkUnlock) = makeLock()
+        for index in 0 ..< 5 { (index < 3 ? lock : check).submit("wrong") }
+        withExtendedLifetime((lockUnlock, checkUnlock)) {
+            XCTAssertEqual(check.waitSeconds, 60)
+            lock.submit("right")
+            XCTAssertEqual(lock.waitSeconds, 60)
+        }
+    }
 }

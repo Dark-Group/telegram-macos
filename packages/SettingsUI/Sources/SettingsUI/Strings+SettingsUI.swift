@@ -153,6 +153,7 @@ enum L {
     }
 
     enum assistant {
+        static var protectedTitle: String { Localization.translate(key: "Assistant.Protected.Title", hash: 0x5bcad0fb9f90fd9b) }
         static var settingsTitle: String { Localization.translate(key: "Assistant.Settings.Title", hash: 0x1012709a06ac5e80) }
     }
 

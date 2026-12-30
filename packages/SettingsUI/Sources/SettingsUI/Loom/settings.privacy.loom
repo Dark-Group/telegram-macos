@@ -95,7 +95,11 @@ component SecurityCard() {
     }
     Footer(text: l10n("PrivacySettings.GlobalTimer.Info"), tight: true)
     SectionGap()
-    Card { LinkRow(title: l10n("Assistant.Settings.Title"), id: "assistantArchive").onTap { ui.open("assistant.settings", [:], "push") } }
+    Card {
+        LinkRow(title: l10n("Assistant.Settings.Title"), id: "assistantArchive").onTap { ui.open("assistant.settings", [:], "push") }
+        RowSeparator()
+        LinkRow(title: l10n("Assistant.Protected.Title"), id: "protectedChats").onTap { ui.open("assistant.protected", [:], "push") }
+    }
 }
 
 component LoginEmailCard() {

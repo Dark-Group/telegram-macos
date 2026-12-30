@@ -439,7 +439,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
 
     func updateHiddenChatsMode(_ isPrivate: Bool, card: WidgetHiddenSpaceCard?) {
         let previous = self.currentEmptyController
-        if isPrivate, let card = card {
+        if isPrivate, let card = ProtectedChatsDoor.shared.card(card) { // ASSISTANT-HOOK
             self.hiddenEmptyController = EmptyChatLoomController(context: context, hiddenSpace: card) ?? EmptyChatViewController(context, hiddenSpace: card)
         } else {
             self.hiddenEmptyController = nil
@@ -451,6 +451,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
         if self.rightController.empty === previous {
             self.rightController.empty = self.currentEmptyController
         }
+        self.rightController.dropWaitingPush() // ASSISTANT-HOOK
         self.rightController.gotoEmpty(false)
     }
     

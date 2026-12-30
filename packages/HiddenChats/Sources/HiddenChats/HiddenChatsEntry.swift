@@ -11,6 +11,8 @@ public final class HiddenChatsEntry {
     public var enter: ((Account, any HiddenChatsSpaceSlot, NSView) -> Void)?
     public var addChats: ((Account) -> Void)?
     public var deleteCurrentSpace: ((Account) -> Void)?
+    public static let protectedSlot = 1000 // ASSISTANT-HOOK
+    public var protectedPeerIds: (PeerId) -> Set<PeerId> = { _ in [] } // ASSISTANT-HOOK
 
     private struct EnterTarget {
         let query: String

@@ -164,6 +164,16 @@ public final class HiddenChatsContext {
         return result
     }
 
+    public func withAssociated(_ peerIds: Set<PeerId>) -> Set<PeerId> { // ASSISTANT-HOOK
+        return HiddenChatsContext.expand(peerIds, self.associatedValue.with { $0 })
+    }
+
+    private static func inSpace(_ peerIds: Set<PeerId>, _ associated: [PeerId: Set<PeerId>], _ userId: PeerId, hidden: Set<PeerId>) -> Set<PeerId> { // ASSISTANT-HOOK
+        let protected = HiddenChatsEntry.shared.protectedPeerIds(userId)
+        let ofOtherSpaces = peerIds.isSubset(of: protected) ? hidden : protected
+        return HiddenChatsContext.expand(peerIds, associated).subtracting(ofOtherSpaces.subtracting(peerIds))
+    }
+
     public let visibility: Signal<HiddenChatsVisibility, NoError>
 
     private init(accountId: AccountRecordId, userId: PeerId, postbox: Postbox, account: Account) {
@@ -207,7 +217,7 @@ public final class HiddenChatsContext {
         }))
         self.visibility = combineLatest(settings, self.privatePromise.get(), self.associatedPromise.get())
         |> map { settings, privateState, associated -> HiddenChatsVisibility in
-            return HiddenChatsVisibility(hiddenPeerIds: HiddenChatsContext.expand(Set(settings.peerIds), associated), privatePeerIds: privateState.map { HiddenChatsContext.expand($0.peerIds, associated) }, addHintDismissed: privateState?.addHintDismissed ?? false)
+            return HiddenChatsVisibility(hiddenPeerIds: HiddenChatsContext.expand(Set(settings.peerIds), associated), privatePeerIds: privateState.map { HiddenChatsContext.inSpace($0.peerIds, associated, userId, hidden: Set(settings.peerIds)) }, addHintDismissed: privateState?.addHintDismissed ?? false) // ASSISTANT-HOOK
         }
         |> distinctUntilChanged
         let hiddenValue = self.hiddenValue
@@ -235,7 +245,7 @@ public final class HiddenChatsContext {
         let hidden = self.hiddenValue.with { $0 } ?? []
         let privateSpace = self.privateValue.with { $0 }
         let associated = self.associatedValue.with { $0 }
-        return HiddenChatsVisibility(hiddenPeerIds: HiddenChatsContext.expand(hidden, associated), privatePeerIds: privateSpace.map { HiddenChatsContext.expand($0.peerIds, associated) }, addHintDismissed: privateSpace?.addHintDismissed ?? false)
+        return HiddenChatsVisibility(hiddenPeerIds: HiddenChatsContext.expand(hidden, associated), privatePeerIds: privateSpace.map { HiddenChatsContext.inSpace($0.peerIds, associated, self.userId, hidden: hidden) }, addHintDismissed: privateSpace?.addHintDismissed ?? false) // ASSISTANT-HOOK
     }
 
     public func archivedHiddenState(_ visibility: HiddenChatsVisibility) -> Signal<HiddenChatsArchiveState, NoError> {
@@ -390,6 +400,7 @@ public final class HiddenChatsContext {
     }
 
     public func releaseFromMain(_ peerId: PeerId) -> Signal<Never, NoError> {
+        guard !HiddenChatsEntry.shared.protectedPeerIds(self.userId).contains(peerId) else { return .complete() } // ASSISTANT-HOOK
         _ = self.hiddenValue.modify { hidden in
             guard var hidden = hidden else {
                 return hidden
@@ -442,7 +453,7 @@ public final class HiddenChatsContext {
                 try? slot.scrubFile(name: "chats")
             }
         }
-        let released = self.releasedValue.with { $0 }
+        let released = self.releasedValue.with { $0 }.union(slot.index == HiddenChatsEntry.protectedSlot ? [] : HiddenChatsEntry.shared.protectedPeerIds(self.userId)) // ASSISTANT-HOOK
         if !peerIds.isDisjoint(with: released) {
             peerIds.subtract(released)
             try? slot.writePaddedSealedFile(HiddenChatsContext.encode(peerIds), name: self.chatsFileName, label: HiddenChatsContext.chatsLabel)

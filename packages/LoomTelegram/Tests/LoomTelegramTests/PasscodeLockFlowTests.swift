@@ -163,7 +163,9 @@ final class PasscodeLockFlowTests: XCTestCase {
         XCTAssertTrue(lock.contains("addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main, using: { [weak self] notification in\n            guard let self, let window = self.window, notification.object as? NSWindow === window else { return }\n            self.windowDidBecomeKey()"))
         XCTAssertTrue(lock.contains("if NSApp.isActive, useTouchId, !touchIdCalled {\n            callTouchId(automatic: true) // ASSISTANT-HOOK\n            touchIdCalled = true"))
         XCTAssertTrue(lock.contains("func callTouchId(automatic: Bool = false) { // ASSISTANT-HOOK\n        touchIdCalled = true\n        biometricUnlock.request(automatic: automatic, allowingMacPassword: { [weak self] in\n            self?.callTouchIdAllowingMacPassword()\n        })\n    }"))
-        XCTAssertTrue(lock.contains("laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: L.passcode.unlockTouchIdReason)"))
+        XCTAssertTrue(lock.contains("laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: reason)"))
+        XCTAssertTrue(lock.contains("reason: String = L.passcode.unlockTouchIdReason, asksAtOnce: Bool = false"))
+        XCTAssertFalse(try source("packages/PasscodeUI/Sources/PasscodeUI/PasscodeLockLoomLibrary.swift").contains("asksAtOnce"))
         XCTAssertEqual(lock.components(separatedBy: "callTouchIdAllowingMacPassword(").count, 4)
         let unlock = try source("packages/PasscodeUI/Sources/PasscodeUI/BiometricUnlock.swift")
         XCTAssertTrue(unlock.contains("case .strict:\n                if !automatic { self?.requestSavedPasscode(face) }"))
@@ -186,7 +188,7 @@ final class PasscodeLockFlowTests: XCTestCase {
 
     func testClosingCancelsEveryCheckAndLogOutClosesWithoutUnlocking() throws {
         let lock = try source("packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift")
-        XCTAssertTrue(lock.contains("func disappear() {\n        deviceKeyRecovery.cancel()\n        deviceKeyCheckDisposable.set(nil)\n        passcodeCheckGeneration &+= 1\n        legacyCheckDisposable.set(nil)\n        stopTouchIdObserver()\n    }"))
+        XCTAssertTrue(lock.contains("func disappear() {\n        deviceKeyRecovery.cancel()\n        deviceKeyCheckDisposable.set(nil)\n        passcodeCheckGeneration &+= 1\n        legacyCheckDisposable.set(nil)\n        stopTouchIdObserver()\n        if asksAtOnce { laContext.invalidate() } // ASSISTANT-HOOK\n    }"))
         XCTAssertTrue(lock.contains("verifyAlert(for: window, information: L.passcode.lockControllerEraseConfirmation, ok: L.passcode.lockControllerLogOutAndErase, isDestructive: true"))
         XCTAssertTrue(lock.contains("_ = showModalProgress(signal: self.logoutImpl(), for: window).start(next: { [weak self] loggedOut in\n                    if loggedOut {\n                        delay(0.2, closure: { [weak self] in\n                            self?.close()"))
         XCTAssertTrue(lock.contains("alert(for: window, info: L.passcode.lockControllerEraseFailed)"))

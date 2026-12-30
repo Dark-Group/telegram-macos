@@ -49,6 +49,9 @@ enum L {
         static func autoLockIfAway(_ p1: String) -> String { Localization.translate(key: "Passcode.AutoLock.IfAway", hash: 0xd604ac94fca2054c, [p1]) }
         static var autolock: String { Localization.translate(key: "Passcode.Autolock", hash: 0xe5346e4a0a9d0ce9) }
         static var change: String { Localization.translate(key: "Passcode.Change", hash: 0xf12255d79a6c7cfa) }
+        static var checkContinue: String { Localization.translate(key: "Passcode.Check.Continue", hash: 0xe7b6c72f1d3e34dc) }
+        static var checkFailed: String { Localization.translate(key: "Passcode.Check.Failed", hash: 0x8228523429fd53c0) }
+        static var checkUseTouchId: String { Localization.translate(key: "Passcode.Check.UseTouchId", hash: 0xf807ce09ab14c6cb) }
         static var controllersRecoveryRequired: String { Localization.translate(key: "Passcode.Controllers.RecoveryRequired", hash: 0x6b4c32e623ebc092) }
         static var controllersWalletDifferentPasscode: String { Localization.translate(key: "Passcode.Controllers.WalletDifferentPasscode", hash: 0x0ef0abd11867af92) }
         static var controllersWalletEarlierPasscode: String { Localization.translate(key: "Passcode.Controllers.WalletEarlierPasscode", hash: 0x48577d9828da6446) }

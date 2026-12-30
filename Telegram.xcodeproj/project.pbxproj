@@ -585,7 +585,10 @@
 		A55157A0C3000000000000B2 /* AssistantHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */; };
 		A55157A0C3000000000000B5 /* AssistantArchiveMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000000F5 /* AssistantArchiveMapping.swift */; };
 		A55157A0C3000000000006B1 /* AssistantPanelInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000006F1 /* AssistantPanelInstall.swift */; };
+		A55157A0C3000000000008B1 /* ProtectedChatsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000008F1 /* ProtectedChatsInstall.swift */; };
+		A55157A0C3000000000007B1 /* ProtectedSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000007F1 /* ProtectedSpace.swift */; };
 		A55157A0C3000000000000B3 /* AssistantKit in Frameworks */ = {isa = PBXBuildFile; productRef = A55157A0C3000000000000D3 /* AssistantKit */; };
+		A55157A0C3000000000009B1 /* ProtectedChats in Frameworks */ = {isa = PBXBuildFile; productRef = A55157A0C3000000000009D1 /* ProtectedChats */; };
 		A55157A0C3000000000000B8 /* AssistantUI in Frameworks */ = {isa = PBXBuildFile; productRef = A55157A0C3000000000000D8 /* AssistantUI */; };
 		A55157A0C3000000000000B4 /* AssistantKit in Copy Files */ = {isa = PBXBuildFile; productRef = A55157A0C3000000000000D3 /* AssistantKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		C0DEBACC1000000000000001 /* AccountResetSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEBACC1000000000000003 /* AccountResetSupport */; };
@@ -988,7 +991,10 @@
 		A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssistantHooksInstall.swift; sourceTree = "<group>"; };
 		A55157A0C3000000000000F5 /* AssistantArchiveMapping.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssistantArchiveMapping.swift; sourceTree = "<group>"; };
 		A55157A0C3000000000006F1 /* AssistantPanelInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssistantPanelInstall.swift; sourceTree = "<group>"; };
+		A55157A0C3000000000008F1 /* ProtectedChatsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProtectedChatsInstall.swift; sourceTree = "<group>"; };
+		A55157A0C3000000000007F1 /* ProtectedSpace.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProtectedSpace.swift; sourceTree = "<group>"; };
 		A55157A0C3000000000000F3 /* AssistantKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AssistantKit; path = packages/AssistantKit; sourceTree = "<group>"; };
+		A55157A0C3000000000009F1 /* ProtectedChats */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ProtectedChats; path = packages/ProtectedChats; sourceTree = "<group>"; };
 		A55157A0C3000000000000F8 /* AssistantUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AssistantUI; path = packages/AssistantUI; sourceTree = "<group>"; };
 		0F8B44C354B3DF133BD84163 /* InputTextViewHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputTextViewHooksInstall.swift; sourceTree = "<group>"; };
 		161B04EAF32DFAF90529A800 /* PremiumUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PremiumUI; path = packages/PremiumUI; sourceTree = "<group>"; };
@@ -2074,6 +2080,7 @@
 				CDD79D2994CF4729A411C9B0 /* NewsUI in Frameworks */,
 				A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */,
 				A55157A0C3000000000000B3 /* AssistantKit in Frameworks */,
+				A55157A0C3000000000009B1 /* ProtectedChats in Frameworks */,
 				A55157A0C3000000000000B8 /* AssistantUI in Frameworks */,
 				30DECBEE8AA74A1A56AEF60F /* HTMLBubbles in Frameworks */,
 				B2011E3EB7D84C48A0B9509D /* CrashRecoveryUI in Frameworks */,
@@ -2810,6 +2817,7 @@
 				F8E0981226904E24BA172FF8 /* NewsUI */,
 				A1A11A1A0000000000000002 /* AppAnalytics */,
 				A55157A0C3000000000000F3 /* AssistantKit */,
+				A55157A0C3000000000009F1 /* ProtectedChats */,
 				A55157A0C3000000000000F8 /* AssistantUI */,
 				7110771E0000000000000001 /* TLottie */,
 				5C94B84ADCF6712D513310F8 /* HTMLBubbles */,
@@ -3537,6 +3545,8 @@
 				A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */,
 				A55157A0C3000000000000F5 /* AssistantArchiveMapping.swift */,
 				A55157A0C3000000000006F1 /* AssistantPanelInstall.swift */,
+				A55157A0C3000000000008F1 /* ProtectedChatsInstall.swift */,
+				A55157A0C3000000000007F1 /* ProtectedSpace.swift */,
 				8F8A6D0AEE41736F5602A06E /* FeatureNavigationHooksInstall.swift */,
 				56476F0CAFE1B8E84B91B0D2 /* InstantPageRenderHooksInstall.swift */,
 				A290137C51BC0DCC4E64A4B0 /* LottieRenderHooksInstall.swift */,
@@ -3966,6 +3976,7 @@
 				0CE0935947C44FDC8D1C5C6D /* NewsUI */,
 				A1A11A1A0000000000000003 /* AppAnalytics */,
 				A55157A0C3000000000000D3 /* AssistantKit */,
+				A55157A0C3000000000009D1 /* ProtectedChats */,
 				A55157A0C3000000000000D8 /* AssistantUI */,
 				589657F73B10CCEC8FF11AAC /* HTMLBubbles */,
 				A49FDE6EE2CE45CC94854F90 /* CrashRecoveryUI */,
@@ -5041,6 +5052,8 @@
 				A55157A0C3000000000000B2 /* AssistantHooksInstall.swift in Sources */,
 				A55157A0C3000000000000B5 /* AssistantArchiveMapping.swift in Sources */,
 				A55157A0C3000000000006B1 /* AssistantPanelInstall.swift in Sources */,
+				A55157A0C3000000000008B1 /* ProtectedChatsInstall.swift in Sources */,
+				A55157A0C3000000000007B1 /* ProtectedSpace.swift in Sources */,
 				E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */,
 				55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */,
 				CC11FAB07FF8D44C77390F52 /* ColdStartStrings.swift in Sources */,
@@ -7706,6 +7719,10 @@
 		A1A11A1A0000000000000003 /* AppAnalytics */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AppAnalytics;
+		};
+		A55157A0C3000000000009D1 /* ProtectedChats */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ProtectedChats;
 		};
 		A55157A0C3000000000000D3 /* AssistantKit */ = {
 			isa = XCSwiftPackageProductDependency;

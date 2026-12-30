@@ -24,7 +24,7 @@ public enum AssistantLoomScreens {
     public static let smallPicture = "small_"
 
     public static func isProtected(_ screen: String) -> Bool {
-        return [archive, photo, versions, panel, sending, exclude, reminder, calendar, plan].contains(screen)
+        return [archive, photo, versions, panel, sending, exclude, reminder, calendar, plan, ProtectedChatsScreen.id].contains(screen)
     }
 
     public static func register() {
@@ -55,6 +55,7 @@ public enum AssistantLoomScreens {
             guard let context = arguments.context, let hooks = AssistantUIHooks.shared else { return nil }
             return LoomScreenConfiguration(libraries: AssistantArchiveLoomLibrary.make(context: context, hooks: hooks))
         }
+        ProtectedChatsScreen.register()
         LoomScreenRegistry.register("assistant.settings", bundle: .module) { context, _ in
             AssistantUIHooks.shared.map { AssistantArchiveLoomLibrary.make(context: context, hooks: $0) }
         }
