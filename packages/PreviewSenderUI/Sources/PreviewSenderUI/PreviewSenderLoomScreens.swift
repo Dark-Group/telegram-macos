@@ -247,6 +247,7 @@ public struct PreviewSenderChatHooks {
     public var pasteboardUrls: (NSPasteboard, any AccountContextProtocol) -> Signal<[URL], NoError> = { _, _ in .single([]) }
     public var swapEmojiQueryRange: (ChatTextInputState) -> Range<String.Index>? = { _ in nil }
     public var verifyChatSendPayment: (Window, String, String, String, String?, AnalyticsContext, @escaping (ConfirmResult) -> Void, @escaping () -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _, dismissed in dismissed() }
+    public var asksAboutCaption: (any AccountContextProtocol, PeerId, String, @escaping () -> Void) -> Bool = { _, _, _, _ in false } // ASSISTANT-HOOK
     public var transformAgentCaption: (PeerId, ChatTextInputState) -> (marked: String, signal: Signal<String, NoError>)? = { _, _ in nil }
     public var decodeAgentCaption: (String, ChatTextInputState) -> ChatTextInputState? = { _, _ in nil }
     public var makeAgentGlow: (CALayer, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }

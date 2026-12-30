@@ -464,7 +464,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
             : size.width - (grid == nil ? ChatHistoryMetrics.defaultContentInnerInset : 0)
         let text = caption.flatMap { ChatCompactCaption.layout($0, width: max(1, captionWidth), decorations: decorations, rich: rich, fallbackPlain: true) }
         let visibilityBadge = visibilityTitle.map {
-            ChatCompactVisibilityBadge.Layout(title: $0, color: visibilityColor, isDeleted: messages[0].isAssistantCopy, maxWidth: list == nil ? size.width - ChatCompactRowGeometry.bubbleInset * 2 : block, scale: scale)
+            ChatCompactVisibilityBadge.Layout(title: $0, color: visibilityColor, assistant: ChatAssistantRows.badgeStyle(messages[0]), maxWidth: list == nil ? size.width - ChatCompactRowGeometry.bubbleInset * 2 : block, scale: scale)
         }
         if let list {
             reactions?.measure(for: block)

@@ -229,8 +229,8 @@ enum ChatLoomDrawnRowActions {
             ChatHistoryRowActions.share(message, interaction: target.item.chatInteraction)
             return true
         }
-        if region == .guestBadge, let message = target.item.messages.first(where: ChatAssistantRows.hasEarlierVersions) { // ASSISTANT-HOOK
-            return ChatAssistantRows.open(message, context: target.item.context)
+        if ChatAssistantRows.openRegion(region, of: target.item) { // ASSISTANT-HOOK
+            return true
         }
         if region == .factCheck, let text = target.item as? ChatCompactTextItem, let layout = text.factCheckLayout,
            let frame = target.regions.filter({ $0.region == region }).map(\.frame).last(where: { $0.contains(local) }) {

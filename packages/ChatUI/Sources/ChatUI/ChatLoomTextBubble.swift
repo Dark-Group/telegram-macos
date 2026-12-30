@@ -673,7 +673,7 @@ struct ChatLoomTextBubble {
         case spoiler
         case quoteExpand
         case codeCopy
-        case avatar, inlineAvatar, forwardPhoto, status, verification, effect, sending, failed, psa, share, comments, commentsOverlay, via, boost, guestBadge, topic, factCheck, sideAction
+        case avatar, inlineAvatar, forwardPhoto, status, verification, effect, sending, failed, psa, share, comments, commentsOverlay, via, boost, guestBadge, earlierVersions, topic, factCheck, sideAction // ASSISTANT-HOOK
         case media
         case caption
     }

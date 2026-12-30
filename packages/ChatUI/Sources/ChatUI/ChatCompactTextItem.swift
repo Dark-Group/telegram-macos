@@ -824,7 +824,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                                                 isList: isList, listAvatarColumn: ChatCompactChrome.listAvatarColumn(chatInteraction), selecting: selecting,
                                                 listDateWidth: listDateWidth, reactions: reactions, reply: compactReply, verticalMonoforum: verticalMonoforum)
         visibilityBadge = visibilityTitle.map {
-            ChatCompactVisibilityBadge.Layout(title: $0, color: presentation.colors.greenUI, isDeleted: message?.isAssistantCopy == true, maxWidth: blockWidth, scale: presentation.scaleFactor)
+            ChatCompactVisibilityBadge.Layout(title: $0, color: presentation.colors.greenUI, assistant: message.flatMap(ChatAssistantRows.badgeStyle), maxWidth: blockWidth, scale: presentation.scaleFactor)
         }
         input.visibilityBadge = visibilityBadge?.size
         if let reply = previewReply {

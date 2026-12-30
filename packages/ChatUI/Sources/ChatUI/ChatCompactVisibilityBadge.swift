@@ -43,21 +43,21 @@ enum ChatCompactVisibilityBadge {
         let icon: CGImage
         let fill: NSColor
 
-        init(title: String, color: NSColor, isDeleted: Bool = false, maxWidth: CGFloat, scale: CGFloat) { // ASSISTANT-HOOK
-            self.fill = isDeleted ? theme.colors.redUI : color.withAlphaComponent(0.15) // ASSISTANT-HOOK
-            let color = isDeleted ? NSColor.white : color // ASSISTANT-HOOK
-            self.icon = TelegramThemeHooks.shared.image(isDeleted ? .menuDelete : .iconEyeOff).precomposed(color, scale: scale)
+        init(title: String, color: NSColor, assistant: ChatAssistantRows.BadgeStyle? = nil, maxWidth: CGFloat, scale: CGFloat) { // ASSISTANT-HOOK
+            self.fill = assistant?.fill ?? color.withAlphaComponent(0.15) // ASSISTANT-HOOK
+            let color = assistant == nil ? color : NSColor.white // ASSISTANT-HOOK
+            self.icon = TelegramThemeHooks.shared.image(assistant?.icon ?? .iconEyeOff).precomposed(color, scale: scale) // ASSISTANT-HOOK
             let lineFont = NSFont.normal(.text)
             let lineHeight = floor(CTFontGetAscent(lineFont) + CTFontGetDescent(lineFont))
             let baseline = lineHeight - 2 * floor(lineHeight * 0.12)
-            let pillHeight = lineHeight + 5
-            self.pillHeight = pillHeight
-            self.slotHeight = baseline - 3 + pillHeight
             let attributed = NSAttributedString.initialize(string: title, color: color, font: .medium(.short))
             let availableWidth = maxWidth - Self.iconSize - Self.spacing - 2 * Self.horizontalPadding
-            self.text = ChatCompactTextLayout.body(attributed, maxWidth: availableWidth, maxLines: 1).map {
+            self.text = ChatCompactTextLayout.body(attributed, maxWidth: availableWidth, maxLines: assistant == nil ? 1 : 3).map { // ASSISTANT-HOOK
                 ChatHostSelectableText(host: $0, string: attributed, interactions: TextViewInteractions(), mayItems: false)
             }
+            let pillHeight = max(lineHeight + 5, assistant == nil ? 0 : (text?.layoutSize.height ?? 0) + 6) // ASSISTANT-HOOK
+            self.pillHeight = pillHeight
+            self.slotHeight = baseline - 3 + pillHeight
         }
 
         var size: CGSize {
@@ -68,7 +68,7 @@ enum ChatCompactVisibilityBadge {
 
         func add(frame: CGRect, to chrome: inout ChatLoomDrawnRowChrome) {
             let pill = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: pillHeight)
-            chrome.boxes.append(.init(frame: pill, color: fill, radius: pill.height / 2, bar: nil))
+            chrome.boxes.append(.init(frame: pill, color: fill, radius: min(pill.height / 2, 10), bar: nil))
             let iconFrame = CGRect(x: pill.minX + Self.horizontalPadding, y: pill.midY - Self.iconSize / 2, width: Self.iconSize, height: Self.iconSize)
             chrome.marks.append(.init(image: icon, frame: iconFrame))
             if let text {
