@@ -22,13 +22,15 @@ final class AssistantArchiveFlowTests: XCTestCase {
         var requests = [[String]]()
         var sources = [String: (Value) -> Void]()
         var menu: [Value] = []
+        var knowsWhatIsSaved = true
         let libraries = LoomTelegramLibraries.registry()
 
         init() {
-            for name in ["records", "pauses", "settings", "versions", "warnings", "unanswered", "reminders", "reminderTimes", "calendar"] {
+            for name in ["records", "pauses", "settings", "versions", "warnings", "unanswered", "reminders", "reminderTimes", "calendar", "isSaved"] {
                 libraries.implementSource("assistantArchive." + name) { [unowned self] args, _, update in
                     if name == "records" || name == "calendar" { self.requests.append(args.map(\.text)) }
                     self.sources[name] = update
+                    if name == "isSaved", self.knowsWhatIsSaved { update(.bool(true)) }
                     return {}
                 }
             }
@@ -113,10 +115,10 @@ final class AssistantArchiveFlowTests: XCTestCase {
         return .record(["ready": .bool(true), "rows": .list(rows), "hasMore": .bool(more), "revision": .int(1)])
     }
 
-    private func settings(on: Bool = true, keepDays: Int = 365, chosen: Int? = nil, hasFile: Bool = true, damaged: Bool = false, shown: Int = 0) -> Value {
+    private func settings(on: Bool = true, keepDays: Int = 365, chosen: Int? = nil, excluded: Int = 0, hasFile: Bool = true, damaged: Bool = false, shown: Int = 0) -> Value {
         return .record([
             "ready": .bool(true), "isOn": .bool(on), "keepDays": .int(keepDays), "keepChoices": .list([30, 90, 180, 365].map(Value.int)),
-            "chosen": chosen.map(Value.int) ?? .null, "hasFile": .bool(hasFile), "hasUnreadableFile": .bool(damaged),
+            "chosen": chosen.map(Value.int) ?? .null, "excluded": .int(excluded), "hasFile": .bool(hasFile), "hasUnreadableFile": .bool(damaged),
             "rules": .list([("cardChanged", true), ("promiseDeleted", false)].map { .record(["name": .string($0.0), "on": .bool($0.1)]) }), "hasPanel": .bool(true),
             "shown": .int(shown), "helped": .int(1), "falseAlarms": .int(0),
         ])
@@ -278,6 +280,108 @@ final class AssistantArchiveFlowTests: XCTestCase {
         XCTAssertTrue(texts(runtime).contains("Assistant.Archive.Unreadable"))
         try tap(runtime, "openSettings")
         XCTAssertEqual(h.calls.map { $0.split(separator: " ").prefix(2).joined(separator: " ") }, ["open assistant.settings"])
+    }
+
+    func testAChatThatIsNotSavedSaysSo() throws {
+        let h = Harness()
+        let archive = try open("assistant.archive", h, state: ["chat": .string("77")])
+        h.sources["records"]?(page([]))
+        h.sources["settings"]?(settings())
+        XCTAssertTrue(texts(archive).contains("Assistant.Archive.Empty"))
+        h.sources["isSaved"]?(.bool(false))
+        XCTAssertTrue(texts(archive).contains("Assistant.Archive.NotSaved"))
+        XCTAssertFalse(texts(archive).contains("Assistant.Archive.Empty"))
+        h.sources["settings"]?(settings(on: false))
+        XCTAssertTrue(texts(archive).contains("Assistant.Archive.Off"))
+
+        let panel = try open("assistant.panel", h, state: ["chat": .string("77"), "isPerson": .bool(true)])
+        h.sources["isSaved"]?(.bool(false))
+        XCTAssertFalse(texts(panel).contains("Assistant.Panel.NotSaved"), "nothing is said before the chat was read")
+        h.sources["warnings"]?(rows([]))
+        XCTAssertTrue(texts(panel).contains("Assistant.Panel.NotSaved"))
+        XCTAssertFalse(texts(panel).contains("Assistant.Panel.NoWarnings"))
+        h.sources["isSaved"]?(.bool(true))
+        XCTAssertTrue(texts(panel).contains("Assistant.Panel.NoWarnings"))
+    }
+
+    func testNothingIsSaidBeforeItIsKnownWhetherTheChatIsSaved() throws {
+        let h = Harness()
+        h.knowsWhatIsSaved = false
+        let archive = try open("assistant.archive", h, state: ["chat": .string("77")])
+        h.sources["settings"]?(settings())
+        h.sources["records"]?(page([]))
+        XCTAssertFalse(has(archive, "empty"))
+        h.sources["records"]?(page([row(1, kind: "deleted")]))
+        XCTAssertTrue(has(archive, "record-1"), "records never wait")
+        let panel = try open("assistant.panel", h, state: ["chat": .string("77"), "isPerson": .bool(true)])
+        h.sources["warnings"]?(rows([]))
+        XCTAssertFalse(texts(panel).contains { $0.hasPrefix("Assistant.Panel.No") && $0 != "Assistant.Panel.NoReminders" && $0 != "Assistant.Panel.NoUnanswered" })
+    }
+
+    func testTheRowWithExcludedChatsIsOnlyThereWhileAllAreSaved() throws {
+        let h = Harness()
+        let runtime = try open("assistant.settings", h)
+        h.sources["settings"]?(settings())
+        XCTAssertTrue(texts(runtime).contains("Assistant.Settings.ExceptNobody"))
+        h.sources["settings"]?(settings(excluded: 3))
+        XCTAssertTrue(texts(runtime).contains("3"))
+        try tap(runtime, "except")
+        XCTAssertEqual(h.calls, ["change chooseExcluded"])
+        h.sources["settings"]?(settings(chosen: 2, excluded: 3))
+        XCTAssertFalse(has(runtime, "except"))
+        h.sources["settings"]?(settings(on: false, excluded: 3))
+        XCTAssertFalse(has(runtime, "except"))
+    }
+
+    private func question(_ chats: [(String, Int, Int, Int)]) throws -> (LoomRuntime, () -> [String]) {
+        let h = Harness()
+        var results = [String]()
+        h.libraries.implementAction("ui.done") { args, _ in results.append(args.first?.text ?? "nothing") }
+        let rows = chats.map { Value.record(["title": .string($0.0), "records": .int($0.1), "photos": .int($0.2), "important": .int($0.3)]) }
+        return (try open("assistant.exclude", h, state: ["chats": .list(rows)]), { results })
+    }
+
+    func testTheQuestionBeforeExcludingNamesTheMostImportantChats() throws {
+        let (one, _) = try question([("Ann", 120, 14, 3)])
+        XCTAssertTrue(texts(one).contains("Assistant.Exclude.TitleOne") && texts(one).contains("Ann"))
+        XCTAssertFalse(texts(one).contains { $0.contains("Assistant.Exclude.More") })
+
+        let (five, _) = try question((1 ... 5).map { ("Chat \($0)", $0, 0, 0) })
+        XCTAssertEqual(texts(five).filter { $0.hasPrefix("Chat ") }, ["Chat 5", "Chat 4", "Chat 3", "Chat 2", "Chat 1"])
+        XCTAssertFalse(texts(five).contains { $0.contains("Assistant.Exclude.More") })
+
+        let (eight, _) = try question([("Few", 2, 0, 0), ("Empty", 0, 0, 0), ("Many", 500, 9, 0), ("Marked", 5, 0, 4), ("Less marked", 90, 1, 1), ("A", 30, 0, 0), ("B", 20, 0, 0), ("C", 1, 0, 0)])
+        XCTAssertEqual(texts(eight).filter { ["Few", "Empty", "Many", "Marked", "Less marked", "A", "B", "C"].contains($0) }, ["Marked", "Less marked", "Many", "A", "B"])
+        XCTAssertTrue(texts(eight).contains { $0.contains("Assistant.Exclude.TitleMany") })
+        XCTAssertTrue(texts(eight).contains { $0.contains("Assistant.Exclude.More") })
+    }
+
+    func testOnlyTheRedButtonExcludesAndOnlyTheBoxDeletesAtOnce() throws {
+        for id in ["return", "escape"] {
+            let (runtime, results) = try question([("Ann", 1, 0, 0)])
+            runtime.handle("key", [.string(id)])
+            pump(runtime)
+            XCTAssertEqual(results(), ["nothing"], id)
+        }
+        let (back, cancelled) = try question([("Ann", 1, 0, 0)])
+        try tap(back, "atOnce")
+        try tap(back, "back")
+        XCTAssertEqual(cancelled(), ["nothing"])
+
+        let (later, week) = try question([("Ann", 1, 0, 0)])
+        XCTAssertTrue(texts(later).contains { $0.contains("Assistant.Exclude.Later") && $0.contains("Assistant.Exclude.StaysOne") })
+        try tap(later, "atOnce")
+        XCTAssertTrue(texts(later).contains { $0.contains("Assistant.Exclude.AtOnce") })
+        XCTAssertTrue(texts(later).contains("Assistant.Exclude.ConfirmAtOnce"))
+        try tap(later, "atOnce")
+        try tap(later, "exclude")
+        XCTAssertEqual(week(), ["later"])
+
+        let (now, atOnce) = try question([("Ann", 1, 0, 0), ("Bob", 1, 0, 0)])
+        XCTAssertTrue(texts(now).contains { $0.contains("Assistant.Exclude.StaysMany") })
+        try tap(now, "atOnce")
+        try tap(now, "exclude")
+        XCTAssertEqual(atOnce(), ["atOnce"])
     }
 
     func testMarkAndGoToChat() throws {

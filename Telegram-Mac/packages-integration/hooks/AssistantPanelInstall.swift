@@ -148,12 +148,13 @@ extension ArchiveRecorder {
     private func unanswered(_ account: Account) -> Signal<[AssistantOpenQuestion], NoError> {
         let shown = Promise<[PeerId]>([])
         let changes = shown.get() |> distinctUntilChanged |> mapToSignal { account.postbox.combinedView(keys: [.topChatMessage(peerIds: $0)]) }
-        return combineLatest(Self.ticks(), changes, hiddenChats(account)) |> mapToSignal { _, _, hidden in
+        let preferences = replaced.get() |> mapToSignal { _ in self.state() } |> map(\.preferences) |> distinctUntilChanged
+        return combineLatest(Self.ticks(), changes, hiddenChats(account), preferences) |> mapToSignal { _, _, hidden, preferences in
             account.postbox.transaction { transaction -> [AssistantOpenQuestion] in
                 let now = Int32(clamping: Int64(Date().timeIntervalSince1970))
                 let chats = transaction.getTopChatListEntries(groupId: .root, count: Self.mostChats).map(\.peerId)
                 let open = chats.compactMap { chat -> AssistantOpenQuestion? in
-                    guard !hidden.contains(chat), let peer = transaction.getPeer(chat), AssistantDealReader.isPerson(peer, account: account.peerId) else { return nil }
+                    guard !hidden.contains(chat), !preferences.excludes(account: account.peerId.toInt64(), chat: chat.toInt64()), let peer = transaction.getPeer(chat), AssistantDealReader.isPerson(peer, account: account.peerId) else { return nil }
                     let rules = ArchiveChatRules(transaction.getPeerCachedData(peerId: chat))
                     guard !rules.protectsMessages, !rules.deletesMessages, let found = AssistantDealReader.unanswered(transaction, chat, now: now) else { return nil }
                     return AssistantOpenQuestion(question: found.question, chat: chat, title: peer.debugDisplayTitle, text: String(found.message.text.prefix(Self.mostLetters)))
@@ -406,7 +407,7 @@ extension ArchiveRecorder {
             return (isAllowed, isPerson, isPerson ? AssistantDealReader.stored(transaction, chat) : [])
         }
         let question = combineLatest(found, events, state()) |> inOrder(on: Queue(name: "AssistantSchedule", qos: .userInitiated)) |> map { found, events, state -> (Bool, SendingCheck.Question?) in
-            guard found.isPerson else { return (found.isAllowed, nil) }
+            guard found.isPerson, !state.preferences.excludes(account: context.peerId.toInt64(), chat: chat.toInt64()) else { return (found.isAllowed, nil) }
             let check = SendingCheck(AssistantDealReader(content: \.archivedContent).messages(stored: found.stored, events: events ?? []))
             return (found.isAllowed, check.question(DealText(text), at: Int32(clamping: Int64(Date().timeIntervalSince1970)), rules: state.preferences.rules))
         }

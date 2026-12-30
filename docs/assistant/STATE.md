@@ -2,7 +2,9 @@
 
 Updated: 2026-12-30
 
-**Now:** L3b (the lock opens with the finger or the passcode and one look, without turning the head) is built on the branch `l3b-face-no-turn` and installed in the user's own Messenger. The user decided on 2026-12-30 to check it in normal use instead of in series first, so the targets of the stage (at most 1 of 30 refused, half of the unlocks under 1.5 s, no phone gets through) are **not proven yet**, see below.
+**Now:** S6b (every chat is saved, except the ones the user excludes) is built on the branch `s6b-excluded-chats`. Installed in the user's own Messenger on 2026-12-30, after a copy of the app and the archive.
+
+L3b (the lock opens with the finger or the passcode and one look, without turning the head) is merged and installed. The user decided on 2026-12-30 to check it in normal use instead of in series first, so the targets of the stage (at most 1 of 30 refused, half of the unlocks under 1.5 s, no phone gets through) are **not proven yet**, see below.
 
 S6 (warnings without AI, side panel, reminders, deal template, calendar with scheduled messages) is merged into `main`, like S1, L1 to L3, S2, S3, S4 and S5. Saving is on in the user's Messenger since 2026-12-29, 21:20.
 
@@ -10,11 +12,47 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** S6b (excluded chats), then L4 (look first, blur only when needed), V1, then one week of normal use. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+**Next:** L4 (look first, blur only when needed), then V1, then one week of normal use. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## S6b: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/AssistantKit`: every row of the behaviour table, two accounts, groups with two numbers, a late batch, one second before and after 7 days, a wrong clock of the Mac, an interrupted deletion, reminders | 108 of 108 |
+| `scripts/assistant-core-tests` with Telegram's real types: excluded chats, an upgraded group, hidden chats in the list, settings written by S6 and read by S6, changes at the same time | 66 of 66 on the new sync path, 65 of 65 on the old one (one does not apply there) |
+| Screen tests with the question, the row "Except" and the texts for a chat that is not saved, `AssistantArchiveFlowTests` | 29 of 29 (from a temporary package) |
+| An archive written by the build before S6b, opened by this one, and then by the old one again | both open it; the records of other chats are untouched |
+| Text of a deleted chat in the decrypted pages of the file and its journal, also in an archive written before S6b | none |
+| 100,000 records in one chat, 1,000 excluded chats, encrypted, Debug on a busy Mac | hidden after 0.01 to 0.16 s; deleted in 0.4 to 1.1 s, on our own queue; 1,000 messages saved in 0.2 to 0.5 s |
+| Independent review of the code, twice | first time 10 points, second time 3 about the fixes; the serious ones are fixed, the rest are known limits in DECISIONS.md. The worst: with a wrong clock of the Mac the 7 days could have passed at once. The last fix, three lines, was not reviewed again |
+
+By hand in the app, test profile with an offline account and made-up records, 2026-12-30:
+
+| Row | Result |
+|---|---|
+| List of chats: every chat, without Saved Messages | passed |
+| Question for one, five and eight chats: numbers, most important first, five names at most | passed |
+| Return, Escape and "Back" at the question, "Back" at the passcode | passed: nothing changed |
+| A wrong passcode, then the right one | passed |
+| Lock (Cmd+L) over the open question | passed: it is closed, nothing changed |
+| An excluded chat: archive window, marks, panel, "Unanswered", its own archive page | passed: gone at once, and the texts say that it is not saved |
+| "Save This Chat Again" in the menu | passed: the records are back, no question |
+| "Delete now" | passed: the photo files are gone, the journal is empty, and saving the chat again brings nothing back |
+| Restart, then two edits and eight deletions in an excluded chat | passed: nothing was saved, no copy of a photo was left |
+| "Only chosen chats": no row "Except", no item in the menu; an excluded chat that is picked there is back and is not deleted after the 7 days | passed |
+| Light and dark | passed |
+| Seven days, with a made-up server time: half a minute before and one minute after | passed: before it everything is there, after it exactly the photos and records of this chat are gone; another chat is untouched |
+| The user's own Messenger, a chat of the user's choice, 2026-12-30: excluded, then saved again within the 7 days | passed, checked by the user: the chat disappeared and its records came back |
+| The same questions with Touch ID instead of the passcode | not watched separately: a test profile cannot press the finger, and the user did not say which of the two was used |
+| Texts in Russian on the screen | the question was drawn with them outside the app and looked at; the other texts were **not seen** on the screen yet |
+| A real group that becomes a supergroup, two real accounts, a chat hidden after it was excluded | by tests of the code only |
+| The time of Telegram's servers with a clock of the Mac that is really wrong | **not tested**, only by reading the code and with made-up times |
+
+How to run it with made-up records: as for S4; `MESSENGER_ARCHIVE_SEED` now also creates seven more people with a chat each. `MESSENGER_SERVER_TIME=<Unix seconds>` sets the time from which the 7 days are counted.
 
 ## L3b: what is tested
 
-The lock without the movement of the head, on the branch `l3b-face-no-turn`. Installed in the user's own Messenger on 2026-12-30.
+The lock without the movement of the head, pull request 10, merged. Installed in the user's own Messenger on 2026-12-30.
 
 | Test | Result |
 |---|---|

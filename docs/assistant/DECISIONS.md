@@ -378,3 +378,36 @@ Known limits:
 - The list of unanswered questions leaves out only chats that are known to be protected or to delete messages by themselves; it stores nothing.
 - A reminder for another account opens the chat, not the message.
 - After signing out of an account its planned notification can still come once until the next launch of Messenger. It has no names in it.
+
+## Excluded chats (S6b), 2026-12-30
+
+Chosen by the user: every chat is saved by itself, people who write for the first time too, and the user only picks the chats to ignore. What was saved in an ignored chat disappears at once and is deleted after 7 days. A box "Delete now, without the 7 days" deletes it at once; it is off at first.
+
+| Decision | Why |
+|---|---|
+| Excluded wins when any of the numbers of a chat is excluded; chosen is enough when any of them is chosen | A group that becomes a supergroup gets a new number and has to stay excluded |
+| The archive itself refuses excluded chats when saving and leaves them out when reading | It is one place for the window, the chat, the page "before and after" and the deal template. A batch that waited 10 seconds for Telegram's answer is refused too, because saving and changing the list run on the same queue |
+| The 7 days are counted with the time of Telegram's servers, not with the clock of the Mac. The time is taken once per launch, after the first complete answer of the server, and then goes on with the counter of the Mac that nobody can set. Without a connection the count waits, and the chat stays hidden | With a wrong clock the records could have been deleted at once, without the box. Telegram's own time is the clock of the Mac plus a difference, so it is wrong for a moment when the clock is changed while Messenger runs. Both found by the review |
+| Deleting goes by account and chat, never by time, in one transaction. The photo files and the journal come after it and are repeated at the next launch if the app was closed in between | Nothing of another chat can be hit, and nothing stays half deleted |
+| `PRAGMA secure_delete` and an emptied journal after every deletion | SQLite only marks deleted rows as free. "Remove the Record" and the retention time profit as well |
+| The second number of a group is written into the list as soon as this Mac knows it, and its 7 days begin again | Otherwise the records under the old number would stay visible, and the user was never asked about them |
+| The question is a window of our own in which Return and Escape go back | In Telegram's alerts Return means "OK" |
+| Hidden chats are not counted next to "Except", nor any more next to "Chosen" | The number would show that there is one |
+| Chats that this Mac does not know stay excluded and are not offered in the list | The picker drops them, and leaving it with "OK" would have taken them off the list |
+| A change is applied to the stored settings inside their own transaction | Before that every change wrote all settings, so two quick changes could undo each other, and a chat taken off the list could come back onto it and be deleted |
+| The question before sending also stops for messages scheduled from the calendar | It has a reading of its own there, which the plan had missed |
+| The archive window and the panel say "This chat is not saved" in every chat that is not saved, also a channel or a protected chat | "Nothing found" sounds as if it had been checked |
+| "Unanswered" leaves out excluded chats, but not chats that are only not chosen | "Only chosen chats" works as before |
+| Reminders and the calendar stay in an excluded chat | They were set by hand |
+
+Known limits:
+- A photo of an excluded chat may be linked for some seconds until the rule is applied. It is removed and never shown.
+- An older build does not know the list: it saves every chat again, shows records that are not deleted yet, and drops the list when it changes a setting.
+- Records of a group from before it became a supergroup are hidden and deleted only once this Mac knows both numbers.
+- An archive that was set aside because it was damaged is not touched by "Delete now". It is removed after the retention time.
+- Copies of the encrypted file in a backup are not reached.
+- Rows that were removed by a build before S6b may still lie in free pages of the file, encrypted with the key of the archive.
+- While Messenger is never online, an excluded chat stays hidden and its records are not deleted.
+- "Delete now" can become "in 7 days" if Messenger is closed in the same moment and the archive does not open at the next launch. It only keeps records longer.
+- If the archive cannot be read at that moment, no question is asked before excluding a chat. The 7 days apply all the same.
+- The retention time ("Keep For") still uses the clock of the Mac, as since S3: a clock that is a year ahead would delete everything.

@@ -15,6 +15,7 @@ public enum AssistantLoomScreens {
     public static let archive = "assistant.archive"
     private static let panel = "assistant.panel"
     private static let sending = "assistant.sending"
+    private static let exclude = "assistant.exclude"
     private static let reminder = "assistant.remind"
     private static let calendar = "assistant.calendar"
     private static let plan = "assistant.plan"
@@ -23,7 +24,7 @@ public enum AssistantLoomScreens {
     public static let smallPicture = "small_"
 
     public static func isProtected(_ screen: String) -> Bool {
-        return [archive, photo, versions, panel, sending, reminder, calendar, plan].contains(screen)
+        return [archive, photo, versions, panel, sending, exclude, reminder, calendar, plan].contains(screen)
     }
 
     public static func register() {
@@ -39,7 +40,7 @@ public enum AssistantLoomScreens {
                 })
             }
         }
-        for id in [photo, versions, sending, reminder, plan] {
+        for id in [photo, versions, sending, exclude, reminder, plan] {
             LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in
                 guard let context = arguments.context, let hooks = AssistantUIHooks.shared else { return nil }
                 let closing = MetaDisposable()
@@ -78,6 +79,27 @@ public enum AssistantLoomScreens {
             verifyAlert_button(for: context.window, header: L.assistant.chatRemove, information: L.assistant.chatRemoveInfo, ok: L.assistant.chatRemove, successHandler: { _ in remove() })
         }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
         return items
+    }
+
+    static func askBeforeExcluding(_ context: any AccountContextProtocol, _ chats: [AssistantChatContents], _ completion: @escaping (_ isAtOnce: Bool) -> Void) {
+        let rows = chats.map { chat -> Value in
+            .record(["title": .string(chat.title), "records": .int(chat.contents.records), "photos": .int(chat.contents.photos), "important": .int(chat.contents.important)])
+        }
+        LoomScreens.open(exclude, context: context, state: ["chats": .list(rows)], presentation: .modal, onResult: { result in
+            switch result.text {
+            case "later": completion(false)
+            case "atOnce": completion(true)
+            default: break
+            }
+        })
+    }
+
+    public static func savingItem(_ context: any AccountContextProtocol, _ numbers: ArchiveChatNumbers, isExcluded: Bool) -> ContextMenuItem {
+        return ContextMenuItem(isExcluded ? L.assistant.chatSaveAgain : L.assistant.chatDontSave, handler: { [weak context] in
+            guard let context, let hooks = AssistantUIHooks.shared else { return }
+            let chats: Set<PeerId> = isExcluded ? [] : [PeerId(numbers.chat)]
+            AssistantArchiveLoomLibrary.exclude(chats, saveAgain: isExcluded ? [numbers] : [], context, hooks, context.bindings.rootNavigation())
+        }, itemImage: (isExcluded ? MenuAnimation.menu_save_as : MenuAnimation.menu_restrict).value)
     }
 
     public static func marksItem(areShown: Bool, toggle: @escaping () -> Void) -> ContextMenuItem? {

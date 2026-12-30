@@ -8,6 +8,18 @@ public final class ArchiveStore {
         public var photos = 0
     }
 
+    public struct Contents: Equatable {
+        public var records = 0
+        public var photos = 0
+        public var important = 0
+
+        public init(records: Int = 0, photos: Int = 0, important: Int = 0) {
+            self.records = records
+            self.photos = photos
+            self.important = important
+        }
+    }
+
     public struct Deletion: Equatable {
         public var noticedAt: Int64
         public var wasFoundMissing: Bool
@@ -32,10 +44,13 @@ public final class ArchiveStore {
     private var keepDays: Int?
     let database: ArchiveDatabase
     private var purgedAt: Int64 = 0
+    private var exclusions: [ArchiveExclusion]
+    private var purgedExclusions = Set<ArchiveExclusion>()
 
-    public init(directory: URL, key: Data, keepDays: Int?, mostPhotoBytes: Int64 = ArchiveStore.mostPhotoBytes, now: Date = Date()) throws {
+    public init(directory: URL, key: Data, keepDays: Int?, exclusions: [ArchiveExclusion] = [], mostPhotoBytes: Int64 = ArchiveStore.mostPhotoBytes, now: Date = Date()) throws {
         self.directory = directory
         self.keepDays = keepDays
+        self.exclusions = exclusions
         self.mostPhotoBytes = mostPhotoBytes
         photoFiles = ArchivePhotoFiles(archive: directory, key: key)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -45,8 +60,9 @@ public final class ArchiveStore {
             try Self.setAside(directory, now: now)
             database = try Self.open(directory, key: key)
         }
-        try? purgeIfDue(Self.seconds(now))
+        try? removeOld(now: now)
         removeLostPhotoFiles()
+        try? emptyJournal()
     }
 
     public static func hasUnreadableFile(in directory: URL) -> Bool {
@@ -61,7 +77,8 @@ public final class ArchiveStore {
     @discardableResult
     public func save(_ messages: [ArchivedMessage], photos: [ArchivedMessage.ID: [ArchivePhotoSource]] = [:], as change: ArchiveChange, now: Date = Date()) throws -> Int {
         let time = Self.seconds(now)
-        defer { try? purgeIfDue(time) }
+        defer { try? removeOld(now: now) }
+        let messages = messages.filter { !isExcluded($0.id.chat, account: $0.id.account) }
         guard !messages.isEmpty else { return 0 }
         var versions = [(version: Int64, message: ArchivedMessage.ID)]()
         let added = try transaction {
@@ -195,6 +212,7 @@ public final class ArchiveStore {
         LEFT JOIN message_version n ON n.id = (SELECT min(id) FROM message_version WHERE account = v.account AND chat = v.chat AND message = v.message AND id > v.id)
         LEFT JOIN deletion d ON n.id IS NULL AND d.account = v.account AND d.chat = v.chat AND d.message = v.message
         WHERE v.account = ?1 AND (?2 IS NULL OR v.chat = ?2) AND (?3 IS NULL OR (v.saved_at, v.id) < (?3, ?4)) AND (?6 IS NULL OR v.message = ?6)
+            AND v.chat NOT IN (\(excludedChats(account: account).map(String.init).joined(separator: ",")))
         ORDER BY v.saved_at DESC, v.id DESC LIMIT ?5
         """, with: [account, chat ?? NSNull(), last?.noticedAt ?? NSNull(), last?.version ?? NSNull(), limit, message.map(Int64.init) ?? NSNull()])
         let photos = try photos(of: rows.flatMap { [$0[12], $0[19]].compactMap { $0 as? Int64 } })
@@ -217,8 +235,32 @@ public final class ArchiveStore {
         }
     }
 
+    func isExcluded(_ chat: Int64, account: Int64) -> Bool {
+        return exclusions.contains { $0.account == account && $0.includes(chat) }
+    }
+
+    private func excludedChats(account: Int64) -> [Int64] {
+        return exclusions.filter { $0.account == account }.flatMap(\.numbers.all)
+    }
+
     public func chats() throws -> Set<Int64> {
-        return Set(try database.run("SELECT DISTINCT chat FROM message_version", with: []).compactMap { $0[0] as? Int64 })
+        let found = Dictionary(grouping: try database.run("SELECT DISTINCT account, chat FROM message_version", with: [])) { $0[0] as? Int64 ?? 0 }
+        return found.reduce(into: []) { chats, account in
+            chats.formUnion(Set(account.value.compactMap { $0[1] as? Int64 }).subtracting(excludedChats(account: account.key)))
+        }
+    }
+
+    public func contents(account: Int64) throws -> [Int64: Contents] {
+        var contents = [Int64: Contents]()
+        for row in try database.run("SELECT chat, count(*), sum(important) FROM message_version WHERE account = ? GROUP BY chat", with: [account]) {
+            guard let chat = row[0] as? Int64 else { continue }
+            contents[chat] = Contents(records: row[1] as? Int ?? 0, important: row[2] as? Int ?? 0)
+        }
+        for row in try database.run("SELECT v.chat, count(*) FROM photo p JOIN message_version v ON v.id = p.version WHERE v.account = ? GROUP BY v.chat", with: [account]) {
+            guard let chat = row[0] as? Int64 else { continue }
+            contents[chat]?.photos = row[1] as? Int ?? 0
+        }
+        return contents
     }
 
     public func remove(_ id: ArchivedMessage.ID) throws {
@@ -229,6 +271,7 @@ public final class ArchiveStore {
             try database.run("DELETE FROM photo WHERE version NOT IN (SELECT id FROM message_version)", with: [])
         }
         removeLostPhotoFiles()
+        try emptyJournal()
     }
 
     public func setImportant(_ isImportant: Bool, version: Int64) throws {
@@ -238,6 +281,7 @@ public final class ArchiveStore {
     @discardableResult
     public func noteRunning(now: Date = Date()) throws -> Bool {
         let time = Self.seconds(now)
+        defer { try? removeOld(now: now) }
         return try transaction {
             let last = try database.run("SELECT began FROM pause WHERE ended IS NULL", with: []).first?.first as? Int64
             if let last, time - last <= Self.shortestPause {
@@ -256,10 +300,45 @@ public final class ArchiveStore {
         }
     }
 
-    public func keep(days: Int?, now: Date = Date()) throws {
+    public func keep(days: Int?, except exclusions: [ArchiveExclusion] = [], now: Date = Date()) throws {
         keepDays = days
+        self.exclusions = exclusions
         purgedAt = 0
+        purgedExclusions = []
+        try removeOld(now: now)
+    }
+
+    public func removeOld(now: Date = Date()) throws {
+        let atOnce = Result { try removeExcludedChats { $0.excludedAt == ArchiveExclusion.atOnce } }
         try purgeIfDue(Self.seconds(now))
+        try atOnce.get()
+    }
+
+    public func removeExcludedChats(serverTime: Int64) throws {
+        try removeExcludedChats { $0.isDue(at: serverTime) }
+    }
+
+    private func removeExcludedChats(_ isDue: (ArchiveExclusion) -> Bool) throws {
+        let due = Set(exclusions.filter(isDue)).subtracting(purgedExclusions)
+        guard !due.isEmpty else { return }
+        try transaction {
+            for exclusion in due {
+                for chat in exclusion.numbers.all {
+                    let chosen: [Any] = [exclusion.account, chat]
+                    try database.run("DELETE FROM photo WHERE version IN (SELECT id FROM message_version WHERE account = ? AND chat = ?)", with: chosen)
+                    for table in ["message_version", "deletion", "warning", "quiet_rule"] {
+                        try database.run("DELETE FROM \(table) WHERE account = ? AND chat = ?", with: chosen)
+                    }
+                }
+            }
+        }
+        removeLostPhotoFiles()
+        try emptyJournal()
+        purgedExclusions.formUnion(due)
+    }
+
+    private func emptyJournal() throws {
+        try database.run("PRAGMA wal_checkpoint(TRUNCATE)", with: [])
     }
 
     public func versions(of id: ArchivedMessage.ID) throws -> [ArchivedMessage] {
@@ -322,6 +401,7 @@ public final class ArchiveStore {
                 try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
             }
         }
+        try emptyJournal()
         purgedAt = time
     }
 
@@ -358,6 +438,7 @@ public final class ArchiveStore {
         for sql in [
             "SELECT count(*) FROM sqlite_master",
             "PRAGMA journal_mode = WAL",
+            "PRAGMA secure_delete = ON",
             """
             CREATE TABLE IF NOT EXISTS message_version (
                 id INTEGER PRIMARY KEY,

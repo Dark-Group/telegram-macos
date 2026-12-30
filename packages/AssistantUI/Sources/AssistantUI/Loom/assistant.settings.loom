@@ -4,7 +4,7 @@ meta ready = "data"
 import assistantArchive
 import ui
 
-state data = ["ready": false, "isOn": false, "keepDays": 365, "keepChoices": [], "chosen": nil, "hasFile": false, "rules": [], "hasPanel": true, "shown": 0, "helped": 0, "falseAlarms": 0] from assistantArchive.settings()
+state data = ["ready": false, "isOn": false, "keepDays": 365, "keepChoices": [], "chosen": nil, "excluded": 0, "hasFile": false, "rules": [], "hasPanel": true, "shown": 0, "helped": 0, "falseAlarms": 0] from assistantArchive.settings()
 state wantedDays = 0
 
 func period(days) = l10n("Timer.Months_other", days >= 365 ? 12 : floor(days / 30))
@@ -30,6 +30,10 @@ SettingsScreen {
                 RowSeparator()
                 Row(id: "chats") { RowTitle(text: l10n("Assistant.Settings.Chats")); Spacer(); RowValue(text: data.chosen == nil ? l10n("Assistant.Settings.AllChats") : l10n("Assistant.Settings.Chosen", str(data.chosen))) }
                     .onTap { ui.menu("chatsPicked", [["title": l10n("Assistant.Settings.AllChats"), "id": "allChats", "checked": data.chosen == nil], ["title": l10n("Assistant.Settings.PickChats"), "id": "chooseChats", "checked": data.chosen != nil]]) }
+                if data.chosen == nil {
+                    RowSeparator()
+                    LinkRow(title: l10n("Assistant.Settings.Except"), value: data.excluded > 0 ? str(data.excluded) : l10n("Assistant.Settings.ExceptNobody"), id: "except").onTap { assistantArchive.change("chooseExcluded") }
+                }
             }
             RowSeparator()
             Row(id: "keep") { RowTitle(text: l10n("Assistant.Settings.Keep")); Spacer(); RowValue(text: period(data.keepDays)) }

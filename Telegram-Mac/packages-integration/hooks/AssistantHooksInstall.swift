@@ -46,7 +46,7 @@ func installAssistantHooks() {
 func addAssistantMenus() {
     let chatMenu = ChatPluginHooks.chatMenu
     ChatPluginHooks.chatMenu = { context, chat in
-        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat), ArchiveRecorder.marksItem()].compactMap { $0 }
+        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat), ArchiveRecorder.shared?.savingItem(context, chat), ArchiveRecorder.marksItem()].compactMap { $0 }
     }
     let headerMenu = ChatListPluginHooks.headerMenu
     ChatListPluginHooks.headerMenu = { context in
@@ -77,6 +77,11 @@ final class ArchiveRecorder {
         let chat: PeerId
     }
 
+    private struct Saving {
+        let numbers: ArchiveChatNumbers
+        let isExcluded: Bool
+    }
+
     private static let runningNoteInterval = 5.0 * 60
     static let mostChatRecords = 5_000
     private static let longestChatWait = 0.15
@@ -99,10 +104,13 @@ final class ArchiveRecorder {
     private var changes = 0
     private var confirmed: (chat: PeerId, question: SendingCheck.Question, until: Date)?
     private var store: ArchiveStore?
+    private var latestSettings: ArchiveSettings?
     private var runningNote: SwiftSignalKit.Timer?
     private let changedChats = ValuePipe<Set<Int64>>()
     private let chatsWithRecords = Atomic<Set<Int64>?>(value: nil)
     private let questions = Atomic<[Question: Promise<Bool>]>(value: [:])
+    private let savingOfOpenChats = Atomic<[Question: Saving]>(value: [:])
+    private let serverClock = Atomic<(time: Double, noticedAt: Double)?>(value: nil)
 
     private(set) lazy var risks = AssistantRisks(sources: .init(rules: replaced.get() |> mapToSignal { _ in self.state() } |> map(\.preferences.rules) |> distinctUntilChanged, quiet: { account, chat in
         combineLatest(self.answered.get(), self.replaced.get()) |> mapToSignal { _ in self.read { try $0.quietRules(account: account, chat: chat) } } |> map { $0 ?? [] }
@@ -124,20 +132,10 @@ final class ArchiveRecorder {
 
     func start() {
         AssistantMessageHook.observer = observe
-        worker.async {
-            let timer = SwiftSignalKit.Timer(timeout: Self.runningNoteInterval, repeat: true, completion: { [weak self] in self?.noteRunning() }, queue: self.worker)
-            self.runningNote?.invalidate()
-            self.runningNote = timer
-            timer.start()
-        }
     }
 
     private func stop() {
         AssistantMessageHook.observer = nil
-        worker.async {
-            self.runningNote?.invalidate()
-            self.runningNote = nil
-        }
     }
 
     func open(_ context: SharedAccountContext) {
@@ -151,6 +149,7 @@ final class ArchiveRecorder {
         _ = (risks.changes |> deliverOnMainQueue).start(next: { AssistantDock.shared.refreshButton() })
         _ = (context.activeAccounts |> map { Set($0.accounts.map(\.1.peerId)) } |> distinctUntilChanged).start(next: { _ in self.syncNotifications() })
         watchReminders(context)
+        watchServerTime(context)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.keyCode == Self.keyD, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == [.command, .shift], AssistantSettings().isEnabled else { return event }
             Self.toggleMarks()
@@ -170,12 +169,77 @@ final class ArchiveRecorder {
             self.tryRulesOnStoredChats()
             #endif
             self.noteRunning()
+            self.renewExclusions()
+            let timer = SwiftSignalKit.Timer(timeout: Self.runningNoteInterval, repeat: true, completion: { [weak self] in
+                self?.noteRunning()
+                self?.renewExclusions()
+            }, queue: self.worker)
+            self.runningNote?.invalidate()
+            self.runningNote = timer
+            timer.start()
         })
     }
 
     private func noteRunning() {
-        guard AssistantSettings().isEnabled, let store, (try? store.noteRunning()) == true else { return }
-        note(added)
+        guard let store else { return }
+        if !AssistantSettings().isEnabled {
+            try? store.removeOld()
+        } else if (try? store.noteRunning()) == true {
+            note(added)
+        }
+    }
+
+    private static var secondsSinceStart: Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000 }
+
+    private var serverTime: Int64? {
+        return serverClock.with { $0 }.map { Int64($0.time + Self.secondsSinceStart - $0.noticedAt) }
+    }
+
+    private func watchServerTime(_ context: SharedAccountContext) {
+        let account = context.activeAccounts |> map { $0.primary } |> distinctUntilChanged { $0 === $1 }
+        let time = account |> mapToSignal { account -> Signal<(time: Double, noticedAt: Double), NoError> in
+            guard let account else { return .complete() }
+            return account.networkState |> filter { if case .online = $0 { return true } else { return false } } |> map { _ in (account.network.globalTime, Self.secondsSinceStart) }
+        }
+        #if DEBUG
+        if ApiEnvironment.isolatedTestProfile != nil, let time = ProcessInfo.processInfo.environment["MESSENGER_SERVER_TIME"].flatMap(Double.init) {
+            _ = serverClock.swap((time, Self.secondsSinceStart))
+        }
+        #endif
+        _ = (time |> filter { $0.time.isFinite && $0.time > 0 } |> take(1) |> inOrder(on: worker)).start(next: { time in
+            _ = self.serverClock.swap(time)
+            self.renewExclusions()
+        })
+    }
+
+    private func renewExclusions() {
+        let found = context.get() |> take(1) |> mapToSignal { context in
+            combineLatest(ArchiveSettings.load(context.accountManager), context.activeAccounts |> take(1))
+        } |> mapToSignal { settings, active -> Signal<(ArchiveSettings, [(Int64, [ArchiveChatNumbers])])?, NoError> in
+            guard let settings, let exclusions = settings.exclusions else { return .single(nil) }
+            return combineLatest(active.accounts.map { _, account, _ in
+                account.postbox.transaction { transaction in
+                    let id = account.peerId.toInt64()
+                    return (id, exclusions.filter { $0.account == id }.map { ArchiveChatNumbers(transaction, PeerId($0.chat)) })
+                }
+            }) |> map { (settings, $0) }
+        }
+        _ = (found |> take(1) |> inOrder(on: worker)).start(next: { found in
+            guard let (settings, accounts) = found else { return }
+            let time = self.serverTime
+            for (account, numbers) in accounts {
+                let change = ArchivePreferenceChange.renewExclusions(numbers, account: account, at: time)
+                var renewed = settings
+                renewed.apply(change)
+                if renewed.exclusions != settings.exclusions { self.change(change) }
+            }
+            guard let time, let store = self.store else { return }
+            do {
+                try store.removeExcludedChats(serverTime: time)
+            } catch {
+                os_log("Excluded chats were not deleted, error %d", type: .error, (error as NSError).code)
+            }
+        })
     }
 
     private func settings() -> Signal<ArchiveSettings?, NoError> {
@@ -195,9 +259,9 @@ final class ArchiveRecorder {
 
     private func openStore(_ settings: ArchiveSettings?) throws -> ArchiveStore {
         if let store { return store }
-        guard let settings else { throw NSError(domain: "ArchiveSettings", code: 0) }
+        guard let settings = latestSettings ?? settings else { throw NSError(domain: "ArchiveSettings", code: 0) }
         do {
-            let opened = try ArchiveStore(directory: directory, key: settings.databaseKey, keepDays: Int(settings.keepDays))
+            let opened = try ArchiveStore(directory: directory, key: settings.databaseKey, keepDays: Int(settings.keepDays), exclusions: settings.exclusions ?? [])
             store = opened
             _ = chatsWithRecords.swap(try? opened.chats())
             return opened
@@ -217,7 +281,8 @@ final class ArchiveRecorder {
         let answers = context.get() |> take(1) |> mapToSignal { context in self.answers(context, batch.account, chats) } |> inOrder(on: worker)
         return answers |> mapToSignal { answers in
             if let answers {
-                self.write(batch, candidates.map { $0.checked(answers.rules[$0.chat], hiddenChats: answers.hiddenChats, choices: answers.settings?.choices ?? []) }, answers: answers)
+                let settings = self.latestSettings ?? answers.settings
+                self.write(batch, candidates.map { $0.checked(answers.rules[$0.chat], hiddenChats: answers.hiddenChats, choices: settings?.choices ?? [], exclusions: settings?.exclusions ?? []) }, answers: answers)
             } else {
                 batch.removeLinks()
                 os_log("The archive did not save %d messages, no answer", type: .error, candidates.count)
@@ -303,9 +368,11 @@ final class ArchiveRecorder {
 
     #if DEBUG
     private func addMadeUpRecords() {
-        guard ApiEnvironment.isolatedTestProfile != nil, let count = ProcessInfo.processInfo.environment["MESSENGER_ARCHIVE_SEED"].flatMap(Int32.init), let store, (try? store.totals().versions) == 0 else { return }
+        guard ApiEnvironment.isolatedTestProfile != nil, let count = ProcessInfo.processInfo.environment["MESSENGER_ARCHIVE_SEED"].flatMap(Int32.init), let store else { return }
         let account = OfflineAccountSeed.selfId.toInt64()
-        let people: [(Int64, String)] = [(OfflineAccountSeed.friendId.toInt64(), "Alice Cooper"), (7_770_010, "Sardor"), (7_770_011, "Dilnoza"), (7_770_012, "Bekzod")]
+        let people: [(Int64, String)] = [(OfflineAccountSeed.friendId.toInt64(), "Alice Cooper"), (7_770_010, "Sardor"), (7_770_011, "Dilnoza"), (7_770_012, "Bekzod"), (7_770_013, "Madina"), (7_770_014, "Timur"), (7_770_015, "Nigora"), (7_770_016, "Jasur")]
+        addMadeUpChats(Array(people.dropFirst()))
+        guard (try? store.totals().versions) == 0 else { return }
         let texts = [
             ("Narxi 4 200 000 so'm, yetkazish bepul.", "Narxi 4 800 000 so'm, yetkazish bepul."),
             ("Yoqmasa 3 kun ichida pulini to'liq qaytaraman.", nil),
@@ -315,7 +382,7 @@ final class ArchiveRecorder {
         ]
         let now = Date()
         for index in 0 ..< count {
-            let (chat, name) = people[Int(index) % people.count]
+            let (chat, name) = people[Int(index) % (index % 3 == 0 ? people.count : 4)]
             let (before, after) = texts[Int(index) % texts.count]
             func media(_ text: String) -> [ArchivedMedia] {
                 index % 9 == 1 ? [.init(kind: .photo, id: "0 \(index)")] : index % 9 == 5 ? [.init(kind: .photo, id: "0 \(text)")] : index % 9 == 3 ? [.init(kind: .file, name: "contract.pdf")] : []
@@ -327,10 +394,30 @@ final class ArchiveRecorder {
             _ = try? store.save([message(before)], photos: madeUpPhotos(message(before), index), as: after == nil ? (index % 15 == 1 ? .missing : .deleted) : .edited, now: time)
             if let after { _ = try? store.save([message(after)], photos: madeUpPhotos(message(after), index + 1), as: .deleted, now: time.addingTimeInterval(60)) }
         }
+        for version in stride(from: Int64(5), to: Int64(count), by: 37) { try? store.setImportant(true, version: version) }
         for hours in [30.0, 20, 9] {
             try? store.noteRunning(now: now.addingTimeInterval(-hours * 3_600))
         }
         note(replaced)
+    }
+
+    private func addMadeUpChats(_ people: [(Int64, String)]) {
+        let account = context.get() |> take(1) |> mapToSignal { $0.activeAccounts } |> map { $0.accounts.first?.1 } |> filter { $0 != nil } |> take(1)
+        _ = (account |> deliverOn(worker)).start(next: { account in
+            guard let postbox = account?.postbox else { return }
+            _ = postbox.transaction { transaction in
+                let now = Int32(Date().timeIntervalSince1970)
+                for (place, person) in people.enumerated() {
+                    let id = PeerId(person.0)
+                    transaction.updatePeersInternal([TelegramUser(id: id, accessHash: nil, firstName: person.1, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)]) { $1 }
+                    transaction.updatePeerChatListInclusion(id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+                    transaction.updatePeerCachedData(peerIds: [id]) { _, data in (data as? CachedUserData ?? CachedUserData()).withUpdatedPersonalPhoto(.known(nil)) }
+                    let message = StoreMessage(id: MessageId(peerId: id, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - 12 * 3_600 - Int32(place) * 60, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: id, text: "Qachon kelasiz?", attributes: [], media: [])
+                    _ = transaction.addMessages([message], location: .UpperHistoryBlock)
+                    transaction.removeHole(peerId: id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+                }
+            }.start()
+        })
     }
 
     private func changeMadeUpChat() {
@@ -451,6 +538,12 @@ extension ArchiveRecorder {
             combineLatest(self.added.get(), self.replaced.get()) |> mapToSignal { _ in self.state() }
         }, change: { change in
             self.change(change)
+        }, isSaved: { context, chat in
+            self.isSaved(context.account, chat)
+        }, excluded: { context in
+            self.excluded(context.account)
+        }, contents: { context, chats in
+            self.contents(context.account, chats)
         }, picture: { context, name, scale in
             self.picture(context.account, name, scale: scale)
         }, versions: { context, chat, message in
@@ -524,34 +617,38 @@ extension ArchiveRecorder {
     }
 
     private func change(_ change: ArchivePreferenceChange) {
-        _ = (state() |> take(1)).start(next: { state in
-            var preferences = state.preferences
-            change.apply(to: &preferences)
-            if preferences.isOn != state.preferences.isOn {
-                AssistantSettings().isEnabled = preferences.isOn
-                if preferences.isOn {
-                    self.start()
-                    self.openNow()
-                } else {
-                    self.stop()
-                }
+        if change == .turnOn, !AssistantSettings().isEnabled {
+            AssistantSettings().isEnabled = true
+            start()
+            openNow()
+        } else if change == .turnOff, AssistantSettings().isEnabled {
+            AssistantSettings().isEnabled = false
+            stop()
+        }
+        let update = context.get() |> take(1) |> mapToSignal { context in
+            ArchiveSettings.update(context.accountManager) { $0.apply(change) }
+        }
+        _ = (update |> inOrder(on: worker)).start(next: { settings in
+            self.latestSettings = settings ?? self.latestSettings
+            if change == .deleteEverything {
+                self.deleteEverything(settings)
+            } else if let settings, FileManager.default.fileExists(atPath: self.directory.path) {
+                self.keep(settings)
             }
-            let update = self.context.get() |> take(1) |> mapToSignal { context in
-                ArchiveSettings.update(context.accountManager) {
-                    $0.apply(preferences)
-                    if change == .deleteEverything { $0.databaseKey = ArchiveStore.makeKey() }
-                }
-            }
-            _ = (update |> inOrder(on: self.worker)).start(next: { settings in
-                if change == .deleteEverything {
-                    self.deleteEverything(settings)
-                } else if FileManager.default.fileExists(atPath: self.directory.path) {
-                    try? self.openStore(settings).keep(days: preferences.keepDays)
-                }
-                self.note(self.replaced)
-                self.syncNotifications()
-            })
+            if case .changeExclusions = change { self.renewExclusions() }
+            self.note(self.replaced)
+            self.syncNotifications()
         })
+    }
+
+    private func keep(_ settings: ArchiveSettings) {
+        guard let store = try? openStore(settings) else { return }
+        do {
+            try store.keep(days: Int(settings.keepDays), except: settings.exclusions ?? [])
+        } catch {
+            os_log("Old records were not deleted, error %d", type: .error, (error as NSError).code)
+        }
+        _ = chatsWithRecords.swap(try? store.chats())
     }
 
     private func deleteEverything(_ settings: ArchiveSettings?) {
@@ -708,10 +805,50 @@ extension ArchiveRecorder {
     private func isShown(_ account: Account, _ chat: PeerId, _ access: Signal<ChatAccess, NoError>) -> Signal<Bool, NoError> {
         let hidden = HiddenChatsContext.context(for: account).visibility |> map { $0.hiddenPeerIds.union($0.privatePeerIds ?? []) } |> distinctUntilChanged
         return combineLatest(replaced.get() |> inOrder(on: worker), access |> inOrder(on: worker), hidden |> inOrder(on: worker)) |> mapToSignal { _, access, hidden -> Signal<Bool, NoError> in
-            guard AssistantSettings().isEnabled, !access.isProtected, hidden.isDisjoint(with: access.related) else { return .single(false) }
+            let question = Question(account: account.peerId, chat: chat)
+            guard AssistantSettings().isEnabled, !access.isProtected, hidden.isDisjoint(with: access.related) else {
+                _ = self.savingOfOpenChats.modify { $0.filter { $0.key != question } }
+                return .single(false)
+            }
             return self.settings() |> map { settings in
-                let preferences = ArchivePreferences(isOn: true, choices: settings?.choices ?? [])
-                return [chat, access.migratedFrom].contains { $0.map { preferences.saves(account: account.peerId.toInt64(), chat: $0.toInt64()) } == true }
+                let preferences = settings?.preferences(isOn: true) ?? ArchivePreferences(isOn: true)
+                let id = account.peerId.toInt64()
+                let numbers = ArchiveChatNumbers(chat.toInt64(), formerly: access.migratedFrom?.toInt64())
+                let canBeExcluded = chat != account.peerId && !access.deletesMessages && preferences.chosenChats(account: id) == nil
+                let saving = Saving(numbers: numbers, isExcluded: preferences.excludes(account: id, chat: numbers.chat, formerly: numbers.formerly))
+                _ = self.savingOfOpenChats.modify { $0.filter { $0.key != question }.merging(canBeExcluded ? [question: saving] : [:]) { $1 } }
+                return preferences.saves(account: id, chat: numbers.chat, formerly: numbers.formerly)
+            }
+        }
+    }
+
+    func savingItem(_ context: any AccountContextProtocol, _ chat: PeerId) -> ContextMenuItem? {
+        guard AssistantSettings().isEnabled, let saving = savingOfOpenChats.with({ $0[Question(account: context.peerId, chat: chat)] }) else { return nil }
+        return AssistantLoomScreens.savingItem(context, saving.numbers, isExcluded: saving.isExcluded)
+    }
+
+    private func isSaved(_ account: Account, _ chat: PeerId) -> Signal<Bool, NoError> {
+        let access = self.access(account, chat)
+        return combineLatest(isShown(account, chat, access), access) |> map { $0 && !$1.deletesMessages } |> distinctUntilChanged
+    }
+
+    private func excluded(_ account: Account) -> Signal<[ArchiveChatNumbers], NoError> {
+        let hidden = HiddenChatsContext.context(for: account).visibility |> map { $0.hiddenPeerIds.union($0.privatePeerIds ?? []) } |> distinctUntilChanged
+        return combineLatest(replaced.get() |> mapToSignal { _ in self.settings() }, hidden) |> mapToSignal { settings, hidden in
+            let own = (settings?.exclusions ?? []).filter { $0.account == account.peerId.toInt64() }
+            return account.postbox.transaction { ArchiveChatNumbers.excluded($0, own, hiddenChats: hidden) }
+        }
+    }
+
+    private func contents(_ account: Account, _ chats: [PeerId]) -> Signal<[AssistantChatContents], NoError> {
+        let found = account.postbox.transaction { transaction in
+            chats.map { chat in (ArchiveChatNumbers(transaction, chat), transaction.getPeer(chat)?.debugDisplayTitle ?? "") }
+        }
+        return combineLatest(found, read { try $0.contents(account: account.peerId.toInt64()) }) |> map { found, contents in
+            found.map { numbers, title in
+                let parts = numbers.all.compactMap { contents?[$0] }
+                let total = ArchiveStore.Contents(records: parts.map(\.records).reduce(0, +), photos: parts.map(\.photos).reduce(0, +), important: parts.map(\.important).reduce(0, +))
+                return AssistantChatContents(numbers: numbers, title: title, contents: total)
             }
         }
     }
