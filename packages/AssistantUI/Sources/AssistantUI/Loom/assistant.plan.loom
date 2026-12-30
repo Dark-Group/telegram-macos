@@ -1,0 +1,63 @@
+title "Assistant.Plan.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 380
+meta sensitive = true
+
+import assistantArchive
+import format
+import ui
+
+state at = 0
+state chat = ""
+state name = ""
+state isPerson = false
+state kind = 0
+state text = ""
+state untilAnswer = false
+state busy = false
+
+on personPicked(id, title, person) {
+    chat = id
+    name = title
+    isPerson = person
+    if !person { untilAnswer = false }
+}
+on timePicked(seconds) { at = seconds }
+on scheduled(status) {
+    busy = false
+    if status == "done" { ui.done() } else { if status == "notAllowed" { ui.info(l10n("Assistant.Plan.NotAllowed")) } else { if status == "late" || status == "far" { ui.info(l10n(status == "late" ? "Assistant.Plan.Late" : "Assistant.Plan.Far")) } } }
+}
+on save() {
+    if chat == "" {
+        ui.shake("person")
+    } else if trim(text) == "" {
+        ui.shake("text")
+    } else if kind == 0 {
+        assistantArchive.remind(chat, 0, trim(text), at, untilAnswer)
+        ui.done()
+    } else if !busy {
+        busy = true
+        assistantArchive.schedule("scheduled", chat, trim(text), at)
+    }
+}
+
+SettingsScreen {
+    SectionGap()
+    VStack(spacing: 0) { Segments(titles: [l10n("Assistant.Plan.Remind"), l10n("Assistant.Plan.Send")], binding: $kind).id("kind").fillWidth() }.padding(h: pageInset).fillWidth()
+    SectionGap()
+    Card {
+        SelectorRow(title: l10n("Assistant.Plan.Person"), value: name != "" ? name : l10n("Assistant.Plan.Choose"), id: "person").onTap { assistantArchive.pickPerson("personPicked") }
+        RowSeparator()
+        SelectorRow(title: l10n("Assistant.Plan.Time"), value: format.dateTime(at), id: "time").onTap { ui.pickDate("timePicked", at, l10n("Assistant.Plan.Time"), l10n("Assistant.Reminder.Done")) }
+    }
+    SectionGap()
+    Card { HStack(spacing: 0) { TextField(l10n(kind == 0 ? "Assistant.Reminder.Note" : "Assistant.Plan.Message"), text: $text).lineLimit(6).limit(kind == 0 ? 200 : 4096).fillWidth().id("text") }.padding(h: 14, v: 12).fillWidth() }
+    if kind == 0 && isPerson {
+        SectionGap()
+        Card { SwitchRow(title: l10n("Assistant.Reminder.UntilAnswer"), on: untilAnswer, id: "untilAnswer", controlled: true).onTap { untilAnswer = !untilAnswer } }
+    }
+    if kind == 1 { Footer(text: l10n("Assistant.Plan.Info"), tight: true) }
+    SectionGap()
+    VStack(spacing: 0) { ModalWideButton(title: l10n(kind == 0 ? "Assistant.Plan.SaveReminder" : "Assistant.Plan.Schedule"), color: "accentText", background: "accent", loading: busy).onTap { emit("save") }.id("save") }.padding(h: pageInset).fillWidth()
+}

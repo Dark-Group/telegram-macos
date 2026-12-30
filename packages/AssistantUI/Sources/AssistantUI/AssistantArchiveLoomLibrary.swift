@@ -50,8 +50,9 @@ enum AssistantArchiveLoomLibrary {
         let state = Promise<AssistantArchiveState>()
         state.set(hooks.state())
         libraries.implementSource("assistantArchive.settings") { _, _, update in
-            let disposable = (state.get() |> deliverOnMainQueue).start(next: { state in
+            let disposable = (combineLatest(state.get(), hooks.panel.counts()) |> deliverOnMainQueue).start(next: { state, counts in
                 let preferences = state.preferences
+                let rules = preferences.rules
                 update(.record([
                     "ready": .bool(true),
                     "isOn": .bool(preferences.isOn),
@@ -60,6 +61,11 @@ enum AssistantArchiveLoomLibrary {
                     "chosen": preferences.chosenChats(account: account).map { .int($0.count) } ?? .null,
                     "hasFile": .bool(state.hasFile),
                     "hasUnreadableFile": .bool(state.hasUnreadableFile),
+                    "rules": .list(RiskRule.allCases.map { .record(["name": .string($0.rawValue), "on": .bool(rules.contains($0))]) }),
+                    "hasPanel": .bool(preferences.hasPanel),
+                    "shown": .int(counts.shown),
+                    "helped": .int(counts.helped),
+                    "falseAlarms": .int(counts.falseAlarms),
                 ]))
             })
             return { disposable.dispose() }
@@ -82,6 +88,12 @@ enum AssistantArchiveLoomLibrary {
             case "keepDays":
                 guard args.count == 2, let days = args[1].asInt else { return }
                 apply(.keepDays(days), navigation)
+            case "rule":
+                guard args.count == 2, case let .list(choice) = args[1], choice.count == 2, let rule = RiskRule(rawValue: choice[0].text) else { return }
+                apply(.useRule(rule, choice[1].isTruthy), navigation)
+            case "panel":
+                guard args.count == 2 else { return }
+                apply(.showPanel(args[1].isTruthy), navigation)
             case "allChats": apply(.saveAllChats(account: account), navigation)
             case "deleteEverything": apply(.deleteEverything, navigation)
             case "chooseChats":
@@ -99,6 +111,7 @@ enum AssistantArchiveLoomLibrary {
             default: break
             }
         }
+        implementPanel(libraries, context: context, hooks: hooks)
         return libraries
     }
 
@@ -191,15 +204,16 @@ private final class ArchiveFeed {
         queue.async {
             self.showing += 1
             self.request = request
+            self.loading.set(nil)
             self.page = ArchivePage()
             self.send = send
             self.isLocked = true
             let events = DisposableSet()
-            events.add((self.access |> deliverOn(self.queue)).start(next: { [weak self] isLocked in
+            events.add((self.access |> inOrder(on: self.queue)).start(next: { [weak self] isLocked in
                 self?.isLocked = isLocked
                 self?.reload()
             }))
-            events.add((self.changes |> deliverOn(self.queue)).start(next: { [weak self] in self?.refresh() }))
+            events.add((self.changes |> inOrder(on: self.queue)).start(next: { [weak self] in self?.refresh() }))
             self.watching.set(events)
         }
         return {
@@ -221,7 +235,7 @@ private final class ArchiveFeed {
             self.isLoadingMore = true
             self.request.after = self.page.next
             self.request.count = Self.pageSize
-            self.loading.set((self.load(self.request) |> deliverOn(self.queue)).start(next: { [weak self] page in
+            self.loading.set((self.load(self.request) |> inOrder(on: self.queue)).start(next: { [weak self] page in
                 guard let self else { return }
                 self.isLoadingMore = false
                 self.page.entries += page.entries
@@ -263,7 +277,7 @@ private final class ArchiveFeed {
         isLoadingMore = false
         request.after = nil
         request.count = Self.pageSize
-        loading.set((load(request) |> deliverOn(queue)).start(next: { [weak self] newest in
+        loading.set((load(request) |> inOrder(on: queue)).start(next: { [weak self] newest in
             guard let self else { return }
             self.isLoadingNewest = false
             let kept = self.page.renew(with: newest)

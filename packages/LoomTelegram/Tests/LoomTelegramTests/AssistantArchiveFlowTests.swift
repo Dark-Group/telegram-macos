@@ -25,16 +25,16 @@ final class AssistantArchiveFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
 
         init() {
-            for name in ["records", "pauses", "settings", "versions"] {
+            for name in ["records", "pauses", "settings", "versions", "warnings", "unanswered", "reminders", "reminderTimes", "calendar"] {
                 libraries.implementSource("assistantArchive." + name) { [unowned self] args, _, update in
-                    if name == "records" { self.requests.append(args.map(\.text)) }
+                    if name == "records" || name == "calendar" { self.requests.append(args.map(\.text)) }
                     self.sources[name] = update
                     return {}
                 }
             }
-            for name in ["assistantArchive.loadMore", "assistantArchive.setImportant", "assistantArchive.openChat", "assistantArchive.change", "ui.open"] {
+            for name in ["assistantArchive.loadMore", "assistantArchive.setImportant", "assistantArchive.openChat", "assistantArchive.change", "ui.open", "assistantArchive.answer", "assistantArchive.silence", "assistantArchive.showWarning", "assistantArchive.confirmDeal", "assistantArchive.remind", "assistantArchive.finishReminder", "assistantArchive.postponeReminder", "assistantArchive.closePanel", "assistantArchive.openReminder", "assistantArchive.openScheduled", "assistantArchive.schedule", "assistantArchive.pickPerson"] {
                 libraries.implementAction(name) { [unowned self] args, _ in
-                    self.calls.append(([String(name.split(separator: ".")[1])] + args.prefix(3).map(\.text)).joined(separator: " "))
+                    self.calls.append(([String(name.split(separator: ".")[1])] + args.prefix(5).map(\.text)).joined(separator: " "))
                 }
             }
             libraries.implementAction("ui.confirm") { [unowned self] args, call in
@@ -113,15 +113,17 @@ final class AssistantArchiveFlowTests: XCTestCase {
         return .record(["ready": .bool(true), "rows": .list(rows), "hasMore": .bool(more), "revision": .int(1)])
     }
 
-    private func settings(on: Bool = true, keepDays: Int = 365, chosen: Int? = nil, hasFile: Bool = true, damaged: Bool = false) -> Value {
+    private func settings(on: Bool = true, keepDays: Int = 365, chosen: Int? = nil, hasFile: Bool = true, damaged: Bool = false, shown: Int = 0) -> Value {
         return .record([
             "ready": .bool(true), "isOn": .bool(on), "keepDays": .int(keepDays), "keepChoices": .list([30, 90, 180, 365].map(Value.int)),
             "chosen": chosen.map(Value.int) ?? .null, "hasFile": .bool(hasFile), "hasUnreadableFile": .bool(damaged),
+            "rules": .list([("cardChanged", true), ("promiseDeleted", false)].map { .record(["name": .string($0.0), "on": .bool($0.1)]) }), "hasPanel": .bool(true),
+            "shown": .int(shown), "helped": .int(1), "falseAlarms": .int(0),
         ])
     }
 
     func testBothScreensCompileOnlyForTheApp() throws {
-        for id in ["assistant.archive", "assistant.settings", "assistant.versions"] {
+        for id in ["assistant.archive", "assistant.settings", "assistant.versions", "assistant.panel", "assistant.remind", "assistant.calendar", "assistant.plan"] {
             XCTAssertThrowsError(try compile(id, LoomTelegramLibraries.registry(), trust: .user), id)
         }
     }
@@ -326,5 +328,180 @@ final class AssistantArchiveFlowTests: XCTestCase {
         pump(runtime)
         try tap(runtime, "delete")
         XCTAssertEqual(h.calls, ["change on", "change off", "change keepDays 365", "confirm", "change keepDays 30", "confirm", "change deleteEverything"])
+    }
+
+    func testRulesInTheSettings() throws {
+        let h = Harness()
+        let runtime = try open("assistant.settings", h)
+        h.sources["settings"]?(settings(on: false))
+        XCTAssertFalse(has(runtime, "rule-cardChanged") || has(runtime, "panel"))
+        h.sources["settings"]?(settings())
+        XCTAssertFalse(texts(runtime).contains { $0.contains("Assistant.Rules.Counts") })
+        try tap(runtime, "rule-cardChanged")
+        try tap(runtime, "rule-promiseDeleted")
+        try tap(runtime, "panel")
+        XCTAssertEqual(h.calls.count, 3)
+        XCTAssertTrue(h.calls[0].hasPrefix("change rule") && h.calls[0].contains("cardChanged") && h.calls[0].contains("false"), h.calls[0])
+        XCTAssertTrue(h.calls[1].contains("promiseDeleted") && h.calls[1].contains("true"), h.calls[1])
+        XCTAssertEqual(h.calls[2], "change panel false")
+        h.sources["settings"]?(settings(shown: 4))
+        XCTAssertTrue(texts(runtime).contains { $0.contains("Assistant.Rules.Counts") })
+    }
+
+    private func warning(_ message: Int, helped: Bool = false) -> Value {
+        return .record(["message": .int(message), "rule": .string("cardChanged"), "text": .string("another card"), "at": .int(1_000), "helped": .bool(helped)])
+    }
+
+    private func rows(_ rows: [Value], quiet: [String] = []) -> Value {
+        return .record(["ready": .bool(true), "rows": .list(rows), "quiet": .list(quiet.map(Value.string))])
+    }
+
+    func testWarningsInThePanel() throws {
+        let h = Harness()
+        let runtime = try open("assistant.panel", h, state: ["chat": .string("77"), "isPerson": .bool(true)])
+        XCTAssertFalse(texts(runtime).contains("Assistant.Panel.NoWarnings"), "nothing is said before the chat was read")
+        h.sources["warnings"]?(rows([warning(5), warning(6, helped: true)], quiet: ["priceChanged"]))
+        for id in ["show-5", "helped-5", "false-5", "dismiss-6", "loud-priceChanged", "deal", "close"] { try tap(runtime, id) }
+        XCTAssertEqual(h.calls, ["showWarning 77 5", "answer 77 5 cardChanged helped", "answer 77 5 cardChanged falseAlarm", "answer 77 6 cardChanged dismissed", "silence 77 priceChanged false", "confirmDeal 77", "closePanel"])
+        XCTAssertFalse(has(runtime, "helped-6"))
+        h.sources["warnings"]?(rows([]))
+        XCTAssertTrue(texts(runtime).contains("Assistant.Panel.NoWarnings"))
+    }
+
+    func testThePanelOfAGroupHasNoWarnings() throws {
+        let h = Harness()
+        let runtime = try open("assistant.panel", h, state: ["chat": .string("77")])
+        XCTAssertFalse(has(runtime, "deal") || texts(runtime).contains("Assistant.Panel.Warnings"))
+        XCTAssertTrue(texts(runtime).contains("Assistant.Panel.Unanswered") && texts(runtime).contains("Assistant.Panel.RemindersHere"))
+    }
+
+    func testQuestionsAndRemindersInThePanel() throws {
+        let h = Harness()
+        let runtime = try open("assistant.panel", h, state: ["chat": .string("77")])
+        h.sources["unanswered"]?(rows([]))
+        h.sources["reminders"]?(rows([]))
+        XCTAssertTrue(texts(runtime).contains("Assistant.Panel.NoUnanswered") && texts(runtime).contains("Assistant.Panel.NoReminders"))
+        func question(_ chat: String, _ waitsForYou: Bool) -> Value { .record(["chat": .string(chat), "message": .int(3), "title": .string("Ann"), "text": .string("when?"), "at": .int(900), "waitsForYou": .bool(waitsForYou)]) }
+        h.sources["unanswered"]?(rows([question("8", true), question("9", false)]))
+        func reminder(_ id: Int, note: String, due: Bool) -> Value { .record(["id": .int(id), "chat": .string("8"), "message": .int(4), "title": .string("Ann"), "note": .string(note), "text": .string("message"), "at": .int(2_000), "isDue": .bool(due), "untilAnswer": .bool(false)]) }
+        h.sources["reminders"]?(rows([reminder(1, note: "ask", due: true), reminder(2, note: "", due: false)]))
+        XCTAssertTrue(texts(runtime).contains("ask") && texts(runtime).contains("message"))
+        XCTAssertTrue(has(runtime, "later-1") && !has(runtime, "later-2"))
+        for id in ["question-8", "done-1", "later-1", "open-2", "remind-8", "calendar"] { try tap(runtime, id) }
+        XCTAssertEqual(h.calls.prefix(4), ["openChat 8 3 900", "finishReminder 1", "postponeReminder 1", "openReminder 2"])
+        XCTAssertTrue(h.calls[4].hasPrefix("open assistant.remind") && h.calls[5].hasPrefix("open assistant.calendar"))
+    }
+
+    func testRemindersOfThisChatComeFirst() throws {
+        let h = Harness()
+        let runtime = try open("assistant.panel", h, state: ["chat": .string("77")])
+        func reminder(_ id: Int, _ chat: String) -> Value { .record(["id": .int(id), "chat": .string(chat), "message": .int(4), "title": .string("Ann"), "note": .string("n\(id)"), "text": .string(""), "at": .int(2_000), "isDue": .bool(false), "untilAnswer": .bool(true)]) }
+        h.sources["reminders"]?(rows([reminder(1, "8"), reminder(2, "77")]))
+        let shown = texts(runtime)
+        let order = ["Assistant.Panel.RemindersHere", "n2", "Assistant.Panel.Reminders", "n1"].compactMap { shown.firstIndex(of: $0) }
+        XCTAssertEqual(order.count, 4)
+        XCTAssertEqual(order, order.sorted())
+        h.sources["reminders"]?(rows([reminder(2, "77")]))
+        XCTAssertFalse(texts(runtime).contains("Assistant.Panel.Reminders"), "nothing is said about other chats without reminders")
+    }
+
+    private func month(_ planned: [Value] = [], canAdd: Bool = true) -> Value {
+        let days = (0 ..< 35).map { day in Value.record(["date": .int(1_000 + day), "number": .int(day + 1), "label": .string("day"), "isInMonth": .bool(true), "isToday": .bool(day == 3), "kinds": .list(day == 4 ? [.string("reminder"), .string("message")] : [])]) }
+        return .record(["ready": .bool(true), "title": .string("January"), "weekdays": .list(["M", "T", "W", "T", "F", "S", "S"].map(Value.string)), "days": .list(days), "selected": .int(1_004), "selectedTitle": .string("Friday"), "canAdd": .bool(canAdd), "addAt": .int(1_500), "rows": .list(planned)])
+    }
+
+    private func planned(_ id: Int, _ kind: String, late: Bool = false, refused: Bool = false) -> Value {
+        return .record(["id": .int(id), "kind": .string(kind), "chat": .string("8"), "title": .string("Ann"), "text": .string("text \(id)"), "clock": .string("10:00"), "isLate": .bool(late), "untilAnswer": .bool(false), "isRefused": .bool(refused)])
+    }
+
+    func testTheCalendar() throws {
+        let h = Harness()
+        let runtime = try open("assistant.calendar", h)
+        XCTAssertEqual(h.requests.last, ["0", "0"])
+        h.sources["calendar"]?(month())
+        XCTAssertTrue(has(runtime, "nothing") && has(runtime, "day-1034"))
+        try tap(runtime, "next")
+        XCTAssertEqual(h.requests.last, ["1", "0"])
+        h.sources["calendar"]?(month())
+        try tap(runtime, "day-1004")
+        XCTAssertEqual(h.requests.last, ["1", "1004"])
+        h.sources["calendar"]?(month([planned(1, "reminder", late: true), planned(1, "message")]))
+        for id in ["done-1", "open-1", "change-1", "add"] { try tap(runtime, id) }
+        XCTAssertEqual(h.calls.prefix(3), ["finishReminder 1", "openReminder 1", "openScheduled 8"])
+        XCTAssertTrue(h.calls[3].hasPrefix("open assistant.plan"))
+        h.sources["calendar"]?(month([planned(1, "message", refused: true)]))
+        XCTAssertTrue(texts(runtime).contains { $0.contains("Assistant.Calendar.Refused") })
+        XCTAssertFalse(texts(runtime).contains { $0.contains("Assistant.Calendar.WillBeSent") })
+        h.sources["calendar"]?(month(canAdd: false))
+        XCTAssertFalse(has(runtime, "add"), "nothing can be planned for a day that has passed")
+    }
+
+    func testNothingIsScheduledWithoutTheButton() throws {
+        let h = Harness()
+        var closed = 0
+        h.libraries.implementAction("ui.done") { _, _ in closed += 1 }
+        for name in ["ui.shake", "ui.info"] { h.libraries.implementAction(name) { args, _ in h.calls.append(name) } }
+        let runtime = try open("assistant.plan", h, state: ["at": .int(5_000)])
+        try tap(runtime, "save")
+        XCTAssertEqual(h.calls, ["ui.shake"], "a person is needed")
+        try tap(runtime, "person")
+        runtime.handle("personPicked", [.string("8"), .string("Ann"), .bool(true)])
+        pump(runtime)
+        XCTAssertTrue(has(runtime, "untilAnswer"))
+        try tap(runtime, "save")
+        XCTAssertEqual(h.calls.last, "ui.shake", "a text is needed")
+        runtime.set("text", .string(" call "))
+        try tap(runtime, "untilAnswer")
+        try tap(runtime, "save")
+        XCTAssertEqual(h.calls.last, "remind 8 0 call 5000 true")
+        XCTAssertEqual(closed, 1)
+        runtime.set("kind", .int(1))
+        pump(runtime)
+        XCTAssertFalse(has(runtime, "untilAnswer"))
+        XCTAssertFalse(h.calls.contains { $0.hasPrefix("schedule") })
+        try tap(runtime, "save")
+        try tap(runtime, "save")
+        XCTAssertEqual(h.calls.filter { $0.hasPrefix("schedule") }, ["schedule scheduled 8 call 5000"], "a second click does not send twice")
+        runtime.handle("scheduled", [.string("notAllowed")])
+        pump(runtime)
+        XCTAssertEqual(h.calls.last, "ui.info")
+        XCTAssertEqual(closed, 1)
+        try tap(runtime, "save")
+        runtime.handle("scheduled", [.string("done")])
+        pump(runtime)
+        XCTAssertEqual(closed, 2)
+    }
+
+    func testAReminderIsSavedWithItsNote() throws {
+        let h = Harness()
+        var closed = 0
+        h.libraries.implementAction("ui.done") { _, _ in closed += 1 }
+        h.libraries.implementAction("ui.pickDate") { args, call in call.send(args[0].text, [.int(7_000)]) }
+        let runtime = try open("assistant.remind", h, state: ["chat": .string("77"), "message": .int(5), "isPerson": .bool(true)])
+        h.sources["reminderTimes"]?(.list([.record(["day": .string("message"), "clock": .string("31 December, 15:00"), "at": .int(3_600)]), .record(["day": .string("tomorrow"), "clock": .string("10:00"), "at": .int(9_000)])]))
+        XCTAssertTrue(texts(runtime).contains { $0.contains("Assistant.Reminder.FromMessage") })
+        runtime.set("note", .string("ask"))
+        try tap(runtime, "time-tomorrow")
+        try tap(runtime, "untilAnswer")
+        try tap(runtime, "time-message")
+        try tap(runtime, "pick")
+        pump(runtime)
+        XCTAssertEqual(h.calls, ["remind 77 5 ask 9000 false", "remind 77 5 ask 3600 true", "remind 77 5 ask 7000 true"])
+        XCTAssertEqual(closed, 3)
+        XCTAssertFalse(has(try open("assistant.remind", h, state: ["chat": .string("77"), "message": .int(5)]), "untilAnswer"), "nobody answers for a group")
+    }
+
+    func testOnlyAClickSendsAnyway() throws {
+        let h = Harness()
+        var answers = [String]()
+        h.libraries.implementAction("ui.done") { args, _ in answers.append(args.first?.text ?? "back") }
+        let runtime = try open("assistant.sending", h, state: ["title": .string("Check"), "text": .string("card")])
+        runtime.handle("key", [.string("return")])
+        runtime.handle("key", [.string("escape")])
+        try tap(runtime, "back")
+        pump(runtime)
+        XCTAssertEqual(answers, ["back", "back", "back"])
+        try tap(runtime, "send")
+        XCTAssertEqual(answers.last, "send")
     }
 }

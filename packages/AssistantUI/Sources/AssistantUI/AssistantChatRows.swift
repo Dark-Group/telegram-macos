@@ -17,26 +17,33 @@ public final class AssistantChatRows {
     private static let firstStableId: UInt32 = 3_000_000_000
     private static let stableIds: Int64 = 1_000_000_000
     private static let markedVersion: UInt32 = 1 << 31
+    private static let warnedVersion: UInt32 = 1 << 30
 
     private let deleted: [Message]
     private let edited: [MessageId: [ArchiveEvent]]
+    public static let reminderBadge = "reminder"
+
+    private let warnings: [Int32: String]
+    private let reminders: [Int32: String]
     private let content: (Message) -> ArchiveEvent.Content
     private var marked = [MessageId: (original: Message, shown: Message)]()
     private var placed = [MessageId: Message]()
 
-    public init?(events: [ArchiveEvent], chat: PeerId, peers: [PeerId: Peer], texts: AssistantChatTexts, content: @escaping (Message) -> ArchiveEvent.Content) {
-        guard !events.isEmpty else { return nil }
+    public init?(events: [ArchiveEvent], warnings: [Int32: String] = [:], reminders: [Int32: String] = [:], chat: PeerId, peers: [PeerId: Peer], texts: AssistantChatTexts, content: @escaping (Message) -> ArchiveEvent.Content) {
+        guard !events.isEmpty || !warnings.isEmpty || !reminders.isEmpty else { return nil }
         var deleted = [Message]()
         var edited = [MessageId: [ArchiveEvent]]()
         for event in events {
             if event.next == nil, let deletion = event.deletion {
-                deleted.append(Self.message(event, deletion, chat, peers, texts))
+                deleted.append(Self.message(event, deletion, warnings[event.message.id.message], chat, peers, texts))
             } else {
                 edited[MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: event.message.id.message), default: []].append(event)
             }
         }
         self.deleted = deleted.sorted { $0.index < $1.index }
         self.edited = edited
+        self.warnings = warnings
+        self.reminders = reminders
         self.content = content
     }
 
@@ -97,11 +104,18 @@ public final class AssistantChatRows {
     }
 
     private func marking(_ message: Message) -> Message {
-        guard let versions = edited[message.id], !message.isCopyProtected() else { return message }
+        let isStored = message.id.namespace == Namespaces.Message.Cloud
+        let warning = isStored ? warnings[message.id.id] : nil
+        let reminder = isStored ? reminders[message.id.id] : nil
+        let title = [warning, reminder].compactMap { $0 }.joined(separator: "\n")
+        let versions = edited[message.id] ?? []
+        guard !title.isEmpty || !versions.isEmpty, !message.isCopyProtected() else { return message }
         if let known = marked[message.id], known.original === message { return known.shown }
         let current = content(message)
         let isDifferent = versions.contains { !current.isSame(as: .init(text: $0.message.text, media: $0.message.media)) }
-        let shown = isDifferent ? message.withUpdatedAttributes(message.attributes + [AssistantMarkAttribute()]).withUpdatedStableVersion(stableVersion: message.stableVersion ^ Self.markedVersion) : message
+        let marks = [isDifferent ? AssistantMarkAttribute() : nil, title.isEmpty ? nil : AssistantMarkAttribute(title: title, badge: warning == nil ? Self.reminderBadge : nil)].compactMap { $0 }
+        let version = message.stableVersion ^ (isDifferent ? Self.markedVersion : 0) ^ (title.isEmpty ? 0 : Self.warnedVersion | title.unicodeScalars.reduce(5_381) { ($0 &* 33 ^ $1.value) & (Self.warnedVersion - 1) })
+        let shown = marks.isEmpty ? message : message.withUpdatedAttributes(message.attributes + marks).withUpdatedStableVersion(stableVersion: version)
         marked[message.id] = (message, shown)
         return shown
     }
@@ -114,11 +128,12 @@ public final class AssistantChatRows {
         return result
     }
 
-    private static func message(_ event: ArchiveEvent, _ deletion: ArchiveStore.Deletion, _ chat: PeerId, _ peers: [PeerId: Peer], _ texts: AssistantChatTexts) -> Message {
+    private static func message(_ event: ArchiveEvent, _ deletion: ArchiveStore.Deletion, _ warning: String?, _ chat: PeerId, _ peers: [PeerId: Peer], _ texts: AssistantChatTexts) -> Message {
         let archived = event.message
         let photo = archived.media.count == 1 ? archived.media[0].photo : nil
         let named = photo == nil ? archived.media.map(texts.media).filter { !$0.isEmpty }.joined(separator: "\n") : ""
-        var attributes: [MessageAttribute] = [texts.mark(deletion)]
+        let mark = texts.mark(deletion)
+        var attributes: [MessageAttribute] = [AssistantMarkAttribute(title: [mark.title, warning].compactMap { $0 }.joined(separator: "\n"), badge: mark.badge)]
         if !named.isEmpty {
             attributes.append(TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< named.utf16.count, type: .Italic)]))
         }
