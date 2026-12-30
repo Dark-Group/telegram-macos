@@ -10,16 +10,32 @@ struct ArchiveSettings: Codable, Equatable {
     var databaseKey: Data
     var keepDays: Int32
     var choices: [ArchivePreferences.Choice]?
+    var rulesInUse: [String]?
+    var rulesNotInUse: [String]?
+    var hasPanel: Bool?
 
     enum CodingKeys: String, CodingKey {
         case databaseKey = "k"
         case keepDays = "d"
         case choices = "c"
+        case rulesInUse = "r"
+        case rulesNotInUse = "o"
+        case hasPanel = "p"
     }
 
     mutating func apply(_ preferences: ArchivePreferences) {
         keepDays = Int32(preferences.keepDays)
         choices = preferences.choices
+        rulesInUse = preferences.ruleChoices.filter(\.value).map(\.key.rawValue)
+        rulesNotInUse = preferences.ruleChoices.filter { !$0.value }.map(\.key.rawValue)
+        hasPanel = preferences.hasPanel
+    }
+
+    func preferences(isOn: Bool) -> ArchivePreferences {
+        var preferences = ArchivePreferences(isOn: isOn, keepDays: Int(keepDays), choices: choices ?? [], hasPanel: hasPanel ?? true)
+        for rule in (rulesInUse ?? []).compactMap(RiskRule.init) { preferences.ruleChoices[rule] = true }
+        for rule in (rulesNotInUse ?? []).compactMap(RiskRule.init) { preferences.ruleChoices[rule] = false }
+        return preferences
     }
 
     static func load(_ accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<ArchiveSettings?, NoError> {

@@ -712,6 +712,7 @@ func installPreviewSenderChatHooks() {
         return state.0
     }
     hooks.verifyChatSendPayment = verifyChatSendPayment(for:header:information:ok:option:analyticsContext:successHandler:cancelHandler:dismissed:)
+    hooks.asksAboutCaption = { ChatAssistantHooks.shared?.asksBeforeSending($0, $1, $2, nil, $3) ?? false } // ASSISTANT-HOOK
     hooks.transformAgentCaption = { peerId, state in
         guard let marked = ChatAgentMarkup.encode(state),
               let hook = ChatAgentHooks.shared.transform,

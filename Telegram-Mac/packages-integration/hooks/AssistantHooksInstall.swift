@@ -11,13 +11,16 @@ import os.log
 import PasscodeUI
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramMediaImages
 import TGUIKit
+import UserNotifications
 
 func installAssistantHooks() {
     guard let root = ApiEnvironment.containerURL else { return }
     let recorder = ArchiveRecorder(root: root)
+    ArchiveRecorder.shared = recorder
     recorder.removeForgottenCopies()
     AssistantUIHooks.shared = recorder.hooks
     ChatAssistantHooks.shared = recorder.chatHooks
@@ -28,13 +31,15 @@ func installAssistantHooks() {
         os_log("AssistantKit is on")
     }
     var token: NSObjectProtocol?
-    token = NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { _ in
+    token = NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { launch in
         token.map(NotificationCenter.default.removeObserver)
         guard let delegate = NSApp.delegate as? AppDelegate else { return }
         _ = (delegate.isPasscodeLocked |> take(1) |> deliverOnMainQueue).start(next: { _ in
             guard let context = delegate.sharedApplicationContextValue?.sharedContext else { return }
             recorder.open(context)
         })
+        guard #available(macOS 10.14, *), let clicked = launch.userInfo?[NSApplication.launchUserNotificationUserInfoKey] as? UNNotificationResponse else { return }
+        _ = (delegate.isPasscodeLocked |> filter { !$0 } |> take(1) |> deliverOnMainQueue).start(next: { _ in _ = openAssistantReminder(clicked.notification.request.content.userInfo) })
     }
 }
 
@@ -47,14 +52,19 @@ func addAssistantMenus() {
     ChatListPluginHooks.headerMenu = { context in
         (headerMenu?(context) ?? []) + [AssistantLoomScreens.menuItem(context, chat: nil), ArchiveRecorder.marksItem()].compactMap { $0 }
     }
+    ArchiveRecorder.addMenus()
 }
 
 func assistantSecureNames(_ controllers: [ViewController]) -> [String] {
-    let screens = controllers.compactMap { ($0 as? LoomScreenController ?? ($0 as? LoomModalController)?.screen)?.screenId }
+    let screens = controllers.compactMap { ($0 as? LoomScreenController ?? ($0 as? LoomModalController)?.screen)?.screenId } + LoomScreenController.visible.compactMap(\.screenId)
     return screens.contains(where: AssistantLoomScreens.isProtected) ? ["Assistant.SecureScreen"] : []
 }
 
-private final class ArchiveRecorder {
+final class ArchiveRecorder {
+    static var shared: ArchiveRecorder?
+    static let hasPanel = Atomic<Bool?>(value: nil)
+    static let remindedChats = Atomic<[PeerId: Int]>(value: [:])
+
     private struct Answers {
         let rules: [PeerId: ArchiveChatRules]
         let hiddenChats: Set<PeerId>
@@ -68,24 +78,37 @@ private final class ArchiveRecorder {
     }
 
     private static let runningNoteInterval = 5.0 * 60
-    private static let mostChatRecords = 5_000
+    static let mostChatRecords = 5_000
     private static let longestChatWait = 0.15
+    private static let longestWarningWait = 0.1
+    private static let confirmedTime = 10.0
     private static let keyD: UInt16 = 2
     private static let marksAreShown = Atomic<Bool>(value: true)
     private static let marks = ValuePromise<Bool>(true, ignoreRepeated: true)
 
     private let root: URL
+    var profile: URL { root }
+    var sharedContext: Promise<SharedAccountContext> { context }
     private let worker = Queue(name: "ArchiveRecorder", qos: .utility)
     private let batches = ValuePipe<ArchiveBatch>()
     private let context = Promise<SharedAccountContext>()
     private let added = ValuePromise<Int>(0, ignoreRepeated: true)
-    private let replaced = ValuePromise<Int>(0, ignoreRepeated: true)
+    let replaced = ValuePromise<Int>(0, ignoreRepeated: true)
+    let answered = ValuePromise<Int>(0, ignoreRepeated: true)
+    let reminded = ValuePromise<Int>(0, ignoreRepeated: true)
     private var changes = 0
+    private var confirmed: (chat: PeerId, question: SendingCheck.Question, until: Date)?
     private var store: ArchiveStore?
     private var runningNote: SwiftSignalKit.Timer?
     private let changedChats = ValuePipe<Set<Int64>>()
     private let chatsWithRecords = Atomic<Set<Int64>?>(value: nil)
     private let questions = Atomic<[Question: Promise<Bool>]>(value: [:])
+
+    private(set) lazy var risks = AssistantRisks(sources: .init(rules: replaced.get() |> mapToSignal { _ in self.state() } |> map(\.preferences.rules) |> distinctUntilChanged, quiet: { account, chat in
+        combineLatest(self.answered.get(), self.replaced.get()) |> mapToSignal { _ in self.read { try $0.quietRules(account: account, chat: chat) } } |> map { $0 ?? [] }
+    }, show: { warnings, account, chat in
+        self.read { try $0.show(warnings, account: account, chat: chat) } |> map { $0 ?? warnings.map { ShownWarning(warning: $0) } }
+    }, content: \.archivedContent))
 
     private var directory: URL { root.appendingPathComponent("assistant-archive", isDirectory: true) }
     private var incomingPhotos: URL { directory.appendingPathComponent("incoming", isDirectory: true) }
@@ -119,6 +142,15 @@ private final class ArchiveRecorder {
 
     func open(_ context: SharedAccountContext) {
         self.context.set(.single(context))
+        _ = (replaced.get() |> mapToSignal { _ in self.state() } |> map { $0.preferences.isOn && $0.preferences.hasPanel } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { hasPanel in
+            _ = Self.hasPanel.swap(hasPanel)
+            if !hasPanel { AssistantDock.shared.close() }
+            AssistantDock.shared.refresh()
+            self.syncNotifications()
+        })
+        _ = (risks.changes |> deliverOnMainQueue).start(next: { AssistantDock.shared.refreshButton() })
+        _ = (context.activeAccounts |> map { Set($0.accounts.map(\.1.peerId)) } |> distinctUntilChanged).start(next: { _ in self.syncNotifications() })
+        watchReminders(context)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.keyCode == Self.keyD, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == [.command, .shift], AssistantSettings().isEnabled else { return event }
             Self.toggleMarks()
@@ -129,11 +161,13 @@ private final class ArchiveRecorder {
     }
 
     private func openNow() {
-        _ = (settings() |> deliverOn(worker)).start(next: { settings in
+        _ = (settings() |> inOrder(on: worker)).start(next: { settings in
             _ = try? self.openStore(settings)
             #if DEBUG
             self.addMadeUpRecords()
             self.changeMadeUpChat()
+            self.addMadeUpDeal()
+            self.tryRulesOnStoredChats()
             #endif
             self.noteRunning()
         })
@@ -148,7 +182,7 @@ private final class ArchiveRecorder {
         return context.get() |> take(1) |> mapToSignal { ArchiveSettings.load($0.accountManager) }
     }
 
-    private func note(_ change: ValuePromise<Int>) {
+    func note(_ change: ValuePromise<Int>) {
         worker.async {
             self.changes += 1
             change.set(self.changes)
@@ -180,7 +214,7 @@ private final class ArchiveRecorder {
             write(batch, candidates.map(\.candidate), answers: nil)
             return .complete()
         }
-        let answers = context.get() |> take(1) |> mapToSignal { context in self.answers(context, batch.account, chats) } |> deliverOn(worker)
+        let answers = context.get() |> take(1) |> mapToSignal { context in self.answers(context, batch.account, chats) } |> inOrder(on: worker)
         return answers |> mapToSignal { answers in
             if let answers {
                 self.write(batch, candidates.map { $0.checked(answers.rules[$0.chat], hiddenChats: answers.hiddenChats, choices: answers.settings?.choices ?? []) }, answers: answers)
@@ -427,22 +461,16 @@ extension ArchiveRecorder {
             self.openChat(context.concrete, id, sentAt: sentAt)
         }, confirm: { context, navigation, reason, completion in
             LockCheck.pass(context: context, navigation: navigation, reason: reason, completion: completion)
-        })
+        }, panel: panelHooks)
     }
 
-    private func read<Result>(_ work: @escaping (ArchiveStore) throws -> Result) -> Signal<Result?, NoError> {
+    func read<Result>(_ work: @escaping (ArchiveStore) throws -> Result) -> Signal<Result?, NoError> {
         return Signal { subscriber in
-            self.worker.async {
-                guard self.store != nil || FileManager.default.fileExists(atPath: self.directory.path) else {
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return
-                }
-                _ = (self.settings() |> deliverOn(self.worker)).start(next: { settings in
-                    subscriber.putNext(try? work(self.openStore(settings)))
-                    subscriber.putCompletion()
-                })
-            }
+            _ = (self.settings() |> inOrder(on: self.worker)).start(next: { settings in
+                let isThere = self.store != nil || FileManager.default.fileExists(atPath: self.directory.path)
+                subscriber.putNext(isThere ? try? work(self.openStore(settings)) : nil)
+                subscriber.putCompletion()
+            })
             return EmptyDisposable
         }
     }
@@ -487,9 +515,10 @@ extension ArchiveRecorder {
         }
     }
 
-    private func state() -> Signal<AssistantArchiveState, NoError> {
+    func state() -> Signal<AssistantArchiveState, NoError> {
         return settings() |> map { settings in
-            let preferences = ArchivePreferences(isOn: AssistantSettings().isEnabled, keepDays: Int(settings?.keepDays ?? 365), choices: settings?.choices ?? [])
+            let isOn = AssistantSettings().isEnabled
+            let preferences = settings?.preferences(isOn: isOn) ?? ArchivePreferences(isOn: isOn)
             return AssistantArchiveState(preferences: preferences, hasFile: FileManager.default.fileExists(atPath: self.directory.path), hasUnreadableFile: ArchiveStore.hasUnreadableFile(in: self.directory))
         }
     }
@@ -513,13 +542,14 @@ extension ArchiveRecorder {
                     if change == .deleteEverything { $0.databaseKey = ArchiveStore.makeKey() }
                 }
             }
-            _ = (update |> deliverOn(self.worker)).start(next: { settings in
+            _ = (update |> inOrder(on: self.worker)).start(next: { settings in
                 if change == .deleteEverything {
                     self.deleteEverything(settings)
                 } else if FileManager.default.fileExists(atPath: self.directory.path) {
                     try? self.openStore(settings).keep(days: preferences.keepDays)
                 }
                 self.note(self.replaced)
+                self.syncNotifications()
             })
         })
     }
@@ -542,7 +572,7 @@ extension ArchiveRecorder {
         }
     }
 
-    private func openChat(_ context: AccountContext, _ id: ArchivedMessage.ID, sentAt: Int32) {
+    func openChat(_ context: AccountContext, _ id: ArchivedMessage.ID, sentAt: Int32) {
         let chat = PeerId(id.chat)
         let target = context.account.postbox.transaction { transaction -> MessageId? in
             let message = MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id.message)
@@ -566,11 +596,52 @@ extension ArchiveRecorder {
             } else if let size = (message.media.first as? TelegramMediaImage)?.representations.first, let resource = size.resource as? AssistantPhotoResource {
                 AssistantLoomScreens.openPhoto(context, ArchivedPhoto(file: resource.file, width: Int(size.dimensions.width), height: Int(size.dimensions.height), isSmall: resource.isSmall))
             }
+        }, openWarning: { context, message, focus in
+            self.openWarning(context, message, focus)
         }, menu: { context, message, text in
-            AssistantLoomScreens.deletedMenu(message, text: text, context: context) {
+            let items = AssistantLoomScreens.deletedMenu(message, text: text, context: context) {
                 self.remove(.init(account: context.peerId.toInt64(), chat: message.id.peerId.toInt64(), message: message.id.id))
             }
+            return items + self.warningItems(context.concrete, MessageId(peerId: message.id.peerId, namespace: Namespaces.Message.Cloud, id: message.id.id))
+        }, asksBeforeSending: { context, chat, text, edited, send in
+            self.asksBeforeSending(context, chat, text, edited, send)
+        }, panelCounts: { context, chat in
+            AssistantDock.isAvailable(chat) ? (self.risks.count(account: context.peerId, chat: chat), Self.remindedChats.with { $0[chat] ?? 0 }) : nil
         })
+    }
+
+    private func openWarning(_ context: any AccountContextProtocol, _ message: Message, _ focus: @escaping (MessageId) -> Void) {
+        guard let warning = risks.shownWarning(account: context.peerId, message: message.id) else {
+            AssistantDock.shared.open()
+            return
+        }
+        openSource(of: warning, context, chat: message.id.peerId, focus)
+    }
+
+    private func openSource(of warning: RiskWarning, _ context: any AccountContextProtocol, chat: PeerId, _ focus: @escaping (MessageId) -> Void) {
+        switch warning.fact {
+        case .price, .otherMeaning: AssistantLoomScreens.openVersions(context, chat: chat, message: warning.message)
+        case let .card(_, _, seenAt) where warning.source != warning.message: self.focus(context, .init(peerId: chat, namespace: Namespaces.Message.Cloud, id: warning.source), sentAt: seenAt, focus)
+        case .card: AssistantLoomScreens.openVersions(context, chat: chat, message: warning.message)
+        case .pressure, .deleted: self.focus(context, .init(peerId: chat, namespace: Namespaces.Message.Cloud, id: warning.source), sentAt: warning.sentAt, focus)
+        }
+    }
+
+    func focus(_ context: any AccountContextProtocol, _ message: MessageId, sentAt: Int32, _ focus: @escaping (MessageId) -> Void) {
+        let target = context.account.postbox.transaction { transaction -> MessageId? in
+            transaction.messageExists(id: message) ? message : transaction.findClosestMessageIdByTimestamp(peerId: message.peerId, timestamp: sentAt)
+        }
+        _ = (target |> deliverOnMainQueue).start(next: { $0.map(focus) })
+    }
+
+    private func asksBeforeSending(_ context: any AccountContextProtocol, _ chat: PeerId, _ text: String, _ edited: MessageId?, _ send: @escaping () -> Void) -> Bool {
+        guard let question = risks.question(text, account: context.peerId, chat: chat, editing: edited?.id) else { return false }
+        if let confirmed, confirmed.chat == chat, confirmed.question == question, Date() < confirmed.until { return false }
+        AssistantLoomScreens.ask(context, question) {
+            self.confirmed = (chat, question, Date().addingTimeInterval(Self.confirmedTime))
+            send()
+        }
+        return true
     }
 
     static func marksItem() -> ContextMenuItem? {
@@ -608,7 +679,7 @@ extension ArchiveRecorder {
                 subscriber.putNext(merge)
             }
             let disposables = DisposableSet()
-            disposables.add((self.rows(account, chat) |> deliverOn(queue)).start(next: send))
+            disposables.add((self.rows(account, chat) |> inOrder(on: queue)).start(next: send))
             if mayHaveRows {
                 disposables.add((Signal<Void, NoError>.single(()) |> delay(Self.longestChatWait, queue: queue)).start(next: { if !isAnswered { send(nil) } }))
             }
@@ -618,36 +689,64 @@ extension ArchiveRecorder {
 
     private struct ChatAccess: Equatable {
         var isProtected: Bool
+        var deletesMessages: Bool
+        var isKnown: Bool
         var related: Set<PeerId>
         var migratedFrom: PeerId?
     }
 
-    private func rows(_ account: Account, _ chat: PeerId) -> Signal<ChatAssistantHooks.Merge?, NoError> {
-        let id = chat.toInt64()
-        let changes = Signal<Void, NoError>.single(()) |> then(changedChats.signal() |> filter { $0.contains(id) } |> map { _ in })
+    private func access(_ account: Account, _ chat: PeerId) -> Signal<ChatAccess, NoError> {
         let keys: [PostboxViewKey] = [.cachedPeerData(peerId: chat), .basicPeer(chat)]
-        let access = account.postbox.combinedView(keys: keys) |> map { view -> ChatAccess in
+        return account.postbox.combinedView(keys: keys) |> map { view -> ChatAccess in
             let peer = (view.views[keys[1]] as? BasicPeerView)?.peer
             let rules = ArchiveChatRules((view.views[keys[0]] as? CachedPeerDataView)?.cachedPeerData)
             let isBroadcast = (peer as? TelegramChannel).map { if case .broadcast = $0.info { return true } else { return false } } ?? false
-            return ChatAccess(isProtected: isBroadcast || rules.protectsMessages || peer?.isCopyProtectionEnabled == true, related: Set([chat, peer?.associatedPeerId, rules.linkedChat].compactMap { $0 }), migratedFrom: rules.migratedFrom)
+            return ChatAccess(isProtected: isBroadcast || rules.protectsMessages || peer?.isCopyProtectionEnabled == true, deletesMessages: rules.deletesMessages, isKnown: rules.isKnown, related: Set([chat, peer?.associatedPeerId, rules.linkedChat].compactMap { $0 }), migratedFrom: rules.migratedFrom)
         } |> distinctUntilChanged
+    }
+
+    private func isShown(_ account: Account, _ chat: PeerId, _ access: Signal<ChatAccess, NoError>) -> Signal<Bool, NoError> {
         let hidden = HiddenChatsContext.context(for: account).visibility |> map { $0.hiddenPeerIds.union($0.privatePeerIds ?? []) } |> distinctUntilChanged
-        return combineLatest(Self.marks.get(), changes, replaced.get(), access, hidden) |> mapToSignal { areShown, _, _, access, hidden -> Signal<ChatAssistantHooks.Merge?, NoError> in
-            guard areShown, AssistantSettings().isEnabled, !access.isProtected, hidden.isDisjoint(with: access.related) else { return .single(nil) }
-            return self.settings() |> mapToSignal { settings in
+        return combineLatest(replaced.get() |> inOrder(on: worker), access |> inOrder(on: worker), hidden |> inOrder(on: worker)) |> mapToSignal { _, access, hidden -> Signal<Bool, NoError> in
+            guard AssistantSettings().isEnabled, !access.isProtected, hidden.isDisjoint(with: access.related) else { return .single(false) }
+            return self.settings() |> map { settings in
                 let preferences = ArchivePreferences(isOn: true, choices: settings?.choices ?? [])
-                let accountId = account.peerId.toInt64()
-                guard [id, access.migratedFrom?.toInt64()].contains(where: { $0.map { preferences.saves(account: accountId, chat: $0) } == true }) else { return .single(nil) }
-                return self.read { try $0.events(account: accountId, chat: id, after: nil, limit: Self.mostChatRecords) } |> mapToSignal { events in
-                    guard let events, !events.isEmpty else { return .single(nil) }
-                    return account.postbox.transaction { transaction -> [PeerId: Peer] in
-                        let ids = Set((events.compactMap(\.message.author) + events.compactMap(\.message.thread)).map { PeerId($0) } + [chat])
-                        return Dictionary(uniqueKeysWithValues: ids.compactMap { id in transaction.getPeer(id).map { (id, $0) } })
-                    } |> deliverOn(self.worker) |> map { peers in
-                        AssistantChatRows(events: events, chat: chat, peers: peers, texts: AssistantLoomScreens.chatTexts, content: \.archivedContent)?.merge
-                    }
+                return [chat, access.migratedFrom].contains { $0.map { preferences.saves(account: account.peerId.toInt64(), chat: $0.toInt64()) } == true }
+            }
+        }
+    }
+
+    private func events(_ account: Account, _ chat: PeerId) -> Signal<[ArchiveEvent], NoError> {
+        let id = chat.toInt64()
+        let changes = Signal<Void, NoError>.single(()) |> then(changedChats.signal() |> filter { $0.contains(id) } |> map { _ in })
+        return combineLatest(changes |> inOrder(on: worker), replaced.get() |> inOrder(on: worker)) |> mapToSignal { _ in
+            self.read { try $0.events(account: account.peerId.toInt64(), chat: id, after: nil, limit: Self.mostChatRecords) } |> map { $0 ?? [] }
+        }
+    }
+
+    func warnings(_ account: Account, _ chat: PeerId) -> Signal<[ShownWarning], NoError> {
+        let access = self.access(account, chat)
+        let isAllowed = combineLatest(isShown(account, chat, access), access) |> map { $0 && $1.isKnown && !$1.deletesMessages } |> distinctUntilChanged
+        return risks.warnings(account.postbox, account: account.peerId, chat: chat, events: events(account, chat), isAllowed: isAllowed)
+    }
+
+    private func rows(_ account: Account, _ chat: PeerId) -> Signal<ChatAssistantHooks.Merge?, NoError> {
+        return combineLatest(Self.marks.get(), isShown(account, chat, access(account, chat))) |> mapToSignal { areMarked, isShown -> Signal<ChatAssistantHooks.Merge?, NoError> in
+            guard isShown else { return .single(nil) }
+            guard areMarked else { return .single(nil) |> then(self.warnings(account, chat) |> map { _ in nil }) }
+            let events = self.events(account, chat) |> mapToSignal { events -> Signal<([ArchiveEvent], [PeerId: Peer]), NoError> in
+                if events.isEmpty { return .single(([], [:])) }
+                return account.postbox.transaction { transaction in
+                    let ids = Set((events.compactMap(\.message.author) + events.compactMap(\.message.thread)).map { PeerId($0) } + [chat])
+                    return (events, Dictionary(uniqueKeysWithValues: ids.compactMap { id in transaction.getPeer(id).map { (id, $0) } }))
                 }
+            }
+            let late = Signal<[ShownWarning]?, NoError>.single(nil) |> then(.single([]) |> delay(Self.longestWarningWait, queue: self.worker))
+            let known = Signal<[ShownWarning]?, NoError>.single(nil) |> then(self.warnings(account, chat) |> inOrder(on: self.worker) |> map(Optional.init))
+            let warnings = combineLatest(late, known) |> mapToSignal { late, known in (known ?? late).map { .single($0) } ?? .complete() } |> distinctUntilChanged
+            return combineLatest(events |> inOrder(on: self.worker), warnings |> inOrder(on: self.worker), self.reminderMarks(account, chat) |> inOrder(on: self.worker)) |> map { events, warnings, reminders in
+                let texts = Dictionary(uniqueKeysWithValues: warnings.map { ($0.warning.message, AssistantLoomScreens.text(of: $0.warning)) })
+                return AssistantChatRows(events: events.0, warnings: texts, reminders: reminders, chat: chat, peers: events.1, texts: AssistantLoomScreens.chatTexts, content: \.archivedContent)?.merge
             }
         }
     }

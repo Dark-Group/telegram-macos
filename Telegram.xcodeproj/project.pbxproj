@@ -584,6 +584,7 @@
 		A55157A0C3000000000000B1 /* PrivacyShieldInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000000F1 /* PrivacyShieldInstall.swift */; };
 		A55157A0C3000000000000B2 /* AssistantHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */; };
 		A55157A0C3000000000000B5 /* AssistantArchiveMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000000F5 /* AssistantArchiveMapping.swift */; };
+		A55157A0C3000000000006B1 /* AssistantPanelInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C3000000000006F1 /* AssistantPanelInstall.swift */; };
 		A55157A0C3000000000000B3 /* AssistantKit in Frameworks */ = {isa = PBXBuildFile; productRef = A55157A0C3000000000000D3 /* AssistantKit */; };
 		A55157A0C3000000000000B8 /* AssistantUI in Frameworks */ = {isa = PBXBuildFile; productRef = A55157A0C3000000000000D8 /* AssistantUI */; };
 		A55157A0C3000000000000B4 /* AssistantKit in Copy Files */ = {isa = PBXBuildFile; productRef = A55157A0C3000000000000D3 /* AssistantKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -986,6 +987,7 @@
 		A55157A0C3000000000000F1 /* PrivacyShieldInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PrivacyShieldInstall.swift; sourceTree = "<group>"; };
 		A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssistantHooksInstall.swift; sourceTree = "<group>"; };
 		A55157A0C3000000000000F5 /* AssistantArchiveMapping.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssistantArchiveMapping.swift; sourceTree = "<group>"; };
+		A55157A0C3000000000006F1 /* AssistantPanelInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssistantPanelInstall.swift; sourceTree = "<group>"; };
 		A55157A0C3000000000000F3 /* AssistantKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AssistantKit; path = packages/AssistantKit; sourceTree = "<group>"; };
 		A55157A0C3000000000000F8 /* AssistantUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AssistantUI; path = packages/AssistantUI; sourceTree = "<group>"; };
 		0F8B44C354B3DF133BD84163 /* InputTextViewHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputTextViewHooksInstall.swift; sourceTree = "<group>"; };
@@ -3534,6 +3536,7 @@
 				A55157A0C3000000000000F1 /* PrivacyShieldInstall.swift */,
 				A55157A0C3000000000000F2 /* AssistantHooksInstall.swift */,
 				A55157A0C3000000000000F5 /* AssistantArchiveMapping.swift */,
+				A55157A0C3000000000006F1 /* AssistantPanelInstall.swift */,
 				8F8A6D0AEE41736F5602A06E /* FeatureNavigationHooksInstall.swift */,
 				56476F0CAFE1B8E84B91B0D2 /* InstantPageRenderHooksInstall.swift */,
 				A290137C51BC0DCC4E64A4B0 /* LottieRenderHooksInstall.swift */,
@@ -5037,6 +5040,7 @@
 				A55157A0C3000000000000B1 /* PrivacyShieldInstall.swift in Sources */,
 				A55157A0C3000000000000B2 /* AssistantHooksInstall.swift in Sources */,
 				A55157A0C3000000000000B5 /* AssistantArchiveMapping.swift in Sources */,
+				A55157A0C3000000000006B1 /* AssistantPanelInstall.swift in Sources */,
 				E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */,
 				55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */,
 				CC11FAB07FF8D44C77390F52 /* ColdStartStrings.swift in Sources */,

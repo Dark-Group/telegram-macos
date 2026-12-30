@@ -78,6 +78,7 @@ class UNUserNotifications : NSObject {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
+        if openAssistantReminder(userInfo) { return } // ASSISTANT-HOOK
         if let conversation = userInfo["ai.conversation"] as? Int, let accountId = userInfo["accountId"] as? Int64 {
             NSApp.activate(ignoringOtherApps: true)
             _ = AIAssistantChats.activateNotification(account: accountId, conversation: Int32(conversation))
