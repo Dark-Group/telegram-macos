@@ -2,7 +2,7 @@
 
 Updated: 2026-12-30
 
-**Now:** L4 (look first, blur only when needed) is built on the branch `l4-look-first`. Not installed in the user's own Messenger yet, and nothing of it was tried with a real face.
+**Now:** L4 (look first, blur only when needed) is built on the branch `l4-look-first`. Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app, its data and the face models. It opens and works there, said the user about a minute after the installation. The longer rows of the table are still to be seen in normal use.
 
 S6b (every chat is saved, except the ones the user excludes) is merged with [pull request 11](https://github.com/Dark-Group/telegram-macos/pull/11). Installed in the user's own Messenger on 2026-12-30, after a copy of the app and the archive.
 
@@ -33,16 +33,17 @@ L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened
 | Corners of the cover against a real window of macOS 27.3 | the same shape, also after resizing |
 | Settings and history on the screen, English, light and dark | drawn outside the app and looked at |
 | Debug build | succeeded |
+| The user's own Messenger, 2026-12-30 | installed, unlocked and running. "Everything works", said the user about a minute later, too early for the rows that take a minute or more |
 
-Not tested yet:
+Not confirmed yet:
 
 | Row | Why |
 |---|---|
-| Everything with a real face: working next to Messenger, second monitor, leaving, coming back, another person, a phone with a picture | needs the user at the camera |
-| Another app at the camera (FaceTime, Zoom) | the flag was read only while no camera was in use |
+| Everything with a real face: working next to Messenger, second monitor, leaving, coming back, another person, a phone with a picture | on the user's list for normal use |
+| Another app at the camera (FaceTime, Zoom) | on the user's list for normal use. Before that the flag was read only while no camera was in use |
 | Lid closed, dark room, call in Messenger | by unit tests only |
-| Mission Control, full screen, minimized and shown again (the chat may be seen for a moment while the window opens), media viewer, separate chat | needs the app in front |
-| Texts in Russian on the screen | not seen yet |
+| Mission Control, full screen, minimized and shown again (the chat may be seen for a moment while the window opens), media viewer, separate chat | minimizing is on the user's list, the others are not |
+| Texts in Russian on the screen | on the user's list for normal use |
 | Changing the setting with Touch ID or the passcode in the app | by unit and screen tests only |
 | Battery and memory with one look a minute; false blurs in one working day (target: at most 3) | normal use |
 
