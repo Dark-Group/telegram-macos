@@ -4,10 +4,17 @@ meta ready = "data"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 
+import faceHistory
 import passcodeSettings
 import ui
 
-state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "macPassword": false, "faceTest": false, "face": ["supported": false, "models": false, "on": false, "blur": true, "presence": true, "interval": 60, "lockAfter": 900, "keepDays": 7, "intervals": [], "lockTimes": [], "keepChoices": []], "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
+state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "macPassword": false, "faceTest": false, "face": ["supported": false, "models": false, "on": false, "turn": false, "blur": true, "presence": true, "interval": 60, "lockAfter": 900, "keepDays": 7, "intervals": [], "lockTimes": [], "keepChoices": []], "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
+state history = ["checks": []] from faceHistory.state()
+
+let lowLikeness = 0.6
+let surelyAnother = 0.3
+let looksCompared = 10
+let lowLooksToSay = 5
 
 func duration(t) = t < 60 ? l10n("Timer.Seconds_other", t) : t < 3600 ? l10n("Timer.Minutes_other", floor(t / 60)) : t < 86400 ? l10n("Timer.Hours_other", floor(t / 3600)) : l10n("Timer.Days_other", floor(t / 86400))
 func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", duration(t))
@@ -23,6 +30,8 @@ func walletProtected() = data.walletProtection.enabled == true
 func walletBiometricsEnabled() = data.walletProtection.biometricsEnabled == true
 
 func faceInfo() = !data.face.models ? "Passcode.Face.Failure.noModels" : (data.useTouchId ? "Passcode.Face.On" : "Passcode.Face.On.NoTouchId")
+func ownLooks() = slice(history.checks.filter(c => c.outcome == "user" || (c.outcome == "unclear" && c.likeness >= surelyAnother)), 0, looksCompared)
+func isHardlyKnown() = count(ownLooks().filter(c => c.likeness < lowLikeness)) >= lowLooksToSay
 func times(values) = values.map(t => ["title": duration(t), "id": t])
 
 on intervalPicked(seconds) { passcodeSettings.changeFace("interval", seconds) }
@@ -76,10 +85,14 @@ SettingsScreen {
                 if data.face.supported {
                     RowSeparator()
                     SwitchRow(title: l10n("Passcode.Face"), on: data.face.on, id: "face", controlled: true).onTap { emit("faceTapped") }
+                    if data.face.on {
+                        RowSeparator()
+                        SwitchRow(title: l10n("Passcode.Face.Turn"), on: data.face.turn, id: "turn", controlled: true).onTap { passcodeSettings.changeFace("turn", data.face.turn ? 0 : 1) }
+                    }
                 }
             }
             if data.face.supported {
-                Footer(text: l10n(faceInfo()), tight: true)
+                Footer(text: l10n(faceInfo()) + (data.face.on ? "\n\n" + l10n("Passcode.Face.Turn.Info") : ""), tight: true)
             }
             if data.biometric && data.useTouchId && !data.face.on {
                 Footer(text: l10n(data.macPassword ? "Passcode.AllowMacPassword.On" : "Passcode.AllowMacPassword.Off"), tight: true)
@@ -100,6 +113,9 @@ SettingsScreen {
                 }
                 Footer(text: l10n("Passcode.Face.WhileOpen.Info"), tight: true)
                 SectionGap()
+                if isHardlyKnown() {
+                    Text(l10n("Passcode.Face.LowLikeness")).font(.caption).color("red").padding(leading: headerInset, bottom: 7, trailing: pageInset).id("lowLikeness")
+                }
                 Card {
                     LinkRow(title: l10n("Passcode.Face.Mine"), id: "myFace").onTap { passcodeSettings.open("face") }
                     RowSeparator()

@@ -38,6 +38,17 @@ enum FaceHistoryLoomLibrary {
                     "picture": .bool(event.hasPicture),
                 ])
             }),
+            "checks": .list(events.map { event in
+                .record([
+                    "date": .double(event.date.timeIntervalSince1970),
+                    "place": .string(event.place.rawValue),
+                    "outcome": .string(event.outcome.rawValue),
+                    "likeness": .double(event.likeness),
+                    "live": .double(event.live),
+                    "reason": event.reason.map(Value.string) ?? .null,
+                    "seconds": event.seconds.map(Value.double) ?? .null,
+                ])
+            }),
         ])
     }
 

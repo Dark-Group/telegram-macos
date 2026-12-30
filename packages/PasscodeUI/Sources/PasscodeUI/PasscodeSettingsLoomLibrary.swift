@@ -24,6 +24,7 @@ enum PasscodeSettingsLoomLibrary {
                 "supported": .bool(FaceCheckAccess.isSupported),
                 "models": .bool(FaceCheckAccess.hasModels),
                 "on": .bool(face.isOn),
+                "turn": .bool(face.asksToTurn),
                 "blur": .bool(face.blursOnLeave),
                 "presence": .bool(face.checksPresence),
                 "interval": .int(Int(face.interval)),

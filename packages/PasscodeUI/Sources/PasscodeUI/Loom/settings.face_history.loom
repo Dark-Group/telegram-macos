@@ -7,13 +7,33 @@ import format
 import passcodeSettings
 import ui
 
-state data = ["ready": false, "count": 0, "events": []] from faceHistory.state()
+state data = ["ready": false, "count": 0, "events": [], "checks": []] from faceHistory.state()
 state onlySuspicious = false
 state opened = ""
+state countFrom = 0
 
 func shown() = onlySuspicious ? data.events.filter(e => e.suspicious) : data.events
 func tint(event) = event.suspicious ? "red" : (event.outcome == "user" ? "text" : "secondary")
 
+let sureLikeness = 0.5
+let sureLive = 0.5
+let lowLikeness = 0.6
+let quickWait = 1.5
+let kinds = ["user", "short", "unsure", "movement", "fake", "screen", "stranger", "nobody", "dark", "blind", "withoutFace"]
+
+func unclearKind(check) =
+    check.reason == "noAction" || check.reason == "wrongAction" ? "movement" :
+    check.reason == "stranger" ? "unsure" :
+    check.reason != nil || check.likeness == 0 ? "short" :
+    check.likeness < sureLikeness ? "unsure" :
+    check.place == "lock" || check.place == "launch" ? "movement" : "short"
+func kind(check) =
+    check.outcome == "unclear" ? unclearKind(check) :
+    check.outcome == "fake" && check.live >= sureLive ? "screen" : check.outcome
+func counted(place) = data.checks.filter(c => c.date > countFrom && (c.place == place || (place == "lock" && c.place == "launch")))
+func middle(values) = sort(values)[floor(count(values) / 2)]
+
+on fromPicked(id) { countFrom = id == "now" && !isEmpty(data.checks) ? data.checks[0].date : 0 }
 on filterPicked(id) { onlySuspicious = id == "suspicious" }
 on clearConfirmed() { passcodeSettings.changeFace("clearHistory") }
 
@@ -37,9 +57,46 @@ component EventRow(event, isOpen) {
         .onTap { opened = isOpen ? "" : event.id }
 }
 
+component Counts(place) {
+    let checks = counted(place)
+    let groups = groupBy(checks, c => kind(c))
+    let known = map(filter(checks, c => c.outcome == "user"), c => c.likeness)
+    let waits = map(filter(checks, c => c.outcome == "user" && c.seconds != nil), c => c.seconds)
+    if !isEmpty(checks) {
+        Header(text: l10n("Passcode.Face.Place." + place), tight: true)
+        Card {
+            for name, i in slice(kinds.filter(k => groups[k] != nil), 0, 11) key name {
+                if i > 0 { RowSeparator() }
+                Row(id: "count-" + place + "-" + name) {
+                    RowTitle(text: l10n("Passcode.Face.Outcome." + name))
+                    Spacer()
+                    RowValue(text: str(count(groups[name])))
+                }
+            }
+        }
+        if !isEmpty(known) {
+            Footer(text: l10n("Passcode.Face.Counts.Likeness", fixed(middle(known), 2), fixed(sort(known)[0], 2), str(count(known.filter(l => l < lowLikeness))), str(count(known))) + (isEmpty(waits) ? "" : " " + l10n("Passcode.Face.Counts.Time", fixed(middle(waits), 1), str(count(waits.filter(s => s < quickWait))), str(count(waits)))), tight: true)
+        }
+        SectionGap()
+    }
+}
+
 SettingsScreen {
     if data.ready {
         SectionGap()
+        if !isEmpty(data.checks) {
+            Card {
+                Row(id: "counts") {
+                    RowTitle(text: l10n("Passcode.Face.Counts"))
+                    Spacer()
+                    RowValue(text: l10n(countFrom > 0 ? "Passcode.Face.Counts.New" : "Passcode.Face.Counts.All"))
+                }.onTap { ui.menu("fromPicked", [["title": l10n("Passcode.Face.Counts.All"), "id": "all"], ["title": l10n("Passcode.Face.Counts.Start"), "id": "now"]]) }
+            }
+            SectionGap()
+            Counts(place: "lock")
+            Counts(place: "blur")
+            Counts(place: "presence")
+        }
         Card {
             Row(id: "filter") {
                 RowTitle(text: l10n("Passcode.Face.History.Show"))

@@ -6,10 +6,13 @@ import SwiftSignalKit
 import TelegramCore
 
 struct UnlockTools {
-    var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    var now: () -> TimeInterval = { TimeInterval(PasscodeClock.now().seconds) }
     var isLidClosed: () -> Bool = { false }
     var isRight: (String, @escaping (Bool) -> Void) -> Void = { _, completion in completion(false) }
-    var look: (FaceEvent.Place, FaceGuard, @escaping (FacePrompt) -> Void, @escaping (FaceSighting) -> Void) -> Void = { _, _, _, completion in completion(.blind) }
+    var hasFinger: () -> Bool = { false }
+    var readFinger: (LAContext, @escaping (Result<String, StrictTouchId.Failure>) -> Void) -> Void = { _, completion in completion(.failure(.unavailable)) }
+    var look: (FaceEvent.Place, FaceGuard, Bool, @escaping (FacePrompt) -> Void, @escaping (FaceSighting) -> Void) -> Void = { _, _, _, _, completion in completion(.blind) }
+    var keepHeldLook: () -> Void = {}
     var stopLooking: () -> Void = {}
     var note: (FaceEvent, FaceGuard) -> Void = { _, _ in }
 
@@ -18,9 +21,15 @@ struct UnlockTools {
         var tools = UnlockTools()
         tools.isLidClosed = { FaceCheckAccess.isLidClosed }
         tools.isRight = { StrictTouchId.isRight($0, rootPath: rootPath, completion: $1) }
+        if #available(macOS 10.15, *) {
+            let vault = StrictTouchId.vault(rootPath)
+            tools.hasFinger = { vault.exists }
+            tools.readFinger = { StrictTouchId.read(vault, context: $0, reason: L.passcode.unlockTouchIdReason, completion: $1) }
+        }
         if #available(macOS 14.0, *) {
             let watch = FaceWatch(rootPath: rootPath)
-            tools.look = { watch.look(.full, at: $0, $1, prompt: $2, completion: $3) }
+            tools.look = { watch.look($1.asksToTurn ? .full : .unlock, at: $0, $1, isHeld: $2, prompt: $3, completion: $4) }
+            tools.keepHeldLook = { watch.keepHeldLook() }
             tools.stopLooking = { watch.stop() }
             tools.note = { FaceCheckAccess.journal(rootPath).add($0, picture: nil, keepDays: Int($1.keepDays)) }
         }
@@ -40,7 +49,19 @@ final class BiometricUnlock {
         var givenAt: TimeInterval = 0
     }
 
+    private final class Look {
+        let isEarly: Bool
+        var prompt = FacePrompt()
+        var seen: (sighting: FaceSighting, at: TimeInterval)?
+        var onChange: () -> Void = {}
+
+        init(isEarly: Bool) {
+            self.isEarly = isEarly
+        }
+    }
+
     private static let keysLast: TimeInterval = 60
+    private static let earlyLookLasts: TimeInterval = 10
     private static let mostMisses = 3
 
     private let model: ColdStartLockModel
@@ -56,7 +77,7 @@ final class BiometricUnlock {
     private var misses = 0
     private var isFaceBlocked = false
     private var hasPassedFace = false
-    private var look = 0
+    private var look: Look?
     private(set) var isCleared = false
 
     init(_ accountManager: @escaping () -> AccountManager<TelegramAccountManagerTypes>?, model: ColdStartLockModel, store: PasscodeGuardStore? = nil, tools: UnlockTools = UnlockTools()) {
@@ -105,7 +126,7 @@ final class BiometricUnlock {
             case .off:
                 self.model.isTouchIdVisible = false
             case .strict:
-                if self.hasSavedPasscode {
+                if self.tools.hasFinger() {
                     self.model.isTouchIdVisible = true
                 } else {
                     self.askForPasscode()
@@ -117,42 +138,42 @@ final class BiometricUnlock {
     }
 
     func request(automatic: Bool = false, allowingMacPassword: @escaping () -> Void = {}) {
-        store?.update({ ($0.touchId, $0.face.isOn) }, completion: { [weak self] mode, usesFace in
+        store?.update({ ($0.touchId, $0.face) }, completion: { [weak self] mode, face in
             switch mode {
             case .off:
                 break
             case .strict:
-                if !automatic { self?.requestSavedPasscode() }
+                if !automatic { self?.requestSavedPasscode(face) }
             case .macPassword:
-                if !usesFace { allowingMacPassword() }
+                if !face.isOn { allowingMacPassword() }
             }
         })
     }
 
-    func cancel() {
+    private func closePrompt() {
         prompt?.invalidate()
         prompt = nil
+    }
+
+    func cancel() {
+        closePrompt()
         submission = nil
         stopFace()
     }
 
-    private var hasSavedPasscode: Bool {
-        guard #available(macOS 10.15, *), let rootPath else { return false }
-        return StrictTouchId.vault(rootPath).exists
-    }
-
-    private func requestSavedPasscode() {
-        guard #available(macOS 10.15, *), let rootPath, prompt == nil, model.face == nil, !model.isVerifying, !model.isShowingRecovery else { return }
-        let vault = StrictTouchId.vault(rootPath)
-        guard vault.exists else {
+    private func requestSavedPasscode(_ face: FaceGuard) {
+        guard prompt == nil, model.face == nil, !model.isVerifying, !model.isShowingRecovery else { return }
+        guard tools.hasFinger() else {
             askForPasscode()
             return
         }
         let context = StrictTouchId.context()
         prompt = context
-        StrictTouchId.read(vault, context: context, reason: L.passcode.unlockTouchIdReason) { [weak self] result in
+        if face.isOn, !face.asksToTurn, !isFaceBlocked, !tools.isLidClosed() { startLook(face, isEarly: true) }
+        tools.readFinger(context) { [weak self] result in
             guard let self, self.prompt === context else { return }
             self.prompt = nil
+            if case .failure = result { self.dropLook() }
             switch result {
             case let .success(passcode):
                 self.fingerRead(passcode)
@@ -241,8 +262,10 @@ final class BiometricUnlock {
     private func advance(_ submit: @escaping () -> Void) {
         store?.update({ ($0.touchId == .strict, $0.face) }, completion: { [weak self] usesTouchId, face in
             guard let self else { return }
-            let rule = UnlockRule(usesTouchId: usesTouchId, usesFace: face.isOn, isLidClosed: face.isOn && self.tools.isLidClosed(), isFaceBlocked: self.isFaceBlocked)
-            switch rule.next(finger: self.keys.read != nil, passcode: self.keys.typed != nil) {
+            let step = UnlockRule(usesTouchId: usesTouchId, usesFace: face.isOn, isLidClosed: face.isOn && self.tools.isLidClosed(), isFaceBlocked: self.isFaceBlocked).next(finger: self.keys.read != nil, passcode: self.keys.typed != nil)
+            if step != .face { self.dropLook() }
+            if step != .finger { self.closePrompt() }
+            switch step {
             case .open:
                 self.open(submit)
             case .face:
@@ -266,41 +289,88 @@ final class BiometricUnlock {
         }
     }
 
-    private func lookAtFace(_ face: FaceGuard, miss: String?, _ submit: @escaping () -> Void) {
-        look += 1
-        let current = look
-        model.notice = nil
-        model.face = FacePrompt(miss: miss)
-        tools.look(model.coldStart ? .launch : .lock, face, { [weak self] prompt in
-            guard let self, self.look == current else { return }
-            var prompt = prompt
-            prompt.miss = miss
-            self.model.face = prompt
-        }, { [weak self] sighting in
-            guard let self, self.look == current else { return }
-            switch sighting {
-            case .user:
-                self.model.face = nil
-                self.hasPassedFace = true
-                self.open(submit)
-                return
-            case .blind:
-                self.isFaceBlocked = true
-            default:
-                self.misses += 1
-                self.isFaceBlocked = self.misses >= Self.mostMisses
-            }
-            if self.isFaceBlocked {
-                self.model.face = nil
-                self.advance(submit)
-            } else {
-                self.lookAtFace(face, miss: sighting.rawValue, submit)
-            }
+    @discardableResult
+    private func startLook(_ face: FaceGuard, isEarly: Bool) -> Look {
+        dropLook()
+        let look = Look(isEarly: isEarly)
+        self.look = look
+        tools.look(model.coldStart ? .launch : .lock, face, isEarly, { prompt in
+            look.prompt = prompt
+            look.onChange()
+        }, { [tools] sighting in
+            look.seen = (sighting, tools.now())
+            look.onChange()
         })
+        return look
+    }
+
+    private func dropLook() {
+        guard look != nil else { return }
+        look = nil
+        tools.stopLooking()
+    }
+
+    private func takeEarlyLook() -> Look? {
+        guard let look, look.isEarly else { return nil }
+        if let seen = look.seen, !Self.isCertain(seen.sighting) || tools.now() - seen.at > Self.earlyLookLasts {
+            dropLook()
+            return nil
+        }
+        tools.keepHeldLook()
+        return look
+    }
+
+    private static func isCertain(_ sighting: FaceSighting) -> Bool {
+        switch sighting {
+        case .user, .stranger, .fake: return true
+        case .nobody, .unclear, .dark, .blind: return false
+        }
+    }
+
+    private func lookAtFace(_ face: FaceGuard, miss: String?, _ submit: @escaping () -> Void) {
+        model.notice = nil
+        let look = takeEarlyLook() ?? startLook(face, isEarly: false)
+        look.onChange = { [weak self, weak look] in
+            guard let self, let look, self.look === look else { return }
+            if let seen = look.seen {
+                self.look = nil
+                if look.isEarly, !Self.isCertain(seen.sighting) {
+                    self.lookAtFace(face, miss: miss, submit)
+                } else {
+                    self.judge(seen.sighting, face, submit)
+                }
+            } else {
+                var prompt = look.prompt
+                prompt.miss = miss
+                self.model.face = prompt
+            }
+        }
+        look.onChange()
+    }
+
+    private func judge(_ sighting: FaceSighting, _ face: FaceGuard, _ submit: @escaping () -> Void) {
+        if sighting == .user {
+            model.face = nil
+            hasPassedFace = true
+            open(submit)
+            return
+        }
+        if Self.isCertain(sighting) || (face.asksToTurn && sighting != .blind) {
+            misses += 1
+            isFaceBlocked = misses >= Self.mostMisses
+        } else {
+            isFaceBlocked = true
+        }
+        if isFaceBlocked {
+            model.face = nil
+            advance(submit)
+        } else {
+            lookAtFace(face, miss: sighting.rawValue, submit)
+        }
     }
 
     private func stopFace() {
-        look += 1
+        look = nil
         tools.stopLooking()
         keys = Keys()
         model.face = nil

@@ -166,8 +166,8 @@ final class PasscodeLockFlowTests: XCTestCase {
         XCTAssertTrue(lock.contains("laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: L.passcode.unlockTouchIdReason)"))
         XCTAssertEqual(lock.components(separatedBy: "callTouchIdAllowingMacPassword(").count, 4)
         let unlock = try source("packages/PasscodeUI/Sources/PasscodeUI/BiometricUnlock.swift")
-        XCTAssertTrue(unlock.contains("case .strict:\n                if !automatic { self?.requestSavedPasscode() }"))
-        XCTAssertTrue(unlock.contains("case .macPassword:\n                if !usesFace { allowingMacPassword() }"))
+        XCTAssertTrue(unlock.contains("case .strict:\n                if !automatic { self?.requestSavedPasscode(face) }"))
+        XCTAssertTrue(unlock.contains("case .macPassword:\n                if !face.isOn { allowingMacPassword() }"))
         for file in ["BiometricUnlock", "StrictTouchId", "BiometricPasscodeVault", "ColdStartLock"] {
             let code = try source("packages/PasscodeUI/Sources/PasscodeUI/\(file).swift")
             XCTAssertFalse(code.contains(".deviceOwnerAuthentication,"), file)

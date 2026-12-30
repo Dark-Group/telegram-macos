@@ -572,7 +572,7 @@ internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, prima
     if let value = secondary?.table[key, asciiHash], !value.isEmpty {
         return value
     }
-    if key.hasPrefix("Assistant."), let value = pluginLocalizationBundles[String(primary.languageCode.lowercased().prefix(2))]?.localizedString(forKey: key, value: "", table: nil), !value.isEmpty { return value } // ASSISTANT-HOOK
+    if key.hasPrefix("Assistant.") || key.hasPrefix("Passcode"), let value = pluginLocalizationBundles[String(primary.languageCode.lowercased().prefix(2))]?.localizedString(forKey: key, value: "", table: nil), !value.isEmpty, value != key { return value } // ASSISTANT-HOOK
     let resolved = resolveEnglish(key, asciiHash: asciiHash)
     if returnNilIfMissing && resolved == key {
         return nil
