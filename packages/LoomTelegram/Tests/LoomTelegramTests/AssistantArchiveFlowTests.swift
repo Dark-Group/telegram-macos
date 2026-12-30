@@ -88,11 +88,13 @@ final class AssistantArchiveFlowTests: XCTestCase {
         pump(runtime)
     }
 
-    private func side(_ parts: [(String, Bool)], media: [(String, String)] = []) -> Value {
-        return .record([
-            "parts": .list(parts.map { .record(["text": .string($0.0), "changed": .bool($0.1)]) }),
-            "media": .list(media.map { .record(["kind": .string($0.0), "name": .string($0.1)]) }),
-        ])
+    private func side(_ parts: [(String, Bool)], media: [Value] = []) -> Value {
+        return .record(["parts": .list(parts.map { .record(["text": .string($0.0), "changed": .bool($0.1)]) }), "media": .list(media)])
+    }
+
+    private func photo(_ id: String, image: String = "", small: Bool = false, kind: String = "photo", name: String = "") -> Value {
+        let size = image == "" ? 0 : 1_000
+        return .record(["kind": .string(kind), "name": .string(name), "id": .string(id), "image": .string(image), "width": .int(size), "height": .int(size / 2), "small": .bool(small)])
     }
 
     private func row(_ id: Int, kind: String, at: Int = 1_000, author: String = "Ann", incoming: Bool = true, before: Value? = nil, after: Value? = nil, important: Bool = false) -> Value {
@@ -135,6 +137,64 @@ final class AssistantArchiveFlowTests: XCTestCase {
         XCTAssertEqual(shown.filter { $0 == "Assistant.Archive.Before" }.count, 2)
         XCTAssertEqual(shown.filter { $0 == "Assistant.Archive.After" }.count, 1)
         XCTAssertTrue(shown.contains("Assistant.Archive.You"))
+    }
+
+    private func pictures(_ runtime: LoomRuntime) -> [Element] {
+        return elements(runtime) { $0.style.id.hasPrefix("photo-") }
+    }
+
+    func testASavedPhotoIsShownAndOpens() throws {
+        let h = Harness()
+        let runtime = try open("assistant.archive", h)
+        h.sources["records"]?(page([
+            row(1, kind: "deleted", before: side([], media: [photo("a", image: "media:1")])),
+            row(2, kind: "missing", before: side([], media: [photo("b", image: "media:2", small: true)])),
+            row(3, kind: "deleted", before: side([], media: [photo("c", image: "media:3", kind: "file", name: "contract.jpg")])),
+        ]))
+        XCTAssertEqual(pictures(runtime).map(\.style.image), ["media:1", "media:2", "media:3"])
+        XCTAssertEqual(pictures(runtime).first.map { [$0.style.width, $0.style.height] }, [280, 140])
+        XCTAssertEqual(texts(runtime).filter { $0 == "Assistant.Archive.PhotoSmall" }.count, 1)
+        XCTAssertTrue(texts(runtime).contains("contract.jpg"))
+        XCTAssertFalse(texts(runtime).contains("Assistant.Archive.PhotoNotSaved"))
+        try tap(runtime, "photo-media:1")
+        XCTAssertEqual(h.calls.count, 1)
+        XCTAssertTrue(h.calls[0].hasPrefix("open assistant.photo"))
+    }
+
+    func testAPhotoWithoutAPictureSaysSo() throws {
+        let h = Harness()
+        let runtime = try open("assistant.archive", h)
+        h.sources["records"]?(page([row(1, kind: "deleted", before: side([], media: [photo("")]))]))
+        XCTAssertTrue(texts(runtime).contains("Assistant.Archive.PhotoNotSaved"))
+        XCTAssertEqual(pictures(runtime).count, 0)
+    }
+
+    func testBothPhotosOfAReplacementAreShownAndAnUntouchedOneIsOnlyNamed() throws {
+        let h = Harness()
+        let runtime = try open("assistant.archive", h)
+        h.sources["records"]?(page([row(1, kind: "edited", before: side([], media: [photo("a", image: "media:old")]), after: side([], media: [photo("b", image: "media:new")]))]))
+        XCTAssertEqual(pictures(runtime).map(\.style.image), ["media:old", "media:new"])
+        h.sources["records"]?(page([row(1, kind: "edited", before: side([], media: [photo("a")]), after: side([], media: [photo("b", image: "media:new")]))]))
+        XCTAssertEqual(pictures(runtime).map(\.style.image), ["media:new"])
+        XCTAssertTrue(texts(runtime).contains("Assistant.Archive.PhotoNotSaved"))
+        for before in ["a", ""] {
+            h.sources["records"]?(page([row(1, kind: "edited", before: side([("x", true)], media: [photo(before)]), after: side([("y", true)], media: [photo("a", image: "media:same")]))]))
+            XCTAssertEqual(pictures(runtime).count, 0, "the caption changed, not the photo")
+            XCTAssertFalse(texts(runtime).contains("Assistant.Archive.PhotoNotSaved"))
+            XCTAssertEqual(texts(runtime).filter { $0 == "Chat.List.Photo" }.count, 2)
+        }
+    }
+
+    func testThePhotoFitsTheWindowAndClosesOnAClick() throws {
+        let h = Harness()
+        var closed = 0
+        h.libraries.implementAction("ui.done") { _, _ in closed += 1 }
+        let runtime = try open("assistant.photo", h, state: ["photo": photo("a", image: "media:1", small: true), "viewportWidth": .int(580), "viewportHeight": .int(1_080)])
+        let picture = try XCTUnwrap(elements(runtime) { $0.style.id == "picture" }.first)
+        XCTAssertEqual([picture.style.width, picture.style.height], [500, 250])
+        XCTAssertTrue(texts(runtime).contains("Assistant.Archive.PhotoSmall"))
+        try tap(runtime, "close")
+        XCTAssertEqual(closed, 1)
     }
 
     func testFilterAndSearchAskForOtherRecords() throws {

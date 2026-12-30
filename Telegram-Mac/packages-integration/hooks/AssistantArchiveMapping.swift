@@ -47,7 +47,15 @@ struct ArchiveBatch {
     let account: PeerId
     let change: AssistantMessageHook.Change
     let messages: [Message]
-    let spentInTransaction: Double
+    var knownRules: [PeerId: ArchiveChatRules] = [:]
+    var spentInTransaction = 0.0
+    var secured: [SecuredPhoto]?
+
+    struct SecuredPhoto {
+        let message: MessageId
+        let photo: ArchiveFoundPhoto
+        let link: URL
+    }
 
     struct Item {
         let candidate: ArchiveCandidate
@@ -110,8 +118,10 @@ struct ArchiveCheck {
 
     private let chats: [Int64: Chat]
     private let stored: [ArchivedMessage.ID: Message]
+    private let mediaBox: MediaBox?
 
-    init(_ transaction: Transaction, _ events: [ArchiveEvent]) {
+    init(_ transaction: Transaction, _ events: [ArchiveEvent], mediaBox: MediaBox? = nil) {
+        self.mediaBox = mediaBox
         chats = Dictionary(uniqueKeysWithValues: Set(events.map(\.message.id.chat)).map { id in
             let chat = PeerId(id)
             let peer = transaction.getPeer(chat)
@@ -130,7 +140,9 @@ struct ArchiveCheck {
             guard let chat = chats[event.message.id.chat], !chat.isProtected, hiddenChats.isDisjoint(with: chat.related) else { return nil }
             let message = stored[event.message.id]
             guard message?.isCopyProtected() != true else { return nil }
-            return event.outcome(stored: message.map(\.archivedContent)).map { ArchiveEntry(event: event, outcome: $0) }
+            var outcome = event.outcome(stored: message.map(\.archivedContent))
+            if let message, case let .edited(content) = outcome { outcome = .edited(message.withChatPhotos(content, mediaBox)) }
+            return outcome.map { ArchiveEntry(event: event, outcome: $0) }
         }
     }
 }
@@ -197,6 +209,160 @@ extension ArchiveBatch {
     }
 }
 
+struct ArchiveChatPhoto {
+    let message: MessageId
+    let place: Int
+
+    var name: String { "chat_\(message.peerId.toInt64())_\(message.id)_\(place)" }
+
+    init(message: MessageId, place: Int) {
+        self.message = message
+        self.place = place
+    }
+
+    init?(_ name: String) {
+        let parts = name.split(separator: "_")
+        guard parts.count == 4, parts[0] == "chat", let chat = Int64(parts[1]), let id = Int32(parts[2]), let place = Int(parts[3]) else { return nil }
+        self.init(message: MessageId(peerId: PeerId(chat), namespace: Namespaces.Message.Cloud, id: id), place: place)
+    }
+
+    func find(_ transaction: Transaction) -> (message: Message, image: TelegramMediaImage)? {
+        guard let message = transaction.getMessage(message) else { return nil }
+        let media = message.effectiveMedia.filter { $0.archived != nil }
+        guard media.indices.contains(place), let image = media[place] as? TelegramMediaImage else { return nil }
+        return (message, image)
+    }
+}
+
+private extension Message {
+    func withChatPhotos(_ content: ArchiveEvent.Content, _ mediaBox: MediaBox?) -> ArchiveEvent.Content {
+        var content = content
+        for (place, media) in effectiveMedia.filter({ $0.archived != nil }).enumerated() {
+            guard let image = media as? TelegramMediaImage, let size = largestImageRepresentation(image.representations)?.dimensions,
+                  let index = content.media.firstIndex(where: { $0.photo == nil && $0.id != nil && $0.id == media.archived?.id }) else { continue }
+            let isSmall = mediaBox.map { archivePhotos(in: $0).first { $0.place == place }?.isSmall != false } ?? false
+            content.media[index].photo = ArchivedPhoto(file: ArchiveChatPhoto(message: id, place: place).name, width: Int(size.width), height: Int(size.height), isSmall: isSmall)
+        }
+        return content
+    }
+}
+
+struct ArchiveFoundPhoto {
+    static let mostBytes: Int64 = 10 * 1024 * 1024
+    static let fileTypes: Set<String> = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif", "image/tiff", "image/gif"]
+
+    let place: Int
+    let size: PixelDimensions
+    let isSmall: Bool
+    let path: String
+    let previewBytes: Int64?
+
+    func read(_ mediaBox: MediaBox, path other: String? = nil) -> Data? {
+        guard case let .reader(reader) = mediaBox.contentReader(path: other ?? path) else { return nil }
+        let count = previewBytes ?? reader.contentSize
+        guard count > 0, count <= Self.mostBytes, count <= reader.contentSize else { return nil }
+        return previewBytes == nil ? reader.readAll() : reader.readData(offset: 0, count: Int(count))
+    }
+
+    func source(_ load: @escaping () -> Data?) -> ArchivePhotoSource {
+        return ArchivePhotoSource(place: place, width: Int(size.width), height: Int(size.height), isSmall: isSmall, load: load)
+    }
+}
+
+extension Message {
+    var hasArchivePhotos: Bool {
+        return effectiveMedia.contains { $0.isArchivePhoto }
+    }
+
+    func archivePhotos(in mediaBox: MediaBox) -> [ArchiveFoundPhoto] {
+        return effectiveMedia.filter { $0.archived != nil }.enumerated().compactMap { place, media in
+            guard media.isArchivePhoto else { return nil }
+            func find(_ sizes: [TelegramMediaImageRepresentation], full: Int64) -> ArchiveFoundPhoto? {
+                for photo in sizes.sorted(by: { $0.dimensions.area > $1.dimensions.area }) {
+                    let paths = mediaBox.storePathsForId(photo.resource.id)
+                    if FileManager.default.fileExists(atPath: paths.complete) {
+                        return .init(place: place, size: photo.dimensions, isSmall: photo.dimensions.area < full, path: paths.complete, previewBytes: nil)
+                    }
+                    let whole = Int64(photo.progressiveSizes.last ?? 0)
+                    if let ready = photo.progressiveSizes.reversed().map(Int64.init).first(where: { $0 > 0 && mediaBox.internal_resourceDataIsCached(id: photo.resource.id, size: whole, in: 0 ..< $0) }) {
+                        return .init(place: place, size: photo.dimensions, isSmall: true, path: paths.partial, previewBytes: ready)
+                    }
+                }
+                return nil
+            }
+            if let image = media as? TelegramMediaImage {
+                return find(image.representations, full: image.representationForDisplayAtSize(PixelDimensions(width: 1280, height: 1280))?.dimensions.area ?? 0)
+            }
+            guard let file = media as? TelegramMediaFile else { return nil }
+            let path = mediaBox.storePathsForId(file.resource.id).complete
+            if (file.size ?? .max) <= ArchiveFoundPhoto.mostBytes, FileManager.default.fileExists(atPath: path) {
+                return .init(place: place, size: file.dimensions ?? largestImageRepresentation(file.previewRepresentations)?.dimensions ?? PixelDimensions(width: 0, height: 0), isSmall: false, path: path, previewBytes: nil)
+            }
+            return find(file.previewRepresentations, full: .max)
+        }
+    }
+}
+
+private extension PixelDimensions {
+    var area: Int64 { Int64(width) * Int64(height) }
+}
+
+extension ArchiveBatch {
+    static func offer(_ transaction: Transaction, _ mediaBox: MediaBox?, _ change: AssistantMessageHook.Change, _ messages: [Message], folder: URL, to queue: Queue, deliver: @escaping (ArchiveBatch) -> Void) {
+        let began = CFAbsoluteTimeGetCurrent()
+        guard let account = (transaction.getState() as? AuthorizedAccountState)?.peerId else { return }
+        var batch = ArchiveBatch(account: account, change: change, messages: messages)
+        guard let mediaBox, messages.contains(where: \.hasArchivePhotos) else {
+            batch.spentInTransaction = CFAbsoluteTimeGetCurrent() - began
+            return queue.async { deliver(batch) }
+        }
+        for chat in Set(messages.map(\.id.peerId)) {
+            batch.knownRules[chat] = ArchiveChatRules(transaction.getPeerCachedData(peerId: chat))
+        }
+        batch.spentInTransaction = CFAbsoluteTimeGetCurrent() - began
+        mediaBox.dataQueue.async { [batch] in
+            let secured = batch.securingPhotos(in: mediaBox, folder: folder)
+            queue.async { deliver(secured) }
+        }
+    }
+
+    private func securingPhotos(in mediaBox: MediaBox, folder: URL) -> ArchiveBatch {
+        let withPhotos = ArchiveBatch(account: account, change: change, messages: messages.filter(\.hasArchivePhotos)).candidates()
+        let allowed = Set(withPhotos.filter { [nil, .unknownSettings].contains($0.checked(knownRules[$0.chat], hiddenChats: []).skip) }.map(\.candidate.message.id.message))
+        var result = self
+        result.secured = messages.filter { $0.hasArchivePhotos && allowed.contains($0.id.id) }.flatMap { message in
+            message.archivePhotos(in: mediaBox).compactMap { photo -> SecuredPhoto? in
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                let link = folder.appendingPathComponent(UUID().uuidString)
+                guard (try? FileManager.default.linkItem(atPath: photo.path, toPath: link.path)) != nil else { return nil }
+                return SecuredPhoto(message: message.id, photo: photo, link: link)
+            }
+        }
+        return result
+    }
+
+    func photos(in mediaBox: MediaBox) -> [ArchivedMessage.ID: [ArchivePhotoSource]] {
+        func id(_ message: MessageId) -> ArchivedMessage.ID { .init(account: account.toInt64(), chat: message.peerId.toInt64(), message: message.id) }
+        if let secured {
+            return Dictionary(grouping: secured) { id($0.message) }.mapValues { photos in
+                photos.map { secured in secured.photo.source { secured.photo.read(mediaBox, path: secured.link.path) } }
+            }
+        }
+        guard case let .edited(updated) = change else { return [:] }
+        let kept = Set(archiveMedia(updated.media, updated.attributes).compactMap(\.archiveId))
+        return Dictionary(uniqueKeysWithValues: messages.map { message in
+            let media = message.effectiveMedia.filter { $0.archived != nil }
+            return (id(message.id), message.archivePhotos(in: mediaBox).filter { photo in media[photo.place].archiveId.map(kept.contains) != true }.map { photo in photo.source { photo.read(mediaBox) } })
+        })
+    }
+
+    func removeLinks() {
+        for link in secured?.map(\.link) ?? [] {
+            try? FileManager.default.removeItem(at: link)
+        }
+    }
+}
+
 extension Message {
     var archivedContent: ArchiveEvent.Content {
         return .init(text: archiveText(text, attributes) { $0.fullInstantPage ?? $0.instantPage }, media: effectiveMedia.compactMap(\.archived))
@@ -243,7 +409,7 @@ private extension Media {
     var archived: ArchivedMedia? {
         switch self {
         case is TelegramMediaWebpage, is TelegramMediaAction: return nil
-        case is TelegramMediaImage: return ArchivedMedia(kind: .photo)
+        case let image as TelegramMediaImage: return ArchivedMedia(kind: .photo, id: "\(image.imageId.namespace) \(image.imageId.id)")
         case let file as TelegramMediaFile: return file.archivedFile
         case is TelegramMediaContact: return ArchivedMedia(kind: .contact)
         case is TelegramMediaMap: return ArchivedMedia(kind: .location)
@@ -252,6 +418,12 @@ private extension Media {
         case is TelegramMediaStory: return ArchivedMedia(kind: .story)
         default: return ArchivedMedia(kind: .other)
         }
+    }
+
+    var isArchivePhoto: Bool {
+        if self is TelegramMediaImage { return true }
+        guard let file = self as? TelegramMediaFile else { return false }
+        return file.archivedFile.kind == .file && ArchiveFoundPhoto.fileTypes.contains(file.mimeType.lowercased())
     }
 
     var archiveId: String? {
@@ -283,6 +455,6 @@ private extension TelegramMediaFile {
         } else {
             kind = .file
         }
-        return ArchivedMedia(kind: kind, name: fileName)
+        return ArchivedMedia(kind: kind, name: fileName, id: "\(fileId.namespace) \(fileId.id)")
     }
 }

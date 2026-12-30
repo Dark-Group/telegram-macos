@@ -22,7 +22,7 @@ final class AssistantArchiveMappingTests: StateSyncTestCase {
     }
 
     private func item(_ message: Message, _ change: AssistantMessageHook.Change = .deleted) throws -> ArchiveBatch.Item {
-        return try XCTUnwrap(ArchiveBatch(account: StateSyncFixture.accountPeerId, change: change, messages: [message], spentInTransaction: 0).candidates().first)
+        return try XCTUnwrap(ArchiveBatch(account: StateSyncFixture.accountPeerId, change: change, messages: [message]).candidates().first)
     }
 
     private func skip(_ message: Message, _ change: AssistantMessageHook.Change = .deleted, rules: ArchiveChatRules? = nil, hidden: Set<PeerId> = []) throws -> ArchiveSkip? {
@@ -72,7 +72,8 @@ final class AssistantArchiveMappingTests: StateSyncTestCase {
         ]
         for (media, expected) in cases {
             let candidate = try item(try stored([media])).candidate
-            XCTAssertEqual(candidate.message.media, expected.map { [$0] } ?? [], "\(type(of: media))")
+            XCTAssertEqual(candidate.message.media.map { ArchivedMedia(kind: $0.kind, name: $0.name) }, expected.map { [$0] } ?? [], "\(type(of: media))")
+            XCTAssertEqual(candidate.message.media.first?.id != nil, media is TelegramMediaImage || media is TelegramMediaFile, "\(type(of: media))")
             XCTAssertEqual(candidate.content.mediaIds.count, expected == nil ? 0 : 1, "\(type(of: media))")
         }
     }

@@ -18,7 +18,7 @@ final class AssistantHookTests: StateSyncTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        AssistantMessageHook.observer = { [seen] transaction, change, messages in
+        AssistantMessageHook.observer = { [seen] transaction, _, change, messages in
             _ = seen.modify { current in
                 current + messages.map { message in
                     switch change {

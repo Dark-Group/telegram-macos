@@ -19,6 +19,8 @@ enum L {
         static var archiveOff: String { Localization.translate(key: "Assistant.Archive.Off", hash: 0x906d8ad354be66b6) }
         static var archiveOneChat: String { Localization.translate(key: "Assistant.Archive.OneChat", hash: 0x9d7defc0b4ea785e) }
         static func archivePause(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Assistant.Archive.Pause", hash: 0x603505043bf09a44, [p1, p2]) }
+        static var archivePhotoNotSaved: String { Localization.translate(key: "Assistant.Archive.PhotoNotSaved", hash: 0x2cb9ebb80f9e09e0) }
+        static var archivePhotoSmall: String { Localization.translate(key: "Assistant.Archive.PhotoSmall", hash: 0xb2bfd1e3e3da5027) }
         static var archiveProof: String { Localization.translate(key: "Assistant.Archive.Proof", hash: 0xa411ae7424d17880) }
         static var archiveSearch: String { Localization.translate(key: "Assistant.Archive.Search", hash: 0x8ad0560dc3179349) }
         static func archiveSent(_ p1: String) -> String { Localization.translate(key: "Assistant.Archive.Sent", hash: 0x11ea4d9b2d22cbac, [p1]) }
@@ -65,6 +67,10 @@ enum L {
     enum inputAttach {
         static var popoverFile: String { Localization.translate(key: "InputAttach.Popover.File", hash: 0x6c75544c32862edc) }
         static var popoverPoll: String { Localization.translate(key: "InputAttach.Popover.Poll", hash: 0x355fdfdedebe9578) }
+    }
+
+    enum navigation {
+        static var close: String { Localization.translate(key: "Navigation.Close", hash: 0x0f8046ea7253d2de) }
     }
 
     enum newTodo {

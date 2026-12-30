@@ -15,6 +15,7 @@
   "AssistantUI -> HiddenChatHooks": "Keeps the names of hidden chats out of the list of chosen chats.",
   "AssistantUI -> LocalAnimations": "Icon of the menu item that opens the archive.",
   "AssistantUI -> SelectPeersUI": "Picks the chats that are saved.",
+  "AssistantUI -> TelegramMediaImages": "Shows the saved photos through the isolated image decoder.",
   "AuthUI -> FilePanelHooks": "Calls the app's file panels or uses their supported file extensions.",
   "AuthUI -> PeerAvatarHooks": "Uses the shared peer avatar source or its image names.",
   "AuthUI -> PhoneInputComponents": "Hosts the native phone fields in sign-in and creates them for the Passport hook.",

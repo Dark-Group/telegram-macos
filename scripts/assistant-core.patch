@@ -1,6 +1,6 @@
 diff --git a/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift b/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift
 new file mode 100644
-index 0000000..56e2d9a
+index 0000000..261c205
 --- /dev/null
 +++ b/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift
 @@ -0,0 +1,33 @@
@@ -14,7 +14,7 @@ index 0000000..56e2d9a
 +        case edited(StoreMessage)
 +    }
 +
-+    public typealias Observer = (Transaction, Change, [Message]) -> Void
++    public typealias Observer = (Transaction, MediaBox?, Change, [Message]) -> Void
 +
 +    private static let current = Atomic<Observer?>(value: nil)
 +
@@ -23,22 +23,22 @@ index 0000000..56e2d9a
 +        set { _ = current.swap(newValue) }
 +    }
 +
-+    static func willDelete(_ ids: @autoclosure () -> [MessageId], as change: Change = .deleted, transaction: Transaction) {
++    static func willDelete(_ ids: @autoclosure () -> [MessageId], as change: Change = .deleted, transaction: Transaction, mediaBox: MediaBox) {
 +        guard let observer = self.observer else {
 +            return
 +        }
 +        let messages = ids().compactMap { transaction.getMessage($0) }
 +        if !messages.isEmpty {
-+            observer(transaction, change, messages)
++            observer(transaction, mediaBox, change, messages)
 +        }
 +    }
 +
 +    static func willEdit(_ message: Message, to updated: StoreMessage, transaction: Transaction) {
-+        self.observer?(transaction, .edited(updated), [message])
++        self.observer?(transaction, nil, .edited(updated), [message])
 +    }
 +}
 diff --git a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
-index 40a0f73..a3cfc13 100644
+index 40a0f73..37f3f17 100644
 --- a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
 +++ b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
 @@ -1453,6 +1453,7 @@ private func syncCoreHistoryValidationStoreAnswer(transaction: Transaction, stor
@@ -53,31 +53,31 @@ index 40a0f73..a3cfc13 100644
              }
              for id in box.absent where !box.answerIds.contains(id) && transaction.messageExists(id: id) {
                  // The server no longer has it, whatever the view's tag (I-1: untagging it kept a ghost, stamped).
-+                AssistantMessageHook.willDelete([id], as: .missing, transaction: transaction) // ASSISTANT-HOOK
++                AssistantMessageHook.willDelete([id], as: .missing, transaction: transaction, mediaBox: postbox.mediaBox) // ASSISTANT-HOOK
                  _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
                  Logger.shared.log("HistoryValidation", "deleting message \(id) in \(id.peerId)")
              }
 diff --git a/submodules/TelegramCore/Sources/State/StoredMessageConfirmation.swift b/submodules/TelegramCore/Sources/State/StoredMessageConfirmation.swift
-index 4f072ed..af3a49a 100644
+index 4f072ed..9fc13d9 100644
 --- a/submodules/TelegramCore/Sources/State/StoredMessageConfirmation.swift
 +++ b/submodules/TelegramCore/Sources/State/StoredMessageConfirmation.swift
 @@ -269,6 +269,7 @@ func confirmStoredMessagesOnce(accountPeerId: PeerId, postbox: Postbox, source:
  /// Returns the ids it deleted: the private-chat and basic-group ones, then the channel ones, each in the order given.
  @discardableResult
  func deleteStoredMessagesAsReceivedDeletion(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId]) -> [MessageId] {
-+    AssistantMessageHook.willDelete(ids, as: .missing, transaction: transaction) // ASSISTANT-HOOK
++    AssistantMessageHook.willDelete(ids, as: .missing, transaction: transaction, mediaBox: mediaBox) // ASSISTANT-HOOK
      var regularIds: [MessageId] = []
      var channelIds: [MessageId] = []
      for id in ids {
 diff --git a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
-index 5244f7b..b2b46de 100644
+index 5244f7b..80d3139 100644
 --- a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
 +++ b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
 @@ -325,6 +325,7 @@ extension ReplayContext {
      }
      
      func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
-+        AssistantMessageHook.willDelete(transaction.messageIdsForGlobalIds(ids), transaction: transaction) // ASSISTANT-HOOK
++        AssistantMessageHook.willDelete(transaction.messageIdsForGlobalIds(ids), transaction: transaction, mediaBox: mediaBox) // ASSISTANT-HOOK
          // An id that names no stored message names no chat: the counters that could count it are forgotten.
          let attributed = transaction.messageIdsForGlobalIds(ids).count
          var resourceIds: [MediaResourceId] = []
@@ -85,7 +85,7 @@ index 5244f7b..b2b46de 100644
      }
      
      func applyDeleteMessages(_ ids: [MessageId]) {
-+        AssistantMessageHook.willDelete(ids, transaction: transaction) // ASSISTANT-HOOK
++        AssistantMessageHook.willDelete(ids, transaction: transaction, mediaBox: mediaBox) // ASSISTANT-HOOK
          _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
              self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
          })

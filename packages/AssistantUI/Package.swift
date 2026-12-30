@@ -6,6 +6,7 @@ let deps: [(String, String)] = [
     ("AssistantKit", "../AssistantKit"),
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("HiddenChatHooks", "../HiddenChatHooks"),
     ("InputDataUI", "../InputDataUI"),
     ("LocalAnimations", "../LocalAnimations"),

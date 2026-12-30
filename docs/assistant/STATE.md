@@ -1,14 +1,32 @@
 # State
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
-**Now:** S4 (archive window) is built on the branch `s4-archive-window` and tested, also in the user's own Messenger with a message deleted on the phone. S1, L1 to L3, S2 and S3 are merged into `main`. Saving is on in the user's Messenger since 2026-12-29, 21:20.
+**Now:** S5, part A (deleted photos are saved) is built on the branch `s5-photos-chat-marks`, tested, and installed in the user's own Messenger since 2026-12-30, 09:58. Part B (marks inside the chat) is in work. S1, L1 to L3, S2, S3 and S4 are merged into `main`. Saving is on in the user's Messenger since 2026-12-29, 21:20.
 
 L3 (lock with the face check, blur, presence): the lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use.
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** S5. Before it, ask the user whether deleted photos themselves should be saved: the archive keeps only their kind and file name. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+**Next:** S5, part B, then S6. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## S5, part A: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/AssistantKit`: photo files, wrong key, retention, limit, lost files, a photo that cannot be stored, an archive written by S4 | 56 of 56 |
+| `scripts/assistant-core-tests`: the photo is readable after Telegram removed its file, every deletion path, replaced photos, partly downloaded photos, everything that is never saved | 31 of 31 on the new sync path, 30 of 30 on the old one (one does not apply there) |
+| Screen tests of the archive with photos, `AssistantArchiveFlowTests` | 14 of 14 (from a temporary package, see Known limits) |
+| 1,000 deleted photos at once: our part of Telegram's transaction | 0.2 ms; making the links takes 0.3 s on the queue of the media cache |
+| 1,000 photos of 200 KB at once, saving on our own queue, Debug | 0.3 s |
+| Independent review of the code | 11 findings: 10 fixed, of one (a picture that does not open) the main case |
+| In the app, test profile, offline account: two photos and two texts deleted | passed: both photos saved, no link left behind |
+| Photo in the archive page and in full | passed in the dark theme |
+| Light theme, Escape in the full view | **not tested** yet |
+| The user's own Messenger, a photo deleted on the phone | passed on 2026-12-30: it opens in the archive window, no copy was left behind |
+| The archive written by S4, opened by this build in the user's Messenger | passed: it opened and took the new photo |
+
+How to run it with made-up photos: as for S4, plus `MESSENGER_ARCHIVE_DELETE=<seconds>`, which deletes the photos and two texts of the offline account after that time. The folder in `TG_OFFLINE_SEED` needs a `photo.jpg` and a `photo.png`.
 
 ## S4: what is tested
 

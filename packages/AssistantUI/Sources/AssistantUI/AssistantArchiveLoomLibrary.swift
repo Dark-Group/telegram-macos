@@ -9,6 +9,7 @@ import SelectPeersUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramMediaImages
 import TGUIKit
 
 enum AssistantArchiveLoomLibrary {
@@ -126,8 +127,27 @@ enum AssistantArchiveLoomLibrary {
     private static func side(_ parts: [ArchiveDiff.Part], _ media: [ArchivedMedia]) -> Value {
         return .record([
             "parts": .list(parts.filter { !$0.text.isEmpty }.map { .record(["text": .string($0.text), "changed": .bool($0.isChanged)]) }),
-            "media": .list(media.map { .record(["kind": .string($0.kind.rawValue), "name": .string($0.name ?? "")]) }),
+            "media": .list(media.map { item in
+                .record([
+                    "kind": .string(item.kind.rawValue),
+                    "name": .string(item.name ?? ""),
+                    "id": .string(item.id ?? ""),
+                    "image": .string(item.photo.map { LoomMediaImages.name($0.file) } ?? ""),
+                    "width": .int(item.photo?.width ?? 0),
+                    "height": .int(item.photo?.height ?? 0),
+                    "small": .bool(item.photo?.isSmall == true),
+                ])
+            }),
         ])
+    }
+
+    static func pictures(_ context: any AccountContextProtocol, _ hooks: AssistantUIHooks) -> LoomMediaImages {
+        let media = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages, itemForKey: { [weak context] name in
+            context.map { context in
+                .init(media: media, dimensions: nil, usesSharedCache: false, signal: { scale in hooks.picture(context, name, scale) })
+            }
+        })
     }
 }
 

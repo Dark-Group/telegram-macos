@@ -75,6 +75,11 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | S4 | `Telegram.xcodeproj/project.pbxproj` | Nine lines in six places that link `packages/AssistantUI` |
 | S4 | `tools/lint-deps.allow.json` | Three lines: why `AssistantUI` needs its dependencies |
 | S4 (patch) | `TelegramCore/Sources/State/AssistantMessageHook.swift` (our file) | The observer is read and changed under a lock, because the switch now works without a restart |
+| S5 (patch) | `TelegramCore/Sources/State/AssistantMessageHook.swift` (our file) and the four lines with `willDelete` | The media cache is passed to the observer |
+| S5 | `packages/TelegramMediaImages/Sources/TelegramMediaImages/LoomMediaImages.swift` | `localTransformation` can turn a picture the way its file says |
+| S5 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | Description of the media of a record |
+| S5 | `Telegram-Mac/ru.lproj/Localizable.strings`, `Telegram-Mac/en.lproj/Localizable.strings` | Two new keys, two changed ones; all begin with `Assistant.` |
+| S5 | `tools/lint-deps.allow.json` | One line: why `AssistantUI` needs `TelegramMediaImages` |
 
 New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`, and since L3 `FaceGuard.swift`, `FaceSettings.swift`, `FaceWatch.swift`, `FaceHistoryLoomLibrary.swift`, `UnlockRule.swift`, `PrivacyShield.swift`, `PrivacyCover.swift`, `Loom/passcode.shield.loom`, `Loom/settings.face_history.loom`. New in the app: `Telegram-Mac/packages-integration/hooks/PrivacyShieldInstall.swift`, `AssistantHooksInstall.swift` (S2). New packages: `packages/FaceCheck` and `packages/AssistantKit` (S2), both without Telegram imports. New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
 
@@ -82,9 +87,11 @@ New in S3: `Telegram-Mac/packages-integration/hooks/AssistantArchiveMapping.swif
 
 New in S4: `packages/AssistantUI` (the archive window `assistant.archive`, our settings `assistant.settings`, their library and `AssistantUIHooks`, which the app fills in), `packages/PasscodeUI/Sources/PasscodeUI/LockCheck.swift` (the finger or the passcode before a change that makes the protection weaker, now shared by the lock settings and the archive), `packages/LoomTelegram/Tests/LoomTelegramTests/AssistantArchiveFlowTests.swift`; in `packages/AssistantKit` the files `ArchiveEvent.swift`, `ArchiveDiff.swift` and `ArchivePreferences.swift`.
 
+New in S5: `packages/AssistantKit/Sources/AssistantKit/ArchivePhotoFiles.swift`, `packages/AssistantUI/Sources/AssistantUI/Loom/assistant.photo.loom`, `scripts/assistant-core-tests/Tests/AssistantPhotoTests.swift`.
+
 ### The hook in the core
 
-`AssistantMessageHook.observer` is nil unless the switch is on, and then every inserted line is one check for nil. When it is set, it gets the transaction, the kind of change and the messages as they are stored **before** the change. It runs on Telegram's database queue inside the transaction, so it only copies and returns: no waiting, no throwing, no writing to Telegram's database. `AssistantHooksInstall.swift` is its only user.
+`AssistantMessageHook.observer` is nil unless the switch is on, and then every inserted line is one check for nil. When it is set, it gets the transaction, the media cache (for deletions), the kind of change and the messages as they are stored **before** the change. It runs on Telegram's database queue inside the transaction, so it only copies and returns: no waiting, no throwing, no writing to Telegram's database. `AssistantHooksInstall.swift` is its only user.
 
 `deleted` means that Telegram said so. `missing` means that Telegram did not find the message on the server after a long absence. A missing message can come back, so S4 and S5 have to check whether it is stored again before they call it deleted.
 

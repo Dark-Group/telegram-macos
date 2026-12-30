@@ -10,15 +10,29 @@ import TGUIKit
 
 public enum AssistantLoomScreens {
     public static let archive = "assistant.archive"
+    private static let photo = "assistant.photo"
+
+    public static func isProtected(_ screen: String) -> Bool {
+        return screen == archive || screen == photo
+    }
 
     public static func register() {
         LoomScreenRegistry.registerScreen(archive, bundle: .module, requiresAccount: true) { _, arguments in
             guard let context = arguments.context, let hooks = AssistantUIHooks.shared else { return nil }
             let closing = MetaDisposable()
-            return LoomScreenConfiguration(libraries: AssistantArchiveLoomLibrary.make(context: context, hooks: hooks), onClose: { closing.dispose() }, configure: { controller in
+            return LoomScreenConfiguration(libraries: AssistantArchiveLoomLibrary.make(context: context, hooks: hooks), images: AssistantArchiveLoomLibrary.pictures(context, hooks), onClose: { closing.dispose() }, configure: { controller in
                 closing.set((hooks.isLocked() |> filter { $0 } |> deliverOnMainQueue).start(next: { [weak controller] _ in
                     guard let controller, let navigation = controller.navigationController, navigation.controller === controller else { return }
                     navigation.back(animated: false)
+                }))
+            })
+        }
+        LoomScreenRegistry.registerScreen(photo, bundle: .module, requiresAccount: true) { _, arguments in
+            guard let context = arguments.context, let hooks = AssistantUIHooks.shared else { return nil }
+            let closing = MetaDisposable()
+            return LoomScreenConfiguration(images: AssistantArchiveLoomLibrary.pictures(context, hooks), onClose: { closing.dispose() }, configure: { controller in
+                closing.set((hooks.isLocked() |> filter { $0 } |> deliverOnMainQueue).start(next: { [weak controller] _ in
+                    (controller as? ModalViewController)?.close()
                 }))
             })
         }
