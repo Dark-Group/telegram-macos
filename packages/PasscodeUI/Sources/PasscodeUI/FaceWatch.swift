@@ -51,6 +51,8 @@ enum FaceCheckAccess {
 
 @available(macOS 14.0, *)
 final class FaceWatch {
+    private static let cameraCalmsDown = 2.0
+
     private let checker: FaceChecker
     private let journal: FaceJournal
     private let light = FaceLight()
@@ -62,6 +64,9 @@ final class FaceWatch {
     private var quietLook: (FaceEvent, Data?)?
     private var isHeld = false
     private var askedAt = 0.0
+    private var mayLight = true
+    private var isUsingCamera = false
+    private static var usedCameraAt = -Double.infinity
 
     init(rootPath: String) {
         checker = FaceChecker(folder: FaceCheckAccess.modelFolder, vault: FaceCheckAccess.vault(rootPath))
@@ -70,8 +75,9 @@ final class FaceWatch {
         checker.onReport = { [weak self] in self?.finished($0, $1) }
     }
 
-    func look(_ kind: FaceCheckKind, at place: FaceEvent.Place, _ face: FaceGuard, isHeld: Bool = false, prompt: @escaping (FacePrompt) -> Void = { _ in }, completion: @escaping (FaceSighting) -> Void) {
+    func look(_ kind: FaceCheckKind, at place: FaceEvent.Place, _ face: FaceGuard, isHeld: Bool = false, mayLight: Bool = true, prompt: @escaping (FacePrompt) -> Void = { _ in }, completion: @escaping (FaceSighting) -> Void) {
         expect(place, face, isHeld: isHeld, prompt: prompt, completion: completion)
+        self.mayLight = mayLight
         checker.start(.check(kind), seal: face.seal, run: run)
     }
 
@@ -79,6 +85,7 @@ final class FaceWatch {
         self.place = place
         self.isHeld = isHeld
         askedAt = ProcessInfo.processInfo.systemUptime
+        mayLight = true
         keepDays = Int(face.keepDays)
         onPrompt = prompt
         onSighting = completion
@@ -91,6 +98,10 @@ final class FaceWatch {
         askedAt = ProcessInfo.processInfo.systemUptime
         noteQuietLook()
         quietLook = nil
+    }
+
+    var isCameraBusy: Bool {
+        return onSighting == nil && !isUsingCamera && ProcessInfo.processInfo.systemUptime - Self.usedCameraAt > Self.cameraCalmsDown && FaceCamera.isRunningSomewhere
     }
 
     private func forgetHeldLook() {
@@ -109,6 +120,8 @@ final class FaceWatch {
     }
 
     private func changed(_ state: FaceChecker.State) {
+        Self.usedCameraAt = ProcessInfo.processInfo.systemUptime
+        isUsingCamera = state.isRunning
         guard onSighting != nil, state.run == run else { return }
         if state.failure != nil {
             note(FaceEvent(place: place, outcome: .blind), picture: nil)
@@ -116,8 +129,9 @@ final class FaceWatch {
             return
         }
         guard state.isRunning else { return }
-        light.isOn = state.needsLight
-        onPrompt?(FacePrompt(hint: state.hint.rawValue, action: state.action?.rawValue, needsLight: state.needsLight))
+        let needsLight = state.needsLight && mayLight
+        light.isOn = needsLight
+        onPrompt?(FacePrompt(hint: state.hint.rawValue, action: state.action?.rawValue, needsLight: needsLight))
     }
 
     func finished(_ report: FaceChecker.Report, _ picture: Data?) {

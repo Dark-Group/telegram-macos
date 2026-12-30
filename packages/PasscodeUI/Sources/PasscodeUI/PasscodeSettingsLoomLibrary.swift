@@ -1,4 +1,5 @@
 import Cocoa
+import FaceCheck // ASSISTANT-HOOK
 import InAppSettings
 import InputDataUI
 import LocalAuthentication
@@ -25,7 +26,7 @@ enum PasscodeSettingsLoomLibrary {
                 "models": .bool(FaceCheckAccess.hasModels),
                 "on": .bool(face.isOn),
                 "turn": .bool(face.asksToTurn),
-                "blur": .bool(face.blursOnLeave),
+                "away": .int(Int(face.away.rawValue)),
                 "presence": .bool(face.checksPresence),
                 "interval": .int(Int(face.interval)),
                 "lockAfter": .int(Int(face.lockAfter)),

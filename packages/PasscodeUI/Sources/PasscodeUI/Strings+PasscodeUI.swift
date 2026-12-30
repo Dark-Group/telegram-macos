@@ -59,10 +59,11 @@ enum L {
         static var enterPasscodePlaceholder: String { Localization.translate(key: "Passcode.EnterPasscodePlaceholder", hash: 0xcd5a43490eba4231) }
         static var face: String { Localization.translate(key: "Passcode.Face", hash: 0xdbbbaf97a913b59d) }
         static var faceAgain: String { Localization.translate(key: "Passcode.Face.Again", hash: 0x8b4b7ae71a7bc7cf) }
-        static var faceBlur: String { Localization.translate(key: "Passcode.Face.Blur", hash: 0xda4b0e2edbf80452) }
+        static var faceAway: String { Localization.translate(key: "Passcode.Face.Away", hash: 0xa51055128767903b) }
         static var faceChangeReason: String { Localization.translate(key: "Passcode.FaceChangeReason", hash: 0x0ce5759a88e6a6bb) }
         static var faceCounts: String { Localization.translate(key: "Passcode.Face.Counts", hash: 0x1f19073c577bd194) }
         static var faceCountsAll: String { Localization.translate(key: "Passcode.Face.Counts.All", hash: 0x7f25668be674db5d) }
+        static var faceCountsFalse: String { Localization.translate(key: "Passcode.Face.Counts.False", hash: 0x1cbdb53025d0fd00) }
         static func faceCountsLikeness(_ p1: String, _ p2: String, _ p3: String, _ p4: String) -> String { Localization.translate(key: "Passcode.Face.Counts.Likeness", hash: 0x0bc36db561a0adf6, [p1, p2, p3, p4]) }
         static var faceCountsNew: String { Localization.translate(key: "Passcode.Face.Counts.New", hash: 0x7a5fd2cf2e71b140) }
         static var faceCountsStart: String { Localization.translate(key: "Passcode.Face.Counts.Start", hash: 0x2c3156d391a1fe07) }

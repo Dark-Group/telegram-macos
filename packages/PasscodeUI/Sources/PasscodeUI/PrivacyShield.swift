@@ -13,14 +13,16 @@ public struct PrivacyShieldHooks {
     public var lockWindows: () -> [NSWindow]
     public var isUncovered: (NSWindow) -> Bool
     public var hideAssistant: (Bool) -> Void
+    public var cornerRadius: CGFloat
 
-    public init(isLocked: Signal<Bool, NoError>, lock: @escaping () -> Void, isInCall: @escaping () -> Bool, lockWindows: @escaping () -> [NSWindow], isUncovered: @escaping (NSWindow) -> Bool, hideAssistant: @escaping (Bool) -> Void) {
+    public init(isLocked: Signal<Bool, NoError>, lock: @escaping () -> Void, isInCall: @escaping () -> Bool, lockWindows: @escaping () -> [NSWindow], isUncovered: @escaping (NSWindow) -> Bool, hideAssistant: @escaping (Bool) -> Void, cornerRadius: CGFloat) {
         self.isLocked = isLocked
         self.lock = lock
         self.isInCall = isInCall
         self.lockWindows = lockWindows
         self.isUncovered = isUncovered
         self.hideAssistant = hideAssistant
+        self.cornerRadius = cornerRadius
     }
 }
 
@@ -74,7 +76,11 @@ public final class PrivacyShield {
 
     private var around: PresencePolicy.Surroundings {
         let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: ~0) ?? .mouseMoved)
-        return .init(now: Self.now(), idle: idle, isActive: !isAway, isInCall: hooks.isInCall(), isLidClosed: face.isOn && FaceCheckAccess.isLidClosed, hasTouchId: usesTouchId)
+        let looksFromAfar = isAway && face.isOn && face.away == .look
+        return .init(
+            now: Self.now(), idle: idle, isActive: !isAway, isInCall: hooks.isInCall(), isLidClosed: face.isOn && FaceCheckAccess.isLidClosed, hasTouchId: usesTouchId,
+            isSeen: !looksFromAfar || NSApp.windows.contains { isCoverable($0) && $0.occlusionState.contains(.visible) }, isCameraBusy: looksFromAfar && watch.isCameraBusy
+        )
     }
 
     private func change(_ settings: PasscodeGuardSettings, hasPasscode: Bool) {
@@ -83,7 +89,7 @@ public final class PrivacyShield {
         state.hasTouchId = usesTouchId
         let isOn = hasPasscode && face.isOn
         if isOn { listen() } else { silence() }
-        apply(policy.change(.init(isOn: isOn, blursOnLeave: face.blursOnLeave, checksPresence: face.checksPresence, interval: Double(face.interval), lockAfter: Double(face.lockAfter)), around))
+        apply(policy.change(.init(isOn: isOn, away: face.away, checksPresence: face.checksPresence, interval: Double(face.interval), lockAfter: Double(face.lockAfter)), around))
         if isOn, isAway { apply(policy.resign(around)) }
     }
 
@@ -96,7 +102,11 @@ public final class PrivacyShield {
         observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification) { [weak self] _ in
             if !NSApp.isActive { self?.left() }
         }
-        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResizeNotification, NSWindow.didMoveNotification, NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+        observe(NotificationCenter.default, NSWindow.didChangeOcclusionStateNotification) { [weak self] _ in
+            self?.tick()
+            self?.refresh()
+        }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResizeNotification, NSWindow.didMoveNotification, NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
             observe(NotificationCenter.default, name) { [weak self] _ in self?.refresh() }
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .any) { [weak self] event in
@@ -179,13 +189,14 @@ public final class PrivacyShield {
     private func look(_ kind: PresencePolicy.Check) {
         let isReveal = kind == .reveal
         if isReveal { state.show(.checking(FacePrompt())) }
-        watch.look(isReveal ? .quick : .presence, at: isReveal ? .blur : .presence, face, prompt: { [weak self] prompt in
+        let wasBlurred = policy.isBlurred
+        watch.look(isReveal ? .quick : .presence, at: isReveal ? .blur : .presence, face, mayLight: !isAway, prompt: { [weak self] prompt in
             if isReveal { self?.state.show(.checking(prompt)) }
         }, completion: { [weak self] sighting in
             guard let self else { return }
             self.state.lastMiss = sighting == .user ? nil : sighting
             self.apply(self.policy.saw(sighting, self.around))
-            if !isReveal, self.policy.isBlurred { self.watch.noteQuietLook() }
+            if !isReveal, self.policy.isBlurred, !wasBlurred || sighting == .user { self.watch.noteQuietLook() }
         })
     }
 
@@ -235,7 +246,7 @@ public final class PrivacyShield {
         }
         for window in windows {
             let id = ObjectIdentifier(window)
-            let cover = covers[id].flatMap { $0.covered === window ? $0 : nil } ?? PrivacyCover(over: window, state: state)
+            let cover = covers[id].flatMap { $0.covered === window ? $0 : nil } ?? PrivacyCover(over: window, cornerRadius: hooks.cornerRadius, state: state)
             covers[id] = cover
             cover.fit()
         }

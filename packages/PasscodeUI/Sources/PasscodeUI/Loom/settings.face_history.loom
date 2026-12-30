@@ -19,6 +19,7 @@ let sureLikeness = 0.5
 let sureLive = 0.5
 let lowLikeness = 0.6
 let quickWait = 1.5
+let falseWithin = 30
 let kinds = ["user", "short", "unsure", "movement", "fake", "screen", "stranger", "nobody", "dark", "blind", "withoutFace"]
 
 func unclearKind(check) =
@@ -31,6 +32,9 @@ func kind(check) =
     check.outcome == "unclear" ? unclearKind(check) :
     check.outcome == "fake" && check.live >= sureLive ? "screen" : check.outcome
 func counted(place) = data.checks.filter(c => c.date > countFrom && (c.place == place || (place == "lock" && c.place == "launch")))
+func lookBefore(i) = first(slice(data.checks, i + 1, i + 6), c => c.place == "presence")
+func isMistake(check, look) = look != nil && look.outcome != "user" && look.date > countFrom && check.date - look.date <= falseWithin
+func falseBlurs() = count(filter(data.checks, (c, i) => c.outcome == "user" && (c.place == "blur" || c.place == "presence") && isMistake(c, lookBefore(i))))
 func middle(values) = sort(values)[floor(count(values) / 2)]
 
 on fromPicked(id) { countFrom = id == "now" && !isEmpty(data.checks) ? data.checks[0].date : 0 }
@@ -71,6 +75,14 @@ component Counts(place) {
                     RowTitle(text: l10n("Passcode.Face.Outcome." + name))
                     Spacer()
                     RowValue(text: str(count(groups[name])))
+                }
+            }
+            if place == "presence" && falseBlurs() > 0 {
+                RowSeparator()
+                Row(id: "count-presence-mistake") {
+                    RowTitle(text: l10n("Passcode.Face.Counts.False"))
+                    Spacer()
+                    RowValue(text: str(falseBlurs()))
                 }
             }
         }

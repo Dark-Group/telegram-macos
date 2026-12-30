@@ -1,5 +1,6 @@
 import AIAssistantUI
 import AppKit
+import CallVideoLayer
 import PasscodeUI
 import SwiftSignalKit
 
@@ -37,5 +38,5 @@ private func privacyShieldHooks(_ delegate: AppDelegate, _ context: SharedApplic
         return isSystemMenu || calls.contains { $0 === window } || ["PictureInPicture", "CallTransition", "AIFloatingOverlay"].contains(where: kind.contains)
     }, hideAssistant: { isHidden in
         AIFloatingAssistant.isLocked = isHidden
-    })
+    }, cornerRadius: CallWindowTransition.windowCornerRadius)
 }

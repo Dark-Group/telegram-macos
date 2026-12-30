@@ -52,8 +52,8 @@ Chosen by the user:
 | # | Decision |
 |---|---|
 | K1 | The lock opens with the finger **and** the face together |
-| K2 | Presence is checked from time to time. The camera is never on all the time |
-| K3 | Messenger is blurred when it loses focus, and one face check removes the blur |
+| K2 | Presence is checked from time to time. The camera is never on all the time. **Changed by K24:** also while another app is in focus |
+| K3 | Messenger is blurred when it loses focus, and one face check removes the blur. **Replaced by K23**, the choice "Blur at Once" keeps it |
 | K10 | Lid closed, so no camera: the finger alone opens the lock. An open lid with a covered or dark camera still needs the long passcode |
 | K11 | "Log Out and Erase" on the lock screen stays as in stock Telegram, without a finger or passcode. Accepted risk: anyone at the Mac can erase the archive and the secret chats of Messenger. The Telegram account, cloud chats and the official app are not affected |
 | K12 | Order: L1, then L2 and L3 at once, before S2 and the archive |
@@ -78,14 +78,24 @@ Chosen by the user on 2026-12-30, for L3b:
 | K21 | One attempt lasts up to 10 seconds and goes on by itself. Only a stranger or a fake is a miss. A face that is not seen or not clear for 10 seconds counts as "can't be checked", so K17 asks for the other key, or the user presses "Check My Face Again" |
 | K22 | The camera starts together with the question for the finger. What it saw is told only after the right finger. A wrong passcode still never starts the camera |
 
+Chosen by the user on 2026-12-30, for L4:
+
+| # | Decision |
+|---|---|
+| K23 | When Messenger is not in focus, it looks first and is blurred only when nobody or only a stranger is there. A camera that is covered, broken, dark or used by another app, a closed lid and a call in Messenger blur at once, as before |
+| K24 | While another app is in focus, a look comes at the change of focus (unless the user was seen less than 15 s ago), every 60 s, after 20 s without input and at the first input after that. While no window of Messenger can be seen there is no camera at all; after the interval the window is covered quietly, and the quick check opens it when it is seen again |
+| K25 | After a stranger the blur turns into a lock after one minute instead of 15. A look every 20 s searches for the user in that minute. If it finds them, the usual time counts again, but the window stays blurred until it is clicked |
+| K26 | The setting "When Messenger Is Not in Focus" has three choices: look first (new default), blur at once, don't blur. A weaker choice asks for the finger or the passcode. The old "on" became "look first" without a question, the old "off" stays off |
+| K27 | A turned face while mouse or keyboard are in use (second monitor): a look every 20 s, blurred after 3 minutes in a row without a sure look at the user |
+
 Proposed with the plan and shown to the user, who can still change them:
 
 | # | Proposal | Why |
 |---|---|---|
 | K4 | L1 (finger only) is built first and is useful alone | It closes the Mac password hole with little code |
 | K5 | A face alone removes only the blur, never the lock | A good video can fool an ordinary camera |
-| K6 | A blur turns into a lock after 15 minutes | Limits what a fooled camera gives away |
-| K7 | Check every 60 s, and after 20 s without mouse or keyboard | A compromise between speed and the camera light |
+| K6 | A blur turns into a lock after 15 minutes. **Changed by K25:** after a stranger in one minute | Limits what a fooled camera gives away |
+| K7 | Check every 60 s, and after 20 s without mouse or keyboard. **Changed by K24:** while another app is in focus also at the first input after such a pause | A compromise between speed and the camera light |
 | K8 | Another person next to the user does not blur | Otherwise it would blur all day at work |
 | K9 | No Apple Watch | One more device that opens the archive |
 
@@ -164,12 +174,42 @@ What gets weaker: a video of the user was the case the movement was made for. Th
 
 What stays uncertain:
 - All 5 refusals "photo or screen" at the user's lock came from the liveness models, not from the detector of phones. The layer was fitted in few kinds of light. New recordings would be needed to fit it better
-- The blur (quick check) still counts proof from frames that do not match, as in L3. Left for L4
+- The blur (quick check) still counted proof from frames that do not match, as in L3. Fixed in L4
 - Somebody at the locked Mac can fill the history with cancelled tries and push out old entries (2,000 are kept). That takes more than an hour
 - The liveness layer and the detector were tuned with one phone. Another phone, a tablet, a big screen or a printed photo may behave differently. The lock needs the finger anyway; the blur does not.
 - Recordings are how new ideas are tested: record once, then `FaceLab measure` and `FaceLab simulate`. A model must be judged on a recording it has not seen.
 
 Open for L3: a program that runs as the same macOS user can read the file `face-template` while the Mac is unlocked, and replace it with one of its own. While the Mac is locked the key refuses (seen: error -25308). The finger is still needed for the lock, but a face alone removes the blur. L3 should keep a digest of the template in Telegram's encrypted settings, as L1 does with the counter of wrong passcodes.
+
+### Look first (L4), 2026-12-30
+
+The history of the user's own Messenger before L4, counts only: 94 blurs with a face check in two days (23 on 2026-12-29 from 16:00, 71 on 2026-12-30 until 19:00), 86 of them opened at the first try, usually after 2.4 s including the start of the camera. So nearly every blur hit the user who was sitting there.
+
+| Decision | Why |
+|---|---|
+| The quick check and the presence looks take the proof (live, no phone) only from frames that match the user, as the lock does since L3b | A live stranger could collect the proof and then hold up a photo of the user. With the old code the new test fails. The price on the kept recordings: 2 more of 777 checks of the user refused; no phone got through before or after |
+| All rules are in `PresencePolicy`, without AppKit. The strict mode uses the code of L3 unchanged | Every row of the table has a test with a fake clock, and the tests of L3 run in the strict mode |
+| Rules for a call, the lid and another app at the camera win over "seen less than 15 s ago" | The screen may be shared at that moment |
+| The first input after a pause starts no look if the user was seen less than 15 s ago | Reading with short pauses would switch the camera on again and again |
+| A look that was cut off (window hidden, click) is repeated or finished, also with "Check That I Am Here" switched off | Found by the review: otherwise a click or a window passing in front put the look off for up to the whole interval |
+| At the change of focus the look starts with the next tick of the clock, within about a second | A window that covers Messenger is noticed first, so the camera is not switched on for nothing |
+| Only a sure look at the user counts for the 15 s. A dark picture that was trusted in focus does not | Otherwise a covered camera would win a minute |
+| A window that was hidden longer than the interval is covered before the camera looks, also after sleep | The timer does not run while the Mac sleeps |
+| No white screen while another app is in front. In the dark the window is blurred and waits for the click | The light would cover the windows of the other app |
+| A blur because of nobody or a stranger opens only after a click; a window that was covered while it could not be seen opens after the check, also without focus | In the second case nothing suspicious happened |
+| "Another app uses the camera" is read from CoreMediaIO (`kCMIODevicePropertyDeviceIsRunningSomewhere`) for every camera, not only the built-in one, and not while or within 2 s after our own look | A call may use an external camera. It cannot tell our own use from another one, so our own is left out by time |
+| The radius of the cover is `CallWindowTransition.windowCornerRadius` for windows with a title bar, that of the content for the others, 0 in full screen. The app hands it in through the hook | The value is already in the project. `PasscodeUI` needs no new dependency |
+| "Probably by mistake" in the history: a look blurred the window and the user opened it within 30 s | Counts false blurs without storing anything new. Looks that see the user are still not saved, except in the minute after a stranger |
+| Settings are stored in a new field; the old one is still written | An older build reads the settings, and an unknown value counts as the strict choice |
+
+What gets weaker, accepted by the user: after walking away the chats can be read for about 30 s; Cmd+L closes them at once. The light of the camera comes on about once a minute while Messenger can be seen.
+
+Known limits:
+- The 30 s after walking away are the usual case, not the worst one: who leaves right after a look can be missed for the whole interval, so about 65 s with one minute and 5 minutes with the longest choice.
+- A shared screen without a camera (a call with the picture off) is not noticed. The settings say: press Cmd+L first.
+- An app that keeps a camera on all the time makes "look first" behave like "blur at once".
+- A face turned away so far that no face is found counts as nobody, also while the user types.
+- A Mac with the lid closed and without Touch ID covers nothing when the focus is lost, as in L3.
 
 ## Made during S2, 2026-12-29
 

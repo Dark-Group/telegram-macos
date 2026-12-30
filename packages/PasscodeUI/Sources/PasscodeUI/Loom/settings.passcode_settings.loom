@@ -8,7 +8,7 @@ import faceHistory
 import passcodeSettings
 import ui
 
-state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "macPassword": false, "faceTest": false, "face": ["supported": false, "models": false, "on": false, "turn": false, "blur": true, "presence": true, "interval": 60, "lockAfter": 900, "keepDays": 7, "intervals": [], "lockTimes": [], "keepChoices": []], "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
+state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "macPassword": false, "faceTest": false, "face": ["supported": false, "models": false, "on": false, "turn": false, "away": 2, "presence": true, "interval": 60, "lockAfter": 900, "keepDays": 7, "intervals": [], "lockTimes": [], "keepChoices": []], "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
 state history = ["checks": []] from faceHistory.state()
 
 let lowLikeness = 0.6
@@ -32,8 +32,12 @@ func walletBiometricsEnabled() = data.walletProtection.biometricsEnabled == true
 func faceInfo() = !data.face.models ? "Passcode.Face.Failure.noModels" : (data.useTouchId ? "Passcode.Face.On" : "Passcode.Face.On.NoTouchId")
 func ownLooks() = slice(history.checks.filter(c => c.outcome == "user" || (c.outcome == "unclear" && c.likeness >= surelyAnother)), 0, looksCompared)
 func isHardlyKnown() = count(ownLooks().filter(c => c.likeness < lowLikeness)) >= lowLooksToSay
+let aways = [["name": "look", "id": 2], ["name": "blur", "id": 1], ["name": "off", "id": 0]]
+func awayName() = first(aways, a => a.id == data.face.away).name
+func looksFirst() = data.face.away == 2
 func times(values) = values.map(t => ["title": duration(t), "id": t])
 
+on awayPicked(id) { passcodeSettings.changeFace("away", id) }
 on intervalPicked(seconds) { passcodeSettings.changeFace("interval", seconds) }
 on lockAfterPicked(seconds) { passcodeSettings.changeFace("lockAfter", seconds) }
 on keepDaysPicked(days) { passcodeSettings.changeFace("keepDays", days) }
@@ -101,17 +105,17 @@ SettingsScreen {
                 SectionGap()
                 Header(text: l10n("Passcode.Face.WhileOpen"), tight: true)
                 Card {
-                    SwitchRow(title: l10n("Passcode.Face.Blur"), on: data.face.blur, id: "blur", controlled: true).onTap { passcodeSettings.changeFace("blur", data.face.blur ? 0 : 1) }
+                    Row(id: "away") { RowTitle(text: l10n("Passcode.Face.Away")); Spacer(); RowValue(text: l10n("Passcode.Face.Away." + awayName())) }.onTap { ui.menu("awayPicked", aways.map(a => ["title": l10n("Passcode.Face.Away." + a.name), "id": a.id, "checked": a.id == data.face.away])) }
                     RowSeparator()
                     SwitchRow(title: l10n("Passcode.Face.Presence"), on: data.face.presence, id: "presence", controlled: true).onTap { passcodeSettings.changeFace("presence", data.face.presence ? 0 : 1) }
-                    if data.face.presence {
+                    if data.face.presence || looksFirst() {
                         RowSeparator()
                         Row(id: "interval") { RowTitle(text: l10n("Passcode.Face.Interval")); Spacer(); RowValue(text: duration(data.face.interval)) }.onTap { ui.menu("intervalPicked", times(data.face.intervals)) }
                     }
                     RowSeparator()
                     Row(id: "lockAfter") { RowTitle(text: l10n("Passcode.Face.LockAfter")); Spacer(); RowValue(text: duration(data.face.lockAfter)) }.onTap { ui.menu("lockAfterPicked", times(data.face.lockTimes)) }
                 }
-                Footer(text: l10n("Passcode.Face.WhileOpen.Info"), tight: true)
+                Footer(text: l10n("Passcode.Face.Away.Info." + awayName()) + "\n\n" + l10n("Passcode.Face.WhileOpen.Info"), tight: true)
                 SectionGap()
                 if isHardlyKnown() {
                     Text(l10n("Passcode.Face.LowLikeness")).font(.caption).color("red").padding(leading: headerInset, bottom: 7, trailing: pageInset).id("lowLikeness")

@@ -465,7 +465,7 @@ final class FaceUnlockTests: XCTestCase {
     func testTheFaceSettingsSurviveStorage() {
         var settings = PasscodeGuardSettings()
         XCTAssertEqual(PreferencesEntry(settings)?.get(PasscodeGuardSettings.self)?.face, FaceGuard())
-        settings.face = FaceGuard(isOn: true, seal: Data([7, 8]), asksToTurn: true, blursOnLeave: false, checksPresence: false, interval: 300, lockAfter: 3600, keepDays: 30)
+        settings.face = FaceGuard(isOn: true, seal: Data([7, 8]), asksToTurn: true, away: .blur, checksPresence: false, interval: 300, lockAfter: 3600, keepDays: 30)
         XCTAssertEqual(PreferencesEntry(settings)?.get(PasscodeGuardSettings.self), settings)
     }
 
@@ -478,18 +478,49 @@ final class FaceUnlockTests: XCTestCase {
         let face = try XCTUnwrap(PreferencesEntry(Old())?.get(PasscodeGuardSettings.self)).face
         XCTAssertEqual(face, FaceGuard(isOn: true, seal: Data([7])))
         XCTAssertFalse(face.asksToTurn)
+        XCTAssertEqual(face.away, .look)
+    }
+
+    func testAnOldOffStaysOffAndAnUnknownChoiceIsTheStrictOne() throws {
+        struct Stored: Codable {
+            let m = Int32(1), f = Int32(0), b = "", s = Int64(0), fo = Int32(1)
+            var fb: Int32?
+            var fw: Int32?
+
+            private enum CodingKeys: String, CodingKey { case m, f, b, s, fo, fb, fw }
+        }
+        func away(_ fb: Int32?, _ fw: Int32?) throws -> PresencePolicy.Away {
+            return try XCTUnwrap(PreferencesEntry(Stored(fb: fb, fw: fw))?.get(PasscodeGuardSettings.self)).face.away
+        }
+        XCTAssertEqual(try away(0, nil), .off)
+        XCTAssertEqual(try away(1, nil), .look)
+        XCTAssertEqual(try away(nil, nil), .look)
+        XCTAssertEqual(try away(1, 1), .blur)
+        XCTAssertEqual(try away(1, 2), .look)
+        XCTAssertEqual(try away(0, 0), .off)
+        XCTAssertEqual(try away(1, 9), .blur)
+        for away in PresencePolicy.Away.allCases {
+            var settings = PasscodeGuardSettings()
+            settings.face.away = away
+            XCTAssertEqual(PreferencesEntry(settings)?.get(PasscodeGuardSettings.self)?.face.away, away)
+        }
     }
 
     func testOnlyWeakerChangesNeedAKey() {
         let face = FaceGuard(isOn: true, asksToTurn: true)
-        let weaker: [FaceChange] = [.off, .touchIdOff, .clearHistory, .asksToTurn(false), .blursOnLeave(false), .checksPresence(false), .interval(120), .lockAfter(3600), .keepDays(1)]
-        let stronger: [FaceChange] = [.asksToTurn(true), .blursOnLeave(true), .checksPresence(true), .interval(30), .interval(60), .lockAfter(300), .keepDays(30)]
+        let weaker: [FaceChange] = [.off, .touchIdOff, .clearHistory, .asksToTurn(false), .away(.off), .checksPresence(false), .interval(120), .lockAfter(3600), .keepDays(1)]
+        let stronger: [FaceChange] = [.asksToTurn(true), .away(.look), .away(.blur), .checksPresence(true), .interval(30), .interval(60), .lockAfter(300), .keepDays(30)]
         XCTAssertTrue(weaker.allSatisfy { $0.weakens(face) })
         XCTAssertFalse(stronger.contains { $0.weakens(face) })
         XCTAssertFalse(FaceChange.touchIdOff.weakens(FaceGuard()))
         XCTAssertNil(FaceChange("interval", value: 86_400))
         XCTAssertNil(FaceChange("keepDays", value: nil))
-        XCTAssertEqual(FaceChange("blur", value: 0), .blursOnLeave(false))
+        XCTAssertTrue(FaceChange.away(.look).weakens(FaceGuard(isOn: true, away: .blur)))
+        XCTAssertFalse(FaceChange.away(.look).weakens(FaceGuard(isOn: true, away: .off)))
+        XCTAssertEqual(FaceChange("away", value: 0), .away(.off))
+        XCTAssertEqual(FaceChange("away", value: 2), .away(.look))
+        XCTAssertNil(FaceChange("away", value: 3))
+        XCTAssertNil(FaceChange("away", value: nil))
         XCTAssertEqual(FaceChange("turn", value: 1), .asksToTurn(true))
         XCTAssertFalse(FaceChange.asksToTurn(false).weakens(FaceGuard(isOn: true)))
         var changed = face

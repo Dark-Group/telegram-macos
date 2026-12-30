@@ -60,6 +60,10 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | L3b | `packages/PasscodeUI/Sources/PasscodeUI/PasscodeLoomScreens.swift`, `PasscodeSettingsLoomLibrary.swift`, `Loom/settings.passcode_settings.loom` | The switch for the movement, and a hint when the user is hardly known |
 | L3b | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | `faceHistory.state` has all checks for the counts; `changeFace` knows `turn` |
 | L3b | `packages/LoomTelegram/Tests/LoomTelegramTests/FaceCheckFlowTests.swift`, `PasscodeSettingsFlowTests.swift`, `PasscodeLockFlowTests.swift` | Tests of the above |
+| L4 | `packages/PasscodeUI/Sources/PasscodeUI/PasscodeSettingsLoomLibrary.swift`, `Loom/settings.passcode_settings.loom` | The switch for the blur became the choice "When Messenger Is Not in Focus" |
+| L4 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | `changeFace` and the state of the settings know `away` instead of `blur` |
+| L4 | `packages/LoomTelegram/Tests/LoomTelegramTests/PasscodeSettingsFlowTests.swift`, `FaceCheckFlowTests.swift` | Tests of the above and of "Probably by mistake" in the history |
+| L4 | `Telegram-Mac/en.lproj/Localizable.strings`, `Telegram-Mac/ru.lproj/Localizable.strings` | Eight new keys, one removed, one changed; `Strings+PasscodeUI.swift` is generated |
 | S2 | `Telegram-Mac/app/main.swift` | One line: `installAssistantHooks()` |
 | S2 | `Telegram.xcodeproj/project.pbxproj` | 13 lines in eight places that add `AssistantHooksInstall.swift` and link `packages/AssistantKit` |
 | S3 | `scripts/prepare-telegram-ios.sh` | Applies `scripts/assistant-core.patch` after Telegram's patch; `--reverse` removes ours first |

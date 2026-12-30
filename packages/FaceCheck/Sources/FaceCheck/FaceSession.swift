@@ -56,7 +56,7 @@ public struct FaceSession {
     }
 
     public var isLive: Bool {
-        return (kind == .unlock ? live >= limits.live && proof.count >= limits.framesToAccept : hasLookedLive) && screens.count >= limits.screenLooks && screen < limits.screen
+        return (kind == .full ? hasLookedLive : live >= limits.live && proof.count >= limits.framesToAccept) && screens.count >= limits.screenLooks && screen < limits.screen
     }
 
     public var screen: Double {
@@ -78,7 +78,7 @@ public struct FaceSession {
         }
         if !continuity.holds(sample) { startOver() }
         if hint == .hold { ready.append(sample) }
-        if sample.faces == 1, let screen = sample.screen, kind != .unlock || (hint == .hold && proves(sample)) { screens.append(screen) }
+        if sample.faces == 1, let screen = sample.screen, kind == .full || (hint == .hold && proves(sample)) { screens.append(screen) }
         if ready.count >= limits.framesToAccept, live >= limits.live { hasLookedLive = true }
         if let refused = refusal(sample) {
             if kind == .unlock { startOver() } else { verdict = refused }
@@ -114,7 +114,7 @@ public struct FaceSession {
     }
 
     private func proves(_ sample: FaceSample) -> Bool {
-        return kind != .unlock || sample.likeness >= limits.match
+        return kind == .full || sample.likeness >= limits.match
     }
 
     private var proof: [FaceSample] {
@@ -122,7 +122,7 @@ public struct FaceSession {
     }
 
     private var hasEnoughLooks: Bool {
-        return kind != .unlock || screens.count >= limits.screenLooks
+        return kind == .full || screens.count >= limits.screenLooks
     }
 
     private var isSurelyAnother: Bool {

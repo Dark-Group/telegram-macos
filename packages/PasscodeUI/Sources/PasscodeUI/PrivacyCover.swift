@@ -68,10 +68,13 @@ final class PrivacyShieldState {
 final class PrivacyCover: NSWindow, NSDraggingDestination {
     private static let smallestForText = NSSize(width: 280, height: 220)
     private(set) weak var covered: NSWindow?
+    private let titledRadius: CGFloat
+    private let blur = NSVisualEffectView()
     private var screenView: LoomEmbeddedScreen?
 
-    init(over window: NSWindow, state: PrivacyShieldState) {
+    init(over window: NSWindow, cornerRadius: CGFloat, state: PrivacyShieldState) {
         covered = window
+        titledRadius = cornerRadius
         super.init(contentRect: window.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         isOpaque = false
@@ -81,13 +84,14 @@ final class PrivacyCover: NSWindow, NSDraggingDestination {
         animationBehavior = .none
         collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
         appearance = window.effectiveAppearance
-        let blur = NSVisualEffectView(frame: NSRect(origin: .zero, size: window.frame.size))
+        blur.frame = NSRect(origin: .zero, size: window.frame.size)
         blur.blendingMode = .behindWindow
         blur.material = .fullScreenUI
         blur.state = .active
         blur.autoresizingMask = [.width, .height]
         contentView = blur
         addText(to: blur, state)
+        round()
         registerForDraggedTypes([.fileURL, .URL, .string, .html, .rtf, .png, .tiff, NSPasteboard.PasteboardType("public.data"), NSPasteboard.PasteboardType("public.item")] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
         attach(to: window)
     }
@@ -95,6 +99,33 @@ final class PrivacyCover: NSWindow, NSDraggingDestination {
     private func attach(to window: NSWindow) {
         window.addChildWindow(self, ordered: .above)
         level = window.level.rawValue < NSWindow.Level.popUpMenu.rawValue ? window.level : .screenSaver
+    }
+
+    static func radius(_ window: NSWindow, titled: CGFloat) -> CGFloat {
+        if window.styleMask.contains(.fullScreen) { return 0 }
+        return window.styleMask.contains(.titled) ? titled : window.contentView?.layer?.cornerRadius ?? 0
+    }
+
+    private func round() {
+        guard let covered else { return }
+        let radius = Self.radius(covered, titled: titledRadius)
+        guard radius != (blur.maskImage?.capInsets.left ?? 0) else { return }
+        blur.maskImage = radius > 0 ? Self.mask(radius) : nil
+        screenView?.view.wantsLayer = true
+        screenView?.view.layer?.cornerRadius = radius
+        screenView?.view.layer?.masksToBounds = radius > 0
+    }
+
+    private static func mask(_ radius: CGFloat) -> NSImage {
+        let side = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 
     private func addText(to view: NSView, _ state: PrivacyShieldState) {
@@ -115,6 +146,7 @@ final class PrivacyCover: NSWindow, NSDraggingDestination {
         guard let covered else { return }
         if frame != covered.frame { setFrame(covered.frame, display: true) }
         if parent == nil { attach(to: covered) }
+        round()
     }
 
     func takeOff() {
