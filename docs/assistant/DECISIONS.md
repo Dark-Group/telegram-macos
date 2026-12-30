@@ -70,6 +70,14 @@ Chosen by the user on 2026-12-29, for L3:
 | K18 | In the dark the screen turns white and lights the face, for the lock and for the blur, never for the presence checks. The light is only a lamp, not a protection against pictures |
 | K19 | Every attempt to open Messenger, every stranger or fake seen while it is open, and every presence look that blurred the window, is saved with a picture and the result in a history that the user can look through. Kept for 7 days by default, the user can choose 1, 3, 7, 14 or 30. This changes the rule of L2 that pictures are never saved |
 
+Chosen by the user on 2026-12-30, for L3b:
+
+| # | Decision |
+|---|---|
+| K20 | The lock asks for one look and for no head movement. A switch "Also ask to turn the head", off at first, brings back the check of L3 |
+| K21 | One attempt lasts up to 10 seconds and goes on by itself. Only a stranger or a fake is a miss. A face that is not seen or not clear for 10 seconds counts as "can't be checked", so K17 asks for the other key, or the user presses "Check My Face Again" |
+| K22 | The camera starts together with the question for the finger. What it saw is told only after the right finger. A wrong passcode still never starts the camera |
+
 Proposed with the plan and shown to the user, who can still change them:
 
 | # | Proposal | Why |
@@ -133,7 +141,31 @@ How the check works now: the camera sees a straight face for about half a second
 | Hand gestures start no camera effects by default (`NSCameraReactionEffectGesturesEnabledDefault`) | Hearts over the picture would disturb the check. It also applies to calls; the user can turn it on in the menu bar |
 | Both screens are hidden behind `MESSENGER_FACE_TEST=1` | Nothing uses the face before L3 |
 
+### Without the movement (L3b), 2026-12-30
+
+The history of the user's own Messenger, counts only: 34 checks at the lock, 19 opened, 5 with the face known but the movement not counted, 5 with the face in view for too short, 5 taken for a photo or screen. At the blur, without a movement, 77 of 85 opened.
+
+| Decision | Why |
+|---|---|
+| A look of 0.8 s replaces the movement; the blur keeps 0.5 s | On the recordings, half a second let one of 1,809 simulated phone checks through, with an older version of the models. 0.8 s let none through. The limits for likeness, liveness and phones did not change |
+| The head may be turned as far as at the blur (0.7 instead of 0.12) | Between 7% and 67% of the frames of the user were nearly straight, all others were thrown away |
+| A face that is surely another one (likeness below 0.3 over 40 frames, about 2 s) ends the attempt | Otherwise a stranger would wait 10 seconds for the answer. Shorter would catch the user who looks down at the sensor first |
+| At the lock only frames that match the user prove that the face is alive and that no phone is there | Found by the review: a live stranger could collect the proof and then hold up a photo of the user for three frames |
+| Another face in the middle of a look starts it again | Nothing seen before counts |
+| What the camera saw before the finger is valid for 10 seconds, and only for a sure answer (the user, a stranger, a fake) | A look that saw nothing is done again after the finger |
+| A cancelled or wrong finger stops the camera and forgets the look. Only a stranger or a fake is saved in the history | The user's own cancelled tries are not interesting, somebody else's are |
+| Before the finger nothing is shown: no hint, no result, no miss. In the dark the screen turns white, which tells only that it is dark | Whoever presses the button can switch on the camera, but must not learn whether a face or a picture would pass |
+| A stranger or fake seen before the finger is a miss only when the right finger follows | Otherwise anybody could force the user to type the passcode |
+| With the switch on, the camera waits for the finger, one attempt lasts 5 s and every failure is a miss | Exactly the check of L3 |
+
+A look that says "fake" too early was tried with more patience (30 to 100 frames instead of 20). It knew the user better, but let up to 8 of the 1,809 phone checks through, so it stayed at 20. The lock looks again by itself, up to three times.
+
+What gets weaker: a video of the user was the case the movement was made for. The models, the detector of phones and the longer look stand against it now, all tested with one phone. The finger or the passcode is still needed.
+
 What stays uncertain:
+- All 5 refusals "photo or screen" at the user's lock came from the liveness models, not from the detector of phones. The layer was fitted in few kinds of light. New recordings would be needed to fit it better
+- The blur (quick check) still counts proof from frames that do not match, as in L3. Left for L4
+- Somebody at the locked Mac can fill the history with cancelled tries and push out old entries (2,000 are kept). That takes more than an hour
 - The liveness layer and the detector were tuned with one phone. Another phone, a tablet, a big screen or a printed photo may behave differently. The lock needs the finger anyway; the blur does not.
 - Recordings are how new ideas are tested: record once, then `FaceLab measure` and `FaceLab simulate`. A model must be judged on a recording it has not seen.
 

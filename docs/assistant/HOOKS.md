@@ -55,6 +55,11 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | L3 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`, `TelegramLibraryAccessors.swift` | Libraries `faceHistory` and `privacyShield`, new actions |
 | L3 | `packages/LoomTelegram/Tests/LoomTelegramTests/PasscodeLockFlowTests.swift`, `PasscodeSettingsFlowTests.swift` | Tests of the above |
 | L3 | `Telegram-Mac/en.lproj/Localizable.strings` | New keys at the end, two keys of L2 removed; `Strings+PasscodeUI.swift` is generated |
+| L3b | `packages/Localization/Sources/Localization/LocalizableExtension.swift` | The line of S4 now also covers keys that begin with `Passcode`: Telegram's servers do not know ours, so the Russian texts come from the app. A key without a translation falls back to English |
+| L3b | `Telegram-Mac/ru.lproj/Localizable.strings`, `Telegram-Mac/en.lproj/Localizable.strings` | Russian texts for all our keys of the lock; new keys at the end, clearer hints; `Strings+PasscodeUI.swift` is generated |
+| L3b | `packages/PasscodeUI/Sources/PasscodeUI/PasscodeLoomScreens.swift`, `PasscodeSettingsLoomLibrary.swift`, `Loom/settings.passcode_settings.loom` | The switch for the movement, and a hint when the user is hardly known |
+| L3b | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | `faceHistory.state` has all checks for the counts; `changeFace` knows `turn` |
+| L3b | `packages/LoomTelegram/Tests/LoomTelegramTests/FaceCheckFlowTests.swift`, `PasscodeSettingsFlowTests.swift`, `PasscodeLockFlowTests.swift` | Tests of the above |
 | S2 | `Telegram-Mac/app/main.swift` | One line: `installAssistantHooks()` |
 | S2 | `Telegram.xcodeproj/project.pbxproj` | 13 lines in eight places that add `AssistantHooksInstall.swift` and link `packages/AssistantKit` |
 | S3 | `scripts/prepare-telegram-ios.sh` | Applies `scripts/assistant-core.patch` after Telegram's patch; `--reverse` removes ours first |

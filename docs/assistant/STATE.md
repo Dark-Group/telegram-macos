@@ -2,13 +2,39 @@
 
 Updated: 2026-12-30
 
-**Now:** S6 (warnings without AI, side panel, reminders, deal template, calendar with scheduled messages) is built on the branch `s6-rules-panel`, tested, and installed in the user's own Messenger since 2026-12-30, 14:13. The user confirmed it. S1, L1 to L3, S2, S3, S4 and S5 are merged into `main`. Saving is on in the user's Messenger since 2026-12-29, 21:20.
+**Now:** L3b (the lock opens with the finger or the passcode and one look, without turning the head) is built on the branch `l3b-face-no-turn` and installed in the user's own Messenger. The user decided on 2026-12-30 to check it in normal use instead of in series first, so the targets of the stage (at most 1 of 30 refused, half of the unlocks under 1.5 s, no phone gets through) are **not proven yet**, see below.
+
+S6 (warnings without AI, side panel, reminders, deal template, calendar with scheduled messages) is merged into `main`, like S1, L1 to L3, S2, S3, S4 and S5. Saving is on in the user's Messenger since 2026-12-29, 21:20.
 
 L3 (lock with the face check, blur, presence): the lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use.
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** V1, then one week of normal use. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+**Next:** S6b (excluded chats), then L4 (look first, blur only when needed), V1, then one week of normal use. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## L3b: what is tested
+
+The lock without the movement of the head, on the branch `l3b-face-no-turn`. Installed in the user's own Messenger on 2026-12-30.
+
+| Test | Result |
+|---|---|
+| Unit tests: `packages/FaceCheck`, `packages/PasscodeUI` | 66 of 66, 98 of 98 |
+| Screen tests of the lock, the settings and the history | 50 of 50 (from a temporary package) |
+| Phone in front of the camera, simulated on the kept recordings (one phone, several versions of the models) | 0 of 1,809 opened |
+| The user, simulated on recordings that the liveness layer was fitted with | 1,018 of 1,026 opened |
+| The user, simulated with a liveness layer that never saw the recording | 733 of 791 opened, 54 taken for a fake |
+| Saved full checks of the user by day, decided again with the new rule | 88 of 90 opened, 2 ended before the answer; with the movement it was 83 |
+| Independent review of the code, twice | 7 findings: 6 fixed, 1 accepted, see DECISIONS.md. The second time 1 small one, fixed. Random attacks by the reviewer: 0 of 360,000 with one kind of picture opened; 4 of 120,000 with a print and a phone that change every few frames. The full, quick and presence checks decide as before in 180,000 random sequences |
+| Finger and one look in the user's own Messenger | opened, once, under 1.5 s |
+| 30 unlocks by day, 30 in the evening | **not done**: the user checks it in normal use, the history counts by itself |
+| At the lock, 20 each: photo on a phone, video on a phone, video with head turns | **not done** |
+| Phone in the user's hand, second person behind | **not done** |
+| Dark room: white light while the finger is asked for | **not tested** |
+| The switch "Also ask to turn the head" at the real camera | **not tested** |
+
+Before L3b, from the history of the user's own Messenger: 19 of 34 checks at the lock opened, 77 of 85 at the blur.
+
+How to count a series: Settings > Privacy > Passcode Lock > History of Checks > How Often > Count From Now. The screen then shows only new checks: every result, the likeness and the wait after the finger.
 
 ## S6: what is tested
 
