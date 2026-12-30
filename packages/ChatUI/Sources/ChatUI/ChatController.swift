@@ -463,7 +463,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         let peerId = chatLocation.peerId
         _ = (context.account.postbox.transaction { transaction in
             ChatHistoryLiveEdge.heldBack(transaction, peerId: peerId, above: newest)
-        } |> deliverOnMainQueue).start(next: completion)
+        } |> map { [context] in ChatLockedMessages.covered($0, context: context, chat: peerId) } |> deliverOnMainQueue).start(next: completion) // ASSISTANT-HOOK
     }
 
     /// Stored on the controller (not a `viewDidLoad` local) so we can null
@@ -1194,6 +1194,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             let id = historyViewUpdateId.modify { $0 &+ 1 }
             return (update.0, update.1, update.2, update.3, id)
         } |> ChatAssistantRows.added(context: context, peerId: peerId, mode: mode, isHidden: hiddenChatsFloor != nil, queue: queue) // ASSISTANT-HOOK
+        |> ChatLockedMessages.covered(context: context, chat: peerId, queue: queue) // ASSISTANT-HOOK
 
         let diceCache = context.diceCache
         let animatedEmojiPackGeneration = diceCache.animatedEmojiPackGeneration

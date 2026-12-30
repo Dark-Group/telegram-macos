@@ -124,13 +124,13 @@ public enum CommunityListLoomLibrary {
             let previous = session.searchMessages
             let messages = searchMessages(context: context, communityId: communityId, scope: scope, page: page, loadedPage: session.searchPage, previous: previous)
             let peers = searchPeers(context: context, communityId: communityId, scope: scope)
-            let disposable = (combineLatest(peers, messages, hiddenChats.visibility) |> deliverOnMainQueue).start(next: { peers, result, visibility in
+            let disposable = (combineLatest(peers, messages, hiddenChats.visibility, hiddenChats.locked.closed) |> deliverOnMainQueue).start(next: { peers, result, visibility, closed in // ASSISTANT-HOOK
                 if let result, !result.loading {
                     session.searchMessages = result.messages
                     session.searchPage = page
                 }
                 let visiblePeers = peers.filter { visibility.isVisible($0.id) }
-                let visibleMessages = result?.messages?.result.messages.filter { visibility.isVisible($0) } ?? []
+                let visibleMessages = result?.messages?.result.messages.filter { visibility.isVisible($0) && !LockedChats.holds($0, closed) } ?? [] // ASSISTANT-HOOK
                 images.update(visiblePeers.map { $0._asPeer() } + visibleMessages.compactMap { $0.peers[$0.id.peerId] })
                 update(searchRecord(peers: visiblePeers.map(searchPeerRecord),
                                     messages: visibleMessages.map { searchMessageRecord($0, context: context) },
@@ -391,7 +391,7 @@ public enum CommunityListLoomLibrary {
             guard !hidden.contains(link.peerId), let peer = snapshot.peers[link.peerId] else { return nil }
             return chatRecord(peer: peer, link: link, preview: snapshot.previews[link.peerId], context: context,
                               members: snapshot.memberCounts[link.peerId] ?? 0, canUnhide: visibility.privatePeerIds?.contains(link.peerId) == true,
-                              activities: activities[link.peerId] ?? [])
+                              activities: snapshot.previews[link.peerId]?.messages.first.map(LockedChats.isCovered) == true ? [] : activities[link.peerId] ?? []) // ASSISTANT-HOOK
         }
         return .record([
             "title": community.map { .string($0.title) } ?? .null, "ready": .bool(true), "items": .list(chats),

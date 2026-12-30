@@ -27,6 +27,10 @@ public enum AssistantLoomScreens {
         return [archive, photo, versions, panel, sending, exclude, reminder, calendar, plan, ProtectedChatsScreen.id].contains(screen)
     }
 
+    public static func showsOneMessage(_ screen: String) -> Bool {
+        return [photo, versions, sending].contains(screen)
+    }
+
     public static func register() {
         for id in [archive, calendar] {
             LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in

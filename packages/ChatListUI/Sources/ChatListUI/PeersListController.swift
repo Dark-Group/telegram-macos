@@ -2386,8 +2386,9 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
        
         
         let downloadsVisibility = HiddenChatsContext.context(for: context.account).visibility
-        let hasRecentDownload = combineLatest(recentDownloadItems(postbox: context.account.postbox), downloadsVisibility) |> map { items, visibility in
-            return items.contains { visibility.isVisible($0.message) }
+        let closedChats = HiddenChatsContext.context(for: context.account).locked.closed // ASSISTANT-HOOK
+        let hasRecentDownload = combineLatest(recentDownloadItems(postbox: context.account.postbox), downloadsVisibility, closedChats) |> map { items, visibility, closed in // ASSISTANT-HOOK
+            return items.contains { visibility.isVisible($0.message) && !LockedChats.holds($0.message, closed) } // ASSISTANT-HOOK
         }
         let hasDownloading = combineLatest((accountFetchManager(for: context) as! FetchManagerImpl).entriesSummary, downloadsVisibility) |> map { entries, visibility in
             return entries.contains { entry in

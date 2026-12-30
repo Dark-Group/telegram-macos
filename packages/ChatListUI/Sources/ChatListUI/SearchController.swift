@@ -1803,8 +1803,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
             |> map { ($0, input.scope, input.revision) }
         }
 
-        let transition = combineLatest(queue: prepareQueue, searchItems, appearanceSignal, context.globalPeerHandler.get() |> distinctUntilChanged, HiddenChatsContext.context(for: context.account).visibility) |> map { value, appearance, location, visibility -> SearchRenderUpdate in
-            let entries = filterHiddenSearchEntries(value.0.0, visibility: visibility, query: value.1.query)
+        let transition = combineLatest(queue: prepareQueue, searchItems, appearanceSignal, context.globalPeerHandler.get() |> distinctUntilChanged, HiddenChatsContext.context(for: context.account).visibility, HiddenChatsContext.context(for: context.account).locked.closed) |> map { value, appearance, location, visibility, closed -> SearchRenderUpdate in // ASSISTANT-HOOK
+            let entries = filterHiddenSearchEntries(value.0.0, visibility: visibility, closed: closed, query: value.1.query) // ASSISTANT-HOOK
             let location = value.0.2 ? nil : location
             let results = ChatListSearchLoomResults.prepare(entries, context: arguments.context, target: arguments.target, appearance: appearance)
             return SearchRenderUpdate(results: results, loading: value.0.1, location: location, messageState: value.0.3, messageResult: value.0.4, scope: value.1, revision: value.2)
@@ -2513,8 +2513,8 @@ fileprivate func moveHiddenPublicPeers(localPeers: [ChatListSearchEntry], remote
     return (local, (remoteLocal, global, remotePeers.2))
 }
 
-fileprivate func filterHiddenSearchEntries(_ entries: [ChatListSearchEntry], visibility: HiddenChatsVisibility, query: String) -> [ChatListSearchEntry] {
-    guard visibility.isPrivate || !visibility.hiddenPeerIds.isEmpty else {
+func filterHiddenSearchEntries(_ entries: [ChatListSearchEntry], visibility: HiddenChatsVisibility, closed: Set<PeerId>, query: String) -> [ChatListSearchEntry] { // ASSISTANT-HOOK
+    guard visibility.isPrivate || !visibility.hiddenPeerIds.isEmpty || !closed.isEmpty else { // ASSISTANT-HOOK
         return entries
     }
     var filtered: [ChatListSearchEntry] = []
@@ -2525,7 +2525,7 @@ fileprivate func filterHiddenSearchEntries(_ entries: [ChatListSearchEntry], vis
                 filtered.append(entry)
             }
         case let .topic(item, _, _, _, _):
-            if visibility.isVisible(item.renderedPeer.peerId) {
+            if visibility.isVisible(item.renderedPeer.peerId), !closed.contains(item.renderedPeer.peerId) { // ASSISTANT-HOOK
                 filtered.append(entry)
             }
         case let .recentlySearch(peer, _, _, _, _, _, _, _, _, _):
@@ -2543,7 +2543,7 @@ fileprivate func filterHiddenSearchEntries(_ entries: [ChatListSearchEntry], vis
                 filtered.append(entry)
             }
         case let .message(message, _, _, _, _):
-            if visibility.isVisible(message) {
+            if visibility.isVisible(message), !LockedChats.holds(message, closed) { // ASSISTANT-HOOK
                 filtered.append(entry)
             }
         case let .topPeers(index, articlesEnabled, unreadArticles, selfPeer, peers, unread, online):

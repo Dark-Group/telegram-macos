@@ -93,6 +93,8 @@ func installGalleryUIHooks() {
     hooks.opensWithoutHistory = { context, peerId in
         HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
     }
+    hooks.holds = { context, chat, retry in LockedChats.holds(context, chat, false, retry) } // ASSISTANT-HOOK
+    hooks.mayShow = { context in HiddenChatsContext.context(for: context.account).locked.closed |> map { closed in { !LockedChats.holds($0, closed) } } } // ASSISTANT-HOOK
     hooks.addCaptureExclusion = { context, window, view in
         guard let manager = accountCaptureExclusionManager(for: context) else {
             return nil

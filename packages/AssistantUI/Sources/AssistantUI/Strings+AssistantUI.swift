@@ -74,6 +74,7 @@ enum L {
         static var lockedChats: String { Localization.translate(key: "Assistant.Locked.Chats", hash: 0x19bcda782d6668dc) }
         static var lockedInfo: String { Localization.translate(key: "Assistant.Locked.Info", hash: 0xb502e67eeef0332f) }
         static var lockedLimits: String { Localization.translate(key: "Assistant.Locked.Limits", hash: 0xec8fe23b6ba8c3f8) }
+        static var lockedMessage: String { Localization.translate(key: "Assistant.Locked.Message", hash: 0x9015530952734faf) }
         static var lockedOpen: String { Localization.translate(key: "Assistant.Locked.Open", hash: 0x5fc45f59844d7cca) }
         static var lockedRemove: String { Localization.translate(key: "Assistant.Locked.Remove", hash: 0xf7b1e9bbc9a3fa9a) }
         static var lockedTitle: String { Localization.translate(key: "Assistant.Locked.Title", hash: 0x568ee5fafa71aa27) }

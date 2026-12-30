@@ -3,6 +3,7 @@ import FoundationUtils
 import DateUtils
 import PeerAvatarHooks
 import FeatureNavigation
+import HiddenChatHooks
 import InputDataUI
 import InputView
 import LoomCore
@@ -171,10 +172,12 @@ public enum CommunityViewLoomLibrary {
         let ignored = Set(Namespaces.Message.allNonRegular).union(Namespaces.Message.allEphemeral)
         return combineLatest(
             context.account.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 10, clipHoles: false, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: Set(), tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .not(ignored), orderStatistics: []),
-            context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: peerId))
-        ) |> map { viewData, counters in
+            context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: peerId)),
+            FeatureHiddenChatsHooks.context(for: context.account).closed // ASSISTANT-HOOK
+        ) |> map { viewData, counters, closed in // ASSISTANT-HOOK
             let (view, _, _) = viewData
             guard let last = view.entries.last?.message else { return Preview(messages: [], readCounters: counters) }
+            if closed.contains(peerId) { return Preview(messages: [FeatureHiddenChatsHooks.covered(last)], readCounters: counters) } // ASSISTANT-HOOK
             let messages = last.groupingKey.map { key in view.entries.map(\.message).filter { $0.groupingKey == key } } ?? [last]
             return Preview(messages: messages, readCounters: counters)
         }

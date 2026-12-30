@@ -191,6 +191,8 @@ public struct GalleryHooks {
     public var instantPageMedias: (TelegramMediaWebpage) -> [GalleryInstantMedia] = { _ in [] }
     public var savePanel: (String, String, Window) -> Void = { _, _, _ in }
     public var opensWithoutHistory: (any AccountContextProtocol, PeerId) -> Bool = { _, _ in false }
+    public var holds: (any AccountContextProtocol, PeerId, @escaping () -> Void) -> Bool = { _, _, _ in false } // ASSISTANT-HOOK
+    public var mayShow: (any AccountContextProtocol) -> Signal<(Message) -> Bool, NoError> = { _ in .single({ _ in true }) } // ASSISTANT-HOOK
     public var addCaptureExclusion: (any AccountContextProtocol, Window, NSView) -> (() -> Void)? = { _, _, _ in nil }
     public var reapplyCaptureExclusion: (any AccountContextProtocol, Window) -> Void = { _, _ in }
     public var makePeerAvatars: (Account, LoomImageSource?, @escaping (CGSize) -> NSFont) -> any GalleryPeerAvatars = { _, fallback, _ in EmptyGalleryPeerAvatars(fallback: fallback) }

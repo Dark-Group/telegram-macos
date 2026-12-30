@@ -2,9 +2,9 @@
 
 Updated: 2026-12-31
 
-**Now:** P1, part B (locked chats that stay in the list with their messages covered) is built on the branch `p1b-locked-chats`. Not installed in the user's own Messenger, and not to be installed before part C: until then the search and our archive window still show the messages of a locked chat. What is tested, what is not, and where a locked chat can still be read: see "P1, part B".
+**Now:** P1, part C (no way around the lock for a person at the open Messenger) is built on the branch `p1c-no-way-around`. What is tested, what is not, and where a locked chat can still be read: see "P1, part C".
 
-P1, part A (chats out of the list that open with the check of the lock) is merged with [pull request 15](https://github.com/Dark-Group/telegram-macos/pull/15). Not installed in the user's own Messenger: the user said "not yet". Parts C and D (no way around for people and for programs) are not begun.
+P1, part B (locked chats that stay in the list with their messages covered) is merged with [pull request 16](https://github.com/Dark-Group/telegram-macos/pull/16). P1, part A (chats out of the list that open with the check of the lock) is merged with [pull request 15](https://github.com/Dark-Group/telegram-macos/pull/15). Neither is installed in the user's own Messenger: to part A the user said "not yet", part B is to be installed only together with part C. Part D (no way around for programs) is not begun.
 
 S6c ("Keep For" counted with the time of Telegram's servers) is merged with [pull request 13](https://github.com/Dark-Group/telegram-macos/pull/13), its installation is described in [pull request 14](https://github.com/Dark-Group/telegram-macos/pull/14), also merged. Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app and its data. The time of the servers was confirmed there five minutes after the launch, and the first clean-up ran without an error.
 
@@ -21,6 +21,55 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
 **Next:** one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## P1, part C: what is tested
+
+While the protected chats are closed, a person at the open Messenger sees nothing of a message of a locked chat: not in the search, not in another chat, not in our own windows. The chat, its name and its photo stay visible.
+
+| Test | Result |
+|---|---|
+| `LockedChatsTests` in `scripts/assistant-core-tests`, with Telegram's real types: closed and open again, no passcode, the time before the list is known; quotes with a known message, with a quoted part, with only a name, with both; lists with messages of several chats; answers in "Replies"; everything of part B | 15 of 15. The whole suite: 91 of 91 on the new sync path, 90 and one skipped on the old one |
+| `swift test --package-path packages/ProtectedChats` | 14 of 14 |
+| Screen tests: archive, panel, calendar, settings, check, page, chat list, search, stories found by a hashtag, lock (from a temporary package). No Loom document changed | 141 of 141 |
+| Rows of the search inside the Debug app with real data types: four locked chats, a topic, an open chat | open: 11 rows with 7 texts; closed: 6 rows, the names of all chats and the one text of the open chat |
+| Rows of the chat list, as in part B | 56 finds in open rows, 0 in covered ones |
+| Telegram's own tests of `HiddenChats` and `CommunityUI` | 8 of 8 and 2 of 2 |
+| Debug build; typecheck of the app and of the touched packages without the Debug code (the app, `ChatListUI`, `HiddenChats`, `HiddenChatHooks`, `CommunityUI` and `AssistantUI` for beta, stable and App Store, `StoriesUI`, `GalleryUI` and `PeerMediaUI` for the App Store); `lint-deps`; `l10n lint` | passed. `ChatUI` and `PeerInfoUI` only in the Debug build: no changed line there depends on the kind of build |
+| Independent review of the code, two passes | First: 6 findings, all fixed: the arrow keys of the photo viewer led from an open chat to a closed one (downloads, hashtags); audio from a link preview went on playing; the question before sending stayed open; a new message could show its quote while the history still loaded; Instant View closed although nothing was locked; a test that proved nothing. Second, over the fixes and the stories: 5 findings, 4 fixed: stories found by a hashtag led to those of a locked person; the small picture of a story that a locked person shared; a click without an effect after a cancelled check; a half-written note that was lost. One is left on purpose (the viewer also closes when the neighbouring story belongs to a locked person). These last fixes were built and typechecked, but neither reviewed nor tried by hand again |
+
+By hand in the app, test profile `p1c` with an offline account and made-up chats, 2026-12-31, narrow window with one column:
+
+| Row | Result |
+|---|---|
+| Three kinds of quotes from a locked chat in another chat | passed: name and dust while closed, the text after the check, dust again on closing, without opening the chat anew |
+| Stories: a locked person in the bar above the list | passed: the check comes first. An open person: no check |
+| Archive window, searched for the name of the locked chat | passed: nothing while closed, the records after the check, away on closing |
+| "Unanswered" in the panel, a reminder with a note of my own, the calendar | passed: name, time and "Message in a locked chat" while closed; text and note after the check |
+| Restart with locked chats | passed: rows covered after the lock |
+| The question before the first lock with the new text | passed; it was too long at first and is shorter now |
+| A photo of the locked chat in the viewer, closing the chats, also after going to another chat | passed: the viewer goes away with the chats |
+| Music of the locked chat, played while another chat is on the screen, closing the chats | passed: sound and the bar above the chat stop |
+| An answer to a message that was deleted since | found and fixed: it showed an empty quote. Now no quote, as in Telegram |
+
+Not tested:
+
+| Row | Why |
+|---|---|
+| Real results of the search, hashtags, music picker, communities, a personal channel, "Replies" | need a network. The filters are tested with Telegram's types, the search also inside the app |
+| A story that is really shown, swiping from person to person, stories found by a hashtag, closing them with the chats | the offline account has only empty stories |
+| The panel for a reply or a forward above the input, the arrow keys of the viewer over downloads and hashtags | by reading the code only; the cover itself is tested |
+| Picture in picture, Quick Look, Instant View, "Now Playing" on the lock screen of the Mac | by reading the code only |
+| The separate window in Lockdown Mode | by reading the code only |
+| Touch ID, the face, the blur, sleep; the Russian texts on the screen; a second account | as in part B |
+
+### Where a locked chat can still be read
+
+- Until part D: agents and Telegram's AI assistant, Siri and Shortcuts, pictures of the screen for an agent, Loom plugins, the export of chats, the media list of the storage page, News.
+- Found in part C, small, not planned so far: the text on a gift in the user's own profile, the small picture of paid media in the list of Stars purchases, the titles of the topics of a locked forum in the quick switcher and when forwarding, a quote in the list of polls of a profile and in the log of the admins (the last two likely, not tried).
+- The direct messages of a channel are a chat of their own and have to be locked on their own (part B). A window of a mini app that was opened from a locked bot stays open.
+- On purpose: forwarded copies, Saved Messages, names and times in the list of recent calls.
+
+How to run it: as for part B, with these keys in addition. Shift+Cmd+Q puts three quotes from "Alice Cooper" into the chat with "Alice" (after M), V opens the archive, C the calendar; R also checks the rows of the search. `TG_OFFLINE_SEED_STORIES=1` adds twenty people with stories, `MESSENGER_ARCHIVE_SEED` and `MESSENGER_DEAL_SEED` as in S4 and S6. J makes a gap below the new message, so older messages of that chat stay on "loading".
 
 ## P1, part B: what is tested
 
@@ -69,13 +118,7 @@ Not tested:
 | Launch with a locked chat, a second account in a window of its own, a real secret chat, a real supergroup | need a network or a second account. The links between chats are tested with Telegram's types |
 | The narrow window with one column; menus with a real mouse; the Russian texts on the screen | the inspector can't do it, or nobody looked |
 
-### Where a locked chat can still be read
-
-Until part C: the search (messages, media, links, files, music, voice), the search for hashtags, downloads, the music picker, "Now Playing" while a message of it plays, a quote from it in another chat, the list and the window of a community, the last post of a personal channel in a profile; our archive window with photos and "before and after", our panel, "Unanswered", reminders and the calendar. Forwarded copies and Saved Messages stay readable on purpose: the user made them.
-
-Until part D: agents and Telegram's AI assistant, Siri and Shortcuts, pictures of the screen for an agent, Loom plugins, the export of chats, the media list of the storage page, News.
-
-Not planned so far, found by the review: **stories** of a locked person open without a check, from the bar above the list, a link or a notification. They are published posts, not messages of the chat. To decide in part C.
+Where a locked chat can still be read: see "P1, part C".
 
 How to run it: as for part A, with these keys in addition. Shift+Cmd+O locks the chat on the screen, E takes the protection off, U takes it out of the list; H is the last item of our menu above the list ("Lock"); B shows the preview and G the profile of "Alice Cooper"; M adds a group in the archive, a forum, a channel and one more person; R looks for texts in the records of covered rows, N prints covered notifications, A turns the automatic lock off (otherwise the app locks after five minutes without the real mouse). The keys of the window need the window in front: start the app with `open -n`, not from a shell.
 
@@ -575,7 +618,7 @@ Found while P1 was analysed, by reading the code. They matter to whoever uses th
 
 1. **Fixed in P1, part A:** the blur did not close a hidden space, so the face alone (which takes the blur off) showed the chats again.
 2. **Partly:** a call from a hidden chat is answered with "busy" on the server, so the phone probably stops ringing too. Not so for our protected chats; for the phrase spaces it stays as Telegram made it.
-3. The window of a community shows the last message of a hidden chat: `packages/CommunityUI` has no filter at all.
+3. The window of a community shows the last message of a hidden chat: `packages/CommunityUI` has a filter for locked chats since P1, part C, but none for hidden ones.
 4. A notification from the chat "Replies" can show the text of a discussion in a hidden channel (`NotificationListener.swift`).
 5. "Now Playing" of macOS shows the sender of a voice message while it plays.
 6. News "For You", the window for gifts (birthdays), frequent contacts in the full export and some tools for agents do not look at hidden chats.

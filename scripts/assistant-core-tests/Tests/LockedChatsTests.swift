@@ -133,6 +133,93 @@ final class LockedChatsTests: StateSyncTestCase {
         XCTAssertFalse(context.locked.contains(alice))
     }
 
+    func testMessagesAreClosedOnlyWhileTheChatsAreClosed() {
+        setPasscode(true)
+        LockedChats.isOpen = false
+        let store = makeStore(), context = HiddenChatsContext.context(for: makeAccount(owner))
+        store.setLocked([alice], of: owner)
+        let closed = fixture.observe(context.locked.closed)
+        closed.wait { $0.last == [self.alice] }
+        XCTAssertTrue(context.locked.isClosed(alice))
+        XCTAssertFalse(context.locked.isClosed(bob))
+        LockedChats.isOpen = true
+        closed.wait { $0.last == [] }
+        XCTAssertFalse(context.locked.isClosed(alice))
+        XCTAssertTrue(context.locked.contains(alice))
+        LockedChats.isOpen = false
+        closed.wait { $0.last == [self.alice] }
+        XCTAssertTrue(context.locked.isClosed(alice))
+        setPasscode(false)
+        closed.wait { $0.last == [] }
+        XCTAssertFalse(context.locked.isClosed(alice))
+        setPasscode(true)
+        let waiting = LockedChats(userId: owner, postbox: fixture.postbox, links: { _ in .never() })
+        let ready = LockedChats(userId: owner, postbox: fixture.postbox, links: { _ in .single([:]) })
+        fixture.eventually { ready.current == [self.alice] }
+        XCTAssertTrue(waiting.isClosed(bob))
+        XCTAssertFalse(ready.isClosed(bob))
+    }
+
+    private func view(_ messages: [Message]) -> MessageHistoryView {
+        return MessageHistoryView(tag: nil, namespaces: .all, entries: messages.map { MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false)) }, holeEarlier: false, holeLater: false, isLoading: false)
+    }
+
+    private func answer(in chat: Peer, _ attributes: [MessageAttribute], quoting quoted: Message? = nil, peers: [Peer] = []) -> Message {
+        var all = SimpleDictionary<PeerId, Peer>()
+        for peer in peers + [chat] { all[peer.id] = peer }
+        return Message(stableId: 1, stableVersion: 5, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 100), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 50, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: chat, text: "my own answer", attributes: attributes, media: [], peers: all, associatedMessages: quoted.map { SimpleDictionary([$0.id: $0]) } ?? SimpleDictionary(), associatedMessageIds: quoted.map { [$0.id] } ?? [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
+    func testAQuoteFromAClosedChatShowsOnlyItsName() throws {
+        let sender = StateSyncFixture.makeUser(id: carol, firstName: "Carol Sender"), other = StateSyncFixture.makeUser(id: bob, firstName: "Bob")
+        let group = StateSyncFixture.makeChannel(id: StateSyncFixture.channelPeerId(21), accessHash: 1, title: "Locked Group", isBroadcast: false)
+        let quoted = message(in: group, author: sender, timestamp: 7)._asMessage()
+        let part = EngineMessageReplyQuote(text: "meet me at nine", offset: 0, entities: [], media: nil)
+        let reply = ReplyMessageAttribute(messageId: quoted.id, threadMessageId: nil, quote: part, isQuote: true, innerSubject: nil)
+        let known = answer(in: other, [reply], quoting: quoted, peers: [group]), unknown = answer(in: other, [reply], peers: [group])
+        let named = answer(in: other, [QuotedReplyMessageAttribute(peerId: alice, authorName: "Carol Sender", quote: part, isQuote: true)])
+        let both = answer(in: other, [reply, QuotedReplyMessageAttribute(peerId: carol, authorName: "Carol Sender", quote: part, isQuote: true)], peers: [group])
+        let closed: Set<PeerId> = [group.id, alice]
+        XCTAssertTrue(texts(view([known])).contains("meet me at nine"))
+        for source in [known, unknown, named, both] {
+            let shown = try XCTUnwrap(LockedChats.cover(view([source]), closed).entries.first?.message)
+            let written = texts(shown.attributes) + texts(shown.associatedMessages)
+            for secret in Self.secrets { XCTAssertFalse(written.contains(secret), secret) }
+            XCTAssertEqual(shown.text, "my own answer")
+            XCTAssertEqual(shown.id, source.id)
+            XCTAssertNotEqual(shown.stableVersion, source.stableVersion)
+            XCTAssertEqual(shown.attributes.count, source.attributes.count)
+        }
+        XCTAssertNil(LockedChats.cover(view([unknown]), closed).entries.first?.message.associatedMessages[quoted.id])
+        let covered = try XCTUnwrap(LockedChats.cover(view([known]), closed).entries.first?.message.associatedMessages[quoted.id])
+        XCTAssertTrue(LockedChats.isCovered(covered))
+        XCTAssertEqual(covered.author?.id, group.id)
+        let same = view([known, named])
+        XCTAssertTrue(LockedChats.cover(same, []) === same)
+        XCTAssertTrue(LockedChats.cover(same, [carol]) === same)
+    }
+
+    func testMessagesOfClosedChatsLeaveAListOfOtherChats() {
+        let sender = StateSyncFixture.makeUser(id: carol, firstName: "Carol Sender"), locked = StateSyncFixture.makeUser(id: alice, firstName: "Alice")
+        let found = message(in: locked, author: sender, timestamp: 7)._asMessage(), other = answer(in: StateSyncFixture.makeUser(id: bob, firstName: "Bob"), [])
+        XCTAssertEqual(LockedChats.cover(view([found, other]), [alice]).entries.map(\.message.id), [other.id])
+        XCTAssertEqual(LockedChats.cover(view([found, other]), []).entries.count, 2)
+    }
+
+    func testAnswersInRepliesBelongToTheChatTheyWereWrittenIn() {
+        let replies = StateSyncFixture.makeUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1_271_266_957)), firstName: "Replies")
+        let source = SourceReferenceMessageAttribute(messageId: MessageId(peerId: alice, namespace: Namespaces.Message.Cloud, id: 3))
+        let inReplies = answer(in: replies, [source]), saved = answer(in: StateSyncFixture.makeUser(id: owner, firstName: "Me"), [source])
+        XCTAssertTrue(LockedChats.holds(inReplies, [alice]))
+        XCTAssertFalse(LockedChats.holds(inReplies, [bob]))
+        XCTAssertFalse(LockedChats.holds(saved, [alice]))
+        let list = EngineChatList(items: [item(replies, message: EngineMessage(inReplies), timestamp: 5)], groupItems: [], additionalItems: [], hasEarlier: false, hasLater: false, isLoading: false)
+        let covered = LockedChats.cover(list, [alice])
+        XCTAssertTrue(LockedChats.isCovered(covered.items[0]))
+        XCTAssertFalse(LockedChats.showsLock(covered.items[0]))
+        XCTAssertFalse(texts(covered).contains("my own answer"))
+    }
+
     private func message(in chat: Peer, author: Peer, timestamp: Int32, peers: [Peer] = []) -> EngineMessage {
         var all = SimpleDictionary<PeerId, Peer>()
         for peer in peers + [chat, author] { all[peer.id] = peer }

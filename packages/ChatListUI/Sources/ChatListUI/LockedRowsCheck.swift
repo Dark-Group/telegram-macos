@@ -15,6 +15,20 @@ public enum LockedRowsCheck {
         return "rows \(list.items.count + 1), texts seen in open rows \(open.count), never seen \(missed), leaks \(covered)"
     }
 
+    public static func search(_ context: any AccountContextProtocol) -> String {
+        let locked = Set(chats.map(\.id)), other = user(9_020, "Bob"), topic = list.items[8]
+        let names = chats.enumerated().map { ChatListSearchEntry.localPeer(RenderedPeer(peer: $0.element), $0.offset, nil, .none, true, false, nil) }
+        let results = names + [.topic(topic, 5, .none, true, false), .separator(text: "Messages", index: 100, state: .none)] + (chats + [other]).enumerated().map { ChatListSearchEntry.message(message($0.element, isOutgoing: false)._asMessage(), "meet", nil, nil, 101 + $0.offset) }
+        let shown = { (closed: Set<PeerId>) -> (rows: Int, names: Int, texts: Int) in
+            let entries = filterHiddenSearchEntries(results, visibility: .unfiltered, closed: closed, query: "meet")
+            var names = "", texts = ""
+            for row in ChatListSearchLoomResults.prepare(entries, context: context, target: .common(.root)) { dump(row.fields, to: &names) }
+            dump(entries, to: &texts)
+            return (entries.count, chats.filter { names.contains(($0 as? TelegramUser)?.firstName ?? $0.debugDisplayTitle) }.count, ["Secret Topic", "meet me"].map { texts.components(separatedBy: $0).count - 1 }.reduce(0, +))
+        }
+        return "search open \(shown([])) closed \(shown(locked))"
+    }
+
     private static func id(_ namespace: PeerId.Namespace, _ value: Int64) -> PeerId {
         return PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(value))
     }

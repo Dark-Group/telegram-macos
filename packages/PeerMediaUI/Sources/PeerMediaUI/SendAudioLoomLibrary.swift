@@ -208,8 +208,9 @@ enum SendAudioLoomLibrary {
         let messages = peerMediaSearchMessages(loadMore: loadMore, request: { state in
             context.engine.messages.searchMessages(location: .general(scope: .everywhere, groupId: nil, tags: [.music], minDate: nil, maxDate: nil, folderId: nil, communityId: nil), query: query, state: state)
         })
-        return combineLatest(messages, FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { messages, visibility in
-            messages?.filter { $0.media.first is TelegramMediaFile && visibility.isVisible($0) }
+        let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account) // ASSISTANT-HOOK
+        return combineLatest(messages, hiddenChats.visibility, hiddenChats.closed) |> map { messages, visibility, closed in // ASSISTANT-HOOK
+            messages?.filter { $0.media.first is TelegramMediaFile && visibility.isVisible($0) && !closed.contains($0.id.peerId) } // ASSISTANT-HOOK
         }
     }
 
