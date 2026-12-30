@@ -179,6 +179,7 @@ extension ChatCompactMediaChromeRow {
         }
         if let edit = mediaChrome.edit, let label = edit.label, let frame = edit.frame {
             _ = add("le", label, at: frame.offsetBy(dx: chromeStamp.minX + chromeStampLeading, dy: chromeStamp.minY).origin)
+            chrome.regions += ChatCompactChrome.earlierVersionsRegion(messages, edit, stamp: chromeStamp.offsetBy(dx: chromeStampLeading, dy: 0)) // ASSISTANT-HOOK
             chrome.families.insert(.status)
         }
         if let paid = mediaChrome.paid {

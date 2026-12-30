@@ -20,7 +20,7 @@ extension ChatController {
                     if view.laterId != nil {
                         for i in visible.min ..< visible.max {
                             if let item = self.genericView.history.item(at: i) as? ChatHistoryMessageRow, !item.ignoreAtInitialization {
-                                messageIndex = item.entry.index
+                                messageIndex = item.entry.index.withoutAssistantCopy // ASSISTANT-HOOK
                                 break
                             }
                         }
@@ -34,7 +34,7 @@ extension ChatController {
                         if view.earlierId != nil, self.chatInteraction.hiddenChatsFloor == nil {
                             for i in stride(from: visible.max - 1, to: -1, by: -1) {
                                 if let item = self.genericView.history.item(at: i) as? ChatHistoryMessageRow, !item.ignoreAtInitialization {
-                                    messageIndex = item.entry.index
+                                    messageIndex = item.entry.index.withoutAssistantCopy // ASSISTANT-HOOK
                                     break
                                 }
                             }
@@ -99,7 +99,7 @@ extension ChatController {
 
                 if let strongSelf = self, let tableView = tableView {
             
-                if let row = tableView.topVisibleRow, let item = tableView.item(at: row) as? ChatHistoryMessageRow, let id = item.message?.id {
+                if let row = tableView.topVisibleRow, let item = tableView.item(at: row) as? ChatHistoryMessageRow, let id = ChatAssistantRows.stored(item.messages).first?.id { // ASSISTANT-HOOK
                     strongSelf.historyState = strongSelf.historyState.withRemovingReplies(max: id)
                 }
                 if !strongSelf.context.window.isKeyWindow {
@@ -143,10 +143,10 @@ extension ChatController {
                         let visibleRect = tableView.visibleRect(of: item)
                         let height = visibleRect.height
                         if message == nil, height >= (item.height - 10) {
-                            message = item.lastMessage
+                            message = ChatAssistantRows.stored(item.messages).last // ASSISTANT-HOOK
                         }
                         if partlyVisibleMessage == nil, height > 0, tableView.rectOf(item: item).maxY - clipMinY > inputBandHeight {
-                            partlyVisibleMessage = item.lastMessage
+                            partlyVisibleMessage = ChatAssistantRows.stored(item.messages).last // ASSISTANT-HOOK
                         }
 
                         if item.view != nil || height > 0 {
@@ -162,7 +162,7 @@ extension ChatController {
                             }
                         }
 
-                        for message in item.messages {
+                        for message in ChatAssistantRows.stored(item.messages) { // ASSISTANT-HOOK
                             var hasUncocumedMention: Bool = false
                             var hasUncosumedContent: Bool = false
                             
@@ -286,7 +286,7 @@ extension ChatController {
                 
                 tableView.enumerateVisibleItems(inset: tableView.frame.height, with: { item in
                     if let item = item as? ChatHistoryMessageRow {
-                        for message in item.messages {
+                        for message in ChatAssistantRows.stored(item.messages) { // ASSISTANT-HOOK
                             inner: for attribute in message.attributes {
                                 if attribute is ViewCountMessageAttribute {
                                     messageIdsWithViewCount.append(message.id)

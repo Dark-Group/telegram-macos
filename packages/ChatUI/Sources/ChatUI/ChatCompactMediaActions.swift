@@ -7,7 +7,7 @@ import Quartz.ImageKit
 
 extension ChatCompactMediaItem {
     var historyRowActions: ChatHistoryRowActions {
-        .compactMedia(self, message: parent, sending: sending, isFailed: isFailed)
+        .compactMedia(self, message: ChatAssistantRows.stored(messages).first ?? parent, sending: sending, isFailed: isFailed)
     }
 }
 
@@ -29,7 +29,7 @@ extension ChatHistoryRowActions {
             isFailed: isFailed,
             resendFailed: resend(interaction),
             reply: { [weak interaction] in
-                guard let interaction, interaction.presentation.canReplyInRestrictedMode else { return false }
+                guard let interaction, interaction.presentation.canReplyInRestrictedMode, !message.isAssistantCopy else { return false } // ASSISTANT-HOOK
                 interaction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
                 return true
             },

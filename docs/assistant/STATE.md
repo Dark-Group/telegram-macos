@@ -2,13 +2,39 @@
 
 Updated: 2026-12-30
 
-**Now:** S5, part A (deleted photos are saved) is built on the branch `s5-photos-chat-marks`, tested, and installed in the user's own Messenger since 2026-12-30, 09:58. Part B (marks inside the chat) is in work. S1, L1 to L3, S2, S3 and S4 are merged into `main`. Saving is on in the user's Messenger since 2026-12-29, 21:20.
+**Now:** S5 (deleted photos are saved, deleted and edited messages are marked inside the chat) is built on the branch `s5-photos-chat-marks`, tested, and installed in the user's own Messenger since 2026-12-30: part A at 09:58, part B at 10:40. S1, L1 to L3, S2, S3 and S4 are merged into `main`. Saving is on in the user's Messenger since 2026-12-29, 21:20.
 
 L3 (lock with the face check, blur, presence): the lock, the blur and the phone attacks are tested with the user. On 2026-12-29 the user decided to check the rest (rows "not tested" below) in normal use.
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** S5, part B, then S6. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+**Next:** S6. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## S5, part B: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/AssistantKit`, now also: one record is removed together with its photos | 57 of 57 |
+| `scripts/assistant-core-tests` with the rows of the chat: place by time, albums, topics, a message that came back, chats that must show nothing, our copy is refused by Telegram's database | 45 of 45 on the new sync path, 44 of 44 on the old one (one does not apply there) |
+| Screen tests with the page "before and after" | 15 of 15 (from a temporary package) |
+| Merging 5,000 deleted and 200 edited messages into a view, Debug | 4.6 ms, once per change |
+| Independent review of the code | 14 findings, all fixed. The worst: a click on the name of the author would have stored the deleted text in Telegram's database, and three ways could have sent the id of a deleted message to the server |
+| In the app, test profile, 400 made-up messages, 8 deleted while the chat was open | passed: texts, a photo, one photo of an album, an own message, each in its place by time |
+| "Edited" opens before and after, with bubbles and without | passed |
+| Menu of a deleted message: only "Copy Text" and "Remove the Record"; the record and its photo file are gone afterwards | passed |
+| The other photos of an album keep Telegram's menu | passed |
+| Arrow key up: edits the last real message, not the deleted one | passed |
+| Scrolling through all pages and back; restart of the app | passed: the marks and the scroll position stay |
+| A click on the author of a deleted message; the media of the profile | passed: the deleted photo is not there |
+| Hide and show the marks with Shift+Cmd+D | passed; the same item is in the menu of the chat, it was seen but not clicked |
+| Both core patches on a copy: applied, removed, applied again | the same result both times, equal to the working core |
+| Switch off: the chat is Telegram's own again, the album has only its real photos | passed |
+| Dark and light theme, with and without bubbles; Escape in the full view of a photo | passed |
+| Marks in topics, in a real group, with a real second person | **not tested** in the app, only in the core tests |
+| The user's own Messenger, a text deleted on the phone | passed on 2026-12-30: the badge appeared in the chat |
+| The same with a new photo; "Edited"; Shift+Cmd+D | **not tested** by the user |
+
+How to run it with a made-up chat: as for S4, plus `MESSENGER_CHAT_SEED=<seconds>`, which fills the chat with "Alice Cooper" and deletes eight messages after that time.
 
 ## S5, part A: what is tested
 
@@ -22,7 +48,7 @@ L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened
 | Independent review of the code | 11 findings: 10 fixed, of one (a picture that does not open) the main case |
 | In the app, test profile, offline account: two photos and two texts deleted | passed: both photos saved, no link left behind |
 | Photo in the archive page and in full | passed in the dark theme |
-| Light theme, Escape in the full view | **not tested** yet |
+| Light theme, Escape in the full view | passed (with part B) |
 | The user's own Messenger, a photo deleted on the phone | passed on 2026-12-30: it opens in the archive window, no copy was left behind |
 | The archive written by S4, opened by this build in the user's Messenger | passed: it opened and took the new photo |
 

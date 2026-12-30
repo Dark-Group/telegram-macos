@@ -17,7 +17,7 @@ public struct ChatInterfaceSelectionState: Equatable {
     public let lastSelectedId: MessageId?
 
     public init(selectedIds: Set<MessageId>, lastSelectedId: MessageId?) {
-        self.selectedIds = selectedIds
+        self.selectedIds = selectedIds.filter { $0.namespace != AssistantMessageHook.deletedNamespace } // ASSISTANT-HOOK
         self.lastSelectedId = lastSelectedId
     }
     public func withUpdatedSelectedIds(_ ids: Set<MessageId>) -> ChatInterfaceSelectionState {

@@ -6,10 +6,15 @@ import XCTest
 @testable import LoomCore
 
 final class AssistantArchiveFlowTests: XCTestCase {
-    private func source(_ id: String) throws -> String {
+    private var folder: URL {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("AssistantUI/Sources/AssistantUI/Loom/\(id).loom"), encoding: .utf8)
+        return root.appendingPathComponent("AssistantUI/Sources/AssistantUI/Loom")
+    }
+
+    private func compile(_ id: String, _ libraries: LoomLibraries, trust: LoomTrust = .app) throws -> Document {
+        let source = try String(contentsOf: folder.appendingPathComponent("\(id).loom"), encoding: .utf8)
+        return try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: trust, modules: LoomScreenBuild.moduleFiles(root: folder)).encoded())
     }
 
     private final class Harness {
@@ -20,7 +25,7 @@ final class AssistantArchiveFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
 
         init() {
-            for name in ["records", "pauses", "settings"] {
+            for name in ["records", "pauses", "settings", "versions"] {
                 libraries.implementSource("assistantArchive." + name) { [unowned self] args, _, update in
                     if name == "records" { self.requests.append(args.map(\.text)) }
                     self.sources[name] = update
@@ -41,7 +46,7 @@ final class AssistantArchiveFlowTests: XCTestCase {
     }
 
     private func open(_ id: String, _ h: Harness, state: [String: Value] = [:]) throws -> LoomRuntime {
-        let document = try Document(data: LoomCompiler.compile(try source(id), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
+        let document = try compile(id, h.libraries)
         let runtime = LoomRuntime(document: document, initialState: state, lazy: false, libraries: h.libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -62,7 +67,7 @@ final class AssistantArchiveFlowTests: XCTestCase {
     }
 
     private func openView(_ h: Harness) throws -> (view: LoomView, window: NSWindow) {
-        let document = try Document(data: LoomCompiler.compile(try source("assistant.archive"), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
+        let document = try compile("assistant.archive", h.libraries)
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = h.libraries
         let frame = CGRect(x: 0, y: 0, width: 500, height: 700)
@@ -116,8 +121,8 @@ final class AssistantArchiveFlowTests: XCTestCase {
     }
 
     func testBothScreensCompileOnlyForTheApp() throws {
-        for id in ["assistant.archive", "assistant.settings"] {
-            XCTAssertThrowsError(try LoomCompiler.compile(try source(id), prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .user), id)
+        for id in ["assistant.archive", "assistant.settings", "assistant.versions"] {
+            XCTAssertThrowsError(try compile(id, LoomTelegramLibraries.registry(), trust: .user), id)
         }
     }
 
@@ -183,6 +188,21 @@ final class AssistantArchiveFlowTests: XCTestCase {
             XCTAssertFalse(texts(runtime).contains("Assistant.Archive.PhotoNotSaved"))
             XCTAssertEqual(texts(runtime).filter { $0 == "Chat.List.Photo" }.count, 2)
         }
+    }
+
+    func testTheVersionsOfOneMessage() throws {
+        let h = Harness()
+        let runtime = try open("assistant.versions", h, state: ["chat": .string("77"), "message": .int(5)])
+        XCTAssertFalse(has(runtime, "empty"))
+        h.sources["versions"]?(.record(["ready": .bool(true), "rows": .list([
+            row(1, kind: "edited", before: side([("Price ", false), ("4", true)]), after: side([("Price ", false), ("5", true)])),
+            row(2, kind: "edited", before: side([], media: [photo("a", image: "media:old")]), after: side([], media: [photo("b", image: "media:new")])),
+        ])]))
+        XCTAssertTrue(has(runtime, "version-1") && has(runtime, "version-2"))
+        XCTAssertEqual(texts(runtime).filter { $0 == "Assistant.Archive.Before" }.count, 2)
+        XCTAssertEqual(pictures(runtime).map(\.style.image), ["media:old", "media:new"])
+        h.sources["versions"]?(.record(["ready": .bool(true), "rows": .list([])]))
+        XCTAssertTrue(has(runtime, "empty"))
     }
 
     func testThePhotoFitsTheWindowAndClosesOnAClick() throws {

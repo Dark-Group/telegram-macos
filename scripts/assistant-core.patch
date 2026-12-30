@@ -1,13 +1,120 @@
+diff --git a/submodules/Postbox/Sources/MessageHistoryView.swift b/submodules/Postbox/Sources/MessageHistoryView.swift
+index 8ea5bc2..3006f22 100644
+--- a/submodules/Postbox/Sources/MessageHistoryView.swift
++++ b/submodules/Postbox/Sources/MessageHistoryView.swift
+@@ -1640,6 +1640,27 @@ public final class MessageHistoryView: PostboxView {
+         self.peerStoryStats = base.peerStoryStats
+     }
+ 
++    public init(base: MessageHistoryView, entries: [MessageHistoryEntry]) { // ASSISTANT-HOOK
++        self.tag = base.tag
++        self.namespaces = base.namespaces
++        self.anchorIndex = base.anchorIndex
++        self.earlierId = base.earlierId
++        self.laterId = base.laterId
++        self.holeEarlier = base.holeEarlier
++        self.holeLater = base.holeLater
++        self.entries = entries
++        self.maxReadIndex = base.maxReadIndex
++        self.fixedReadStates = base.fixedReadStates
++        self.transientReadStates = base.transientReadStates
++        self.topTaggedMessages = base.topTaggedMessages
++        self.additionalData = base.additionalData
++        self.isLoading = base.isLoading
++        self.isLoadingEarlier = base.isLoadingEarlier
++        self.isAddedToChatList = base.isAddedToChatList
++        self.isAnchorOnlyWhileLoading = base.isAnchorOnlyWhileLoading
++        self.peerStoryStats = base.peerStoryStats
++    }
++
+     public init(base: MessageHistoryView, fixed combinedReadStates: MessageHistoryViewReadState?, transient transientReadStates: MessageHistoryViewReadState?) {
+         self.tag = base.tag
+         self.namespaces = base.namespaces
 diff --git a/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift b/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift
 new file mode 100644
-index 0000000..261c205
+index 0000000..4b40989
 --- /dev/null
 +++ b/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,108 @@
 +import Postbox
 +import SwiftSignalKit
 +
++public final class AssistantMarkAttribute: MessageAttribute {
++    public let title: String?
++    public let badge: String?
++
++    public init(title: String? = nil, badge: String? = nil) {
++        self.title = title
++        self.badge = badge
++    }
++
++    public init(decoder: PostboxDecoder) {
++        self.title = decoder.decodeOptionalStringForKey("t")
++        self.badge = decoder.decodeOptionalStringForKey("b")
++    }
++
++    public func encode(_ encoder: PostboxEncoder) {
++        if let title = self.title {
++            encoder.encodeString(title, forKey: "t")
++        } else {
++            encoder.encodeNil(forKey: "t")
++        }
++        if let badge = self.badge {
++            encoder.encodeString(badge, forKey: "b")
++        } else {
++            encoder.encodeNil(forKey: "b")
++        }
++    }
++}
++
++public extension Message {
++    var isAssistantCopy: Bool {
++        return self.id.namespace == AssistantMessageHook.deletedNamespace
++    }
++}
++
++public extension MessageIndex {
++    var withoutAssistantCopy: MessageIndex {
++        guard self.id.namespace == AssistantMessageHook.deletedNamespace else { return self }
++        return MessageIndex(id: MessageId(peerId: self.id.peerId, namespace: Namespaces.Message.Cloud, id: self.id.id), timestamp: self.timestamp)
++    }
++}
++
++public final class AssistantPhotoResource: TelegramMediaResource {
++    public let file: String
++    public let isSmall: Bool
++
++    public init(file: String, isSmall: Bool) {
++        self.file = file
++        self.isSmall = isSmall
++    }
++
++    public init(decoder: PostboxDecoder) {
++        self.file = decoder.decodeStringForKey("f", orElse: "")
++        self.isSmall = decoder.decodeBoolForKey("s", orElse: false)
++    }
++
++    public func encode(_ encoder: PostboxEncoder) {
++        encoder.encodeString(self.file, forKey: "f")
++        encoder.encodeBool(self.isSmall, forKey: "s")
++    }
++
++    public var id: MediaResourceId {
++        return MediaResourceId("assistant-photo-\(self.file)")
++    }
++
++    public var size: Int64? {
++        return nil
++    }
++
++    public func isEqual(to: MediaResource) -> Bool {
++        return (to as? AssistantPhotoResource)?.file == self.file
++    }
++}
++
 +public enum AssistantMessageHook { // ASSISTANT-HOOK
++    public static let deletedNamespace: MessageId.Namespace = 1002
++
 +    public enum Change {
 +        case deleted
 +        case missing
@@ -97,3 +204,28 @@ index 5244f7b..80d3139 100644
              let peers: [PeerId:Peer] = previousMessage.peers.reduce([:], { current, value in
                  var current = current
                  current[value.0] = value.1
+diff --git a/submodules/TelegramCore/Sources/SyncCore/SyncCore_Namespaces.swift b/submodules/TelegramCore/Sources/SyncCore/SyncCore_Namespaces.swift
+index aac27e4..72777be 100644
+--- a/submodules/TelegramCore/Sources/SyncCore/SyncCore_Namespaces.swift
++++ b/submodules/TelegramCore/Sources/SyncCore/SyncCore_Namespaces.swift
+@@ -17,7 +17,7 @@ public struct Namespaces {
+         
+         public static let allScheduled: Set<Int32> = Set([Namespaces.Message.ScheduledCloud, Namespaces.Message.ScheduledLocal])
+         public static let allQuickReply: Set<Int32> = Set([Namespaces.Message.QuickReplyCloud, Namespaces.Message.QuickReplyLocal])
+-        public static let allEphemeral: Set<Int32> = Set([Namespaces.Message.EphemeralLocal, Namespaces.Message.EphemeralAnchored])
++        public static let allEphemeral: Set<Int32> = Set([Namespaces.Message.EphemeralLocal, Namespaces.Message.EphemeralAnchored, AssistantMessageHook.deletedNamespace]) // ASSISTANT-HOOK
+         public static let allWelcomeMessages: Set<Int32> = Set([Namespaces.Message.WelcomeMessageCloud, Namespaces.Message.WelcomeMessageLocal])
+         public static let allNonRegular: Set<Int32> = Set([Namespaces.Message.ScheduledCloud, Namespaces.Message.ScheduledLocal, Namespaces.Message.QuickReplyCloud, Namespaces.Message.QuickReplyLocal, Namespaces.Message.WelcomeMessageCloud, Namespaces.Message.WelcomeMessageLocal, Namespaces.Message.EphemeralAnchored])
+         public static let allLocal: [Int32] = [
+diff --git a/submodules/TelegramCore/Sources/Utils/StoredMessageFromSearchPeer.swift b/submodules/TelegramCore/Sources/Utils/StoredMessageFromSearchPeer.swift
+index 08a093e..750295a 100644
+--- a/submodules/TelegramCore/Sources/Utils/StoredMessageFromSearchPeer.swift
++++ b/submodules/TelegramCore/Sources/Utils/StoredMessageFromSearchPeer.swift
+@@ -34,6 +34,7 @@ func _internal_storedMessageFromSearchPeers(account: Account, peers: [EnginePeer
+ }
+ 
+ func _internal_storeMessageFromSearch(transaction: Transaction, message: Message) {
++    if message.isAssistantCopy { return } // ASSISTANT-HOOK
+     if transaction.getMessage(message.id) == nil {
+         for (_, peer) in message.peers {
+             if transaction.getPeer(peer.id) == nil {

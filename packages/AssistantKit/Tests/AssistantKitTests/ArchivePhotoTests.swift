@@ -80,6 +80,19 @@ final class ArchivePhotoTests: XCTestCase {
         XCTAssertEqual(try store.totals().photos, 0)
     }
 
+    func testOneRecordCanBeRemovedWithItsPhotos() throws {
+        let store = try open()
+        try save(store, message(1, text: "a", photo: "A"), [picture("first")], as: .edited)
+        try save(store, message(1, text: "a", photo: "B"), [picture("second")], now: start.addingTimeInterval(1))
+        try save(store, message(2), [picture("other")], now: start.addingTimeInterval(2))
+        XCTAssertEqual(try store.events(account: 1, chat: 2, message: 1, after: nil, limit: 10).count, 2)
+        try store.remove(message(1).id)
+        XCTAssertEqual(try shown(store), ["other"])
+        XCTAssertEqual(files().count, 1)
+        XCTAssertNil(try store.deletion(of: message(1).id))
+        XCTAssertEqual(try store.chats(), [2])
+    }
+
     func testDeleteEverythingRemovesThePhotos() throws {
         let store = try open()
         try save(store, message(), [picture("one")])

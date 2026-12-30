@@ -1,0 +1,26 @@
+title "Assistant.Chat.Versions"
+meta presentation = "modal"
+meta width = 420
+meta height = 360
+meta sensitive = true
+
+import assistantArchive
+import format
+import "./assistant.parts.loom"
+
+state chat = ""
+state message = 0
+state data = ["ready": false, "rows": []] from assistantArchive.versions(chat, message)
+
+ScrollView {
+    VStack(spacing: 10) {
+        if data.ready && isEmpty(data.rows) { Text(l10n("Assistant.Archive.Empty")).font(.row).color(.secondary).textAlign(.center).padding(h: 30, v: 40).fillWidth().id("empty") }
+        for r in slice(data.rows, 0, 100) key r.id {
+            VStack(spacing: 8, alignment: .leading) {
+                Text(format.dateTime(r.at)).font(.caption).color(.secondary)
+                Side(label: l10n("Assistant.Archive.Before"), r: r, side: r.before, tint: "red")
+                Side(label: l10n("Assistant.Archive.After"), r: r, side: r.after, tint: "green")
+            }.padding(h: 14, v: 12).fillWidth().background(.card).cornerRadius(cardCornerRadius).id("version-\(r.id)")
+        }
+    }.padding(h: 20, top: 4, bottom: 20).fillWidth()
+}.fillHeight()

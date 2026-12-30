@@ -229,6 +229,9 @@ enum ChatLoomDrawnRowActions {
             ChatHistoryRowActions.share(message, interaction: target.item.chatInteraction)
             return true
         }
+        if region == .guestBadge, let message = target.item.messages.first(where: ChatAssistantRows.hasEarlierVersions) { // ASSISTANT-HOOK
+            return ChatAssistantRows.open(message, context: target.item.context)
+        }
         if region == .factCheck, let text = target.item as? ChatCompactTextItem, let layout = text.factCheckLayout,
            let frame = target.regions.filter({ $0.region == region }).map(\.frame).last(where: { $0.contains(local) }) {
             return factCheck(layout, frame: frame, local: local, root: root, rootRect: { $0.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY) })
@@ -314,7 +317,7 @@ enum ChatLoomDrawnRowActions {
     }
 
     static func visualPreview(_ region: ChatLoomVisualBubble.Region, item: ChatHistoryMessageRow, owner: ChatLoomDrawnRows) -> (Media, Message)? {
-        guard let cell = cell(region, item: item), let media = cell.media, let id = watchID(cell),
+        guard let cell = cell(region, item: item), let media = cell.media, let id = watchID(cell), !cell.parent.isAssistantCopy, // ASSISTANT-HOOK
               case .Local? = owner.visual.status(id)?.display else { return nil }
         let parent = cell.parent
         let context = item.context

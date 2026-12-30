@@ -477,6 +477,8 @@ public func chatMenuItems(for message: Message, entry: ChatHistoryEntry?, textLa
         return .complete()
     }
 
+    if let items = ChatAssistantRows.menuItems(message, text: textLayout?.0, context: chatInteraction.interactionContext) { return .single(items) } // ASSISTANT-HOOK
+
     let translationOrigin = messageTranslationAnalyticsContext(message, chatInteraction: chatInteraction)
     let selectedIds = chatInteraction.presentation.selectionState?.selectedIds ?? []
     let selectedMessages: Signal<[Message], NoError>
@@ -1480,7 +1482,7 @@ private func buildChatMenuItems(
         
         if data.chatLocation.threadMsgId != data.message.id, !isService, message.pendingProcessingAttribute == nil, !isEphemeralNamespace {
             secondBlock.append(ContextMenuItem(L.message.contextSelect, handler: {
-                let targetIds = ChatMenuItemsData.selectTargets(message: data.message, group: entry?.messages, useGroupIfNeeded: useGroupIfNeeded)
+                let targetIds = ChatMenuItemsData.selectTargets(message: data.message, group: entry.map { ChatAssistantRows.stored($0.messages) }, useGroupIfNeeded: useGroupIfNeeded) // ASSISTANT-HOOK
                 data.chatInteraction.withToggledSelectedMessage({
                     $0.withSelectedMessages(targetIds)
                 })

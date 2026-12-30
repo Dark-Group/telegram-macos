@@ -256,3 +256,32 @@ Known limits:
 - The tiny blurred picture that comes with every message is not kept.
 - An image file without a size in its data is shown in a square and cut at the edges.
 - On macOS 10.13 and 10.14 no photos are saved: the system has no CryptoKit.
+
+## Marks inside the chat (S5, part B), 2026-12-30
+
+Chosen by the user:
+- The deleted message has a red badge at the top of the bubble (variant A of three). Telegram already draws such a badge for messages that only the user can see. Ours is solid red with white text: red text on a light red ground could not be read on the blue bubbles of the dark theme.
+- The marks can be hidden for a while: an item in the menu of a chat and in the menu above the chat list, or Shift+Cmd+D. It works for all chats at once, saving goes on, and the marks come back with the same item or after a restart.
+- A record can be removed from the menu of a deleted message. Telegram does not say who deleted a message, so what the user deletes on the phone stays in the chat as well.
+
+| Decision | Why |
+|---|---|
+| Our rows are merged into Telegram's history view before anything else looks at it, with one call in `ChatController.swift` | Telegram builds only the changed rows with three shortcuts, and all three compare views by the identity of their messages. Our messages are the same objects every time, so the shortcuts work with them and needed no change |
+| A chat without records gets Telegram's own view, the same object | Nothing can differ from stock Telegram there |
+| A deleted message gets a namespace of its own (1002), which counts as one of Telegram's "only for this account" namespaces | Telegram itself then refuses reply, edit, selection, pin, reaction, reading and views. A new action that Telegram adds later is refused by default |
+| Reply, edit, forward, delete, pin and report are also refused in Telegram's shared permission functions, selection in the selection itself, and storing in the core | Telegram's rules for such messages have holes: a reply with Cmd+Up, an edit with the arrow key, "Select" on an album, a click on the name of the author. Found by the review; each of them would have sent the id of a deleted message to the server or stored its text outside the archive |
+| Everything that Telegram collects from the visible rows (read position, views, mentions, pinned message, translation) gets the rows without ours | The read position would stop at a deleted message, and real messages would stay unread |
+| The rows are read once per chat, at most 5,000 changes, and again only when something changes in this chat | Scrolling never waits for the archive |
+| A chat with records waits at most 0.15 s for them when it opens, all others do not wait | Otherwise the rows would jump in after the chat is shown |
+| A photo in the chat is read from the archive when it is drawn, never copied into Telegram's cache | The key of the archive has to be enough to lose everything |
+| In an album with some deleted photos the badge is on the photo itself, with the time | The other photos of the album are still there |
+| Updates of the chat wait in order until the first answer of the archive | The very first one carries the place where the chat opens; it must not be skipped |
+| Media that is not saved is a line of text, for example "Voice message, not saved" | There is nothing to play |
+| "Edited" is underlined and opens before and after, only when a saved text or photo differs from the message as it is now | Otherwise a reaction or a formatting change would look like an edit |
+
+Known limits:
+- The search inside a chat does not find deleted messages. The archive window does.
+- A deleted message has no links, formatting, reply header or forward header: the archive keeps plain text.
+- Messages of a basic group from before it became a supergroup are not shown as deleted in the supergroup.
+- When the text of an album belongs to a deleted photo, a right click on that text opens the menu of the deleted message. The other photos keep their own menu.
+

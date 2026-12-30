@@ -187,16 +187,16 @@ public final class ArchiveStore {
         photoFiles.remove(names.filter { !known.contains($0) })
     }
 
-    public func events(account: Int64, chat: Int64?, after last: ArchiveEvent.Position?, limit: Int) throws -> [ArchiveEvent] {
+    public func events(account: Int64, chat: Int64?, message: Int32? = nil, after last: ArchiveEvent.Position?, limit: Int) throws -> [ArchiveEvent] {
         let rows = try database.run("""
         SELECT v.chat, v.message, v.thread, v.album, v.author, v.author_name, v.chat_title, v.incoming, v.sent_at, v.edited_at, v.text, v.media,
             v.id, v.saved_at, v.important, n.text, n.media, d.noticed_at, d.missing, n.id
         FROM message_version v
         LEFT JOIN message_version n ON n.id = (SELECT min(id) FROM message_version WHERE account = v.account AND chat = v.chat AND message = v.message AND id > v.id)
         LEFT JOIN deletion d ON n.id IS NULL AND d.account = v.account AND d.chat = v.chat AND d.message = v.message
-        WHERE v.account = ?1 AND (?2 IS NULL OR v.chat = ?2) AND (?3 IS NULL OR (v.saved_at, v.id) < (?3, ?4))
+        WHERE v.account = ?1 AND (?2 IS NULL OR v.chat = ?2) AND (?3 IS NULL OR (v.saved_at, v.id) < (?3, ?4)) AND (?6 IS NULL OR v.message = ?6)
         ORDER BY v.saved_at DESC, v.id DESC LIMIT ?5
-        """, with: [account, chat ?? NSNull(), last?.noticedAt ?? NSNull(), last?.version ?? NSNull(), limit])
+        """, with: [account, chat ?? NSNull(), last?.noticedAt ?? NSNull(), last?.version ?? NSNull(), limit, message.map(Int64.init) ?? NSNull()])
         let photos = try photos(of: rows.flatMap { [$0[12], $0[19]].compactMap { $0 as? Int64 } })
         return try rows.map { row in
             let id = ArchivedMessage.ID(account: account, chat: row[0] as? Int64 ?? 0, message: Int32(clamping: row[1] as? Int64 ?? 0))
@@ -215,6 +215,20 @@ public final class ArchiveStore {
                 isImportant: row[14] as? Int64 == 1
             )
         }
+    }
+
+    public func chats() throws -> Set<Int64> {
+        return Set(try database.run("SELECT DISTINCT chat FROM message_version", with: []).compactMap { $0[0] as? Int64 })
+    }
+
+    public func remove(_ id: ArchivedMessage.ID) throws {
+        try transaction {
+            for table in ["message_version", "deletion"] {
+                try database.run("DELETE FROM \(table) WHERE account = ? AND chat = ? AND message = ?", with: [id.account, id.chat, Int64(id.message)])
+            }
+            try database.run("DELETE FROM photo WHERE version NOT IN (SELECT id FROM message_version)", with: [])
+        }
+        removeLostPhotoFiles()
     }
 
     public func setImportant(_ isImportant: Bool, version: Int64) throws {

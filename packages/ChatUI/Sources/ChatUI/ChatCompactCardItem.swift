@@ -433,6 +433,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         if isBubbled, let edit = self.chrome.edit, let label = edit.label, let frame = edit.frame {
             let origin = frame.offsetBy(dx: geometry.stampFrame.minX + (pin?.frame.maxX ?? 0), dy: geometry.stampFrame.minY).origin
             guard chrome.add("le", label, at: origin) != nil else { return nil }
+            chrome.extras.regions += ChatCompactChrome.earlierVersionsRegion(messages, edit, stamp: geometry.stampFrame.offsetBy(dx: pin?.frame.maxX ?? 0, dy: 0)) // ASSISTANT-HOOK
             chrome.families.insert(.status)
         }
         if let compactForward {

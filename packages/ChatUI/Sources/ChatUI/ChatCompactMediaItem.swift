@@ -104,7 +104,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     }
     var chromeStampLeading: CGFloat { captionMessage == nil || (widgetContent != nil && Self.invertsMedia(captionMessage)) ? 4 : 0 }
     var historyChannelCommentButton: Bool? { nil }
-    override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
+    override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id && !Namespaces.Message.allEphemeral.contains((ChatAssistantRows.stored(messages).first ?? parent).id.namespace) } // ASSISTANT-HOOK
     override var height: CGFloat { geometry.height }
     override var backdorColor: NSColor { .clear }
     var fullDate: String {
@@ -306,7 +306,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         paidUnlock = paid.flatMap { Self.isPreview($0) ? ChatPaidMedia.unlockLayout($0) : nil }
         paidBadge = paid.flatMap { Self.isPreview($0) ? nil : ChatPaidMedia.badgeLayout(parent, media: $0) }
         let incoming = parent.isIncoming(context.account, bubbled)
-        let visibilityTitle = ChatCompactVisibilityBadge.title(parent, incoming: incoming)
+        let visibilityTitle = ChatAssistantRows.isMixed(messages) ? nil : ChatCompactVisibilityBadge.title(parent, incoming: incoming) // ASSISTANT-HOOK
         self.visibilityTitle = visibilityTitle
         let delivery = ChatCompactChrome.Delivery.state(messages, updating: entry.additionalData.updatingMedia != nil)
         self.sending = delivery.sending
@@ -464,7 +464,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
             : size.width - (grid == nil ? ChatHistoryMetrics.defaultContentInnerInset : 0)
         let text = caption.flatMap { ChatCompactCaption.layout($0, width: max(1, captionWidth), decorations: decorations, rich: rich, fallbackPlain: true) }
         let visibilityBadge = visibilityTitle.map {
-            ChatCompactVisibilityBadge.Layout(title: $0, color: visibilityColor, maxWidth: list == nil ? size.width - ChatCompactRowGeometry.bubbleInset * 2 : block, scale: scale)
+            ChatCompactVisibilityBadge.Layout(title: $0, color: visibilityColor, isDeleted: messages[0].isAssistantCopy, maxWidth: list == nil ? size.width - ChatCompactRowGeometry.bubbleInset * 2 : block, scale: scale)
         }
         if let list {
             reactions?.measure(for: block)
@@ -732,13 +732,14 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
 
     func openMedia(at index: Int = 0) {
         let message = messages[index]
+        if message.isAssistantCopy { return _ = ChatAssistantRows.open(message, context: context) } // ASSISTANT-HOOK
         if let story = message.media.first as? TelegramMediaStory {
             chatInteraction.openStory(message.id, story.storyId)
             return
         }
         let location = chatInteraction.chatLocation
         let threadPeerId = messages.count == 1 ? location.peerId : location.threadMsgId?.peerId
-        let type: ChatGalleryAppearType = chatInteraction.mode.isThreadMode && threadPeerId == message.id.peerId ? .messages(messages) : message.containsSecretMedia ? .secret : .history
+        let type: ChatGalleryAppearType = chatInteraction.mode.isThreadMode && threadPeerId == message.id.peerId ? .messages(ChatAssistantRows.stored(messages)) : message.containsSecretMedia ? .secret : .history
         showChatGallery(context: context, message: message, interactionDelegate, cellParameters[index], type: type,
                         chatMode: chatInteraction.mode, chatLocation: location, contextHolder: chatInteraction.contextHolder(),
                         cachedPeerData: chatInteraction.presentation.cachedData, analyticsContext: chatInteraction.captureAnalyticsContext())
@@ -749,7 +750,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     }
 
     func select(at point: CGPoint?, selected: Bool?) {
-        let targets = point.flatMap(message(at:)).map { [$0] } ?? messages
+        let targets = ChatAssistantRows.stored(point.flatMap(message(at:)).map { [$0] } ?? messages) // ASSISTANT-HOOK
         chatInteraction.withToggledSelectedMessage { current in
             let selected = selected ?? !targets.allSatisfy { current.isSelectedMessageId($0.id) }
             return targets.reduce(current) { current, message in

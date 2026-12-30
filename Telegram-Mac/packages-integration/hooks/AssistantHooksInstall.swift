@@ -20,6 +20,8 @@ func installAssistantHooks() {
     let recorder = ArchiveRecorder(root: root)
     recorder.removeForgottenCopies()
     AssistantUIHooks.shared = recorder.hooks
+    ChatAssistantHooks.shared = recorder.chatHooks
+    AssistantPhotos.load = recorder.photoData
     AssistantLoomScreens.register()
     if AssistantSettings().isEnabled {
         recorder.start()
@@ -39,11 +41,11 @@ func installAssistantHooks() {
 func addAssistantMenus() {
     let chatMenu = ChatPluginHooks.chatMenu
     ChatPluginHooks.chatMenu = { context, chat in
-        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat)].compactMap { $0 }
+        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat), ArchiveRecorder.marksItem()].compactMap { $0 }
     }
     let headerMenu = ChatListPluginHooks.headerMenu
     ChatListPluginHooks.headerMenu = { context in
-        (headerMenu?(context) ?? []) + [AssistantLoomScreens.menuItem(context, chat: nil)].compactMap { $0 }
+        (headerMenu?(context) ?? []) + [AssistantLoomScreens.menuItem(context, chat: nil), ArchiveRecorder.marksItem()].compactMap { $0 }
     }
 }
 
@@ -66,6 +68,11 @@ private final class ArchiveRecorder {
     }
 
     private static let runningNoteInterval = 5.0 * 60
+    private static let mostChatRecords = 5_000
+    private static let longestChatWait = 0.15
+    private static let keyD: UInt16 = 2
+    private static let marksAreShown = Atomic<Bool>(value: true)
+    private static let marks = ValuePromise<Bool>(true, ignoreRepeated: true)
 
     private let root: URL
     private let worker = Queue(name: "ArchiveRecorder", qos: .utility)
@@ -76,6 +83,8 @@ private final class ArchiveRecorder {
     private var changes = 0
     private var store: ArchiveStore?
     private var runningNote: SwiftSignalKit.Timer?
+    private let changedChats = ValuePipe<Set<Int64>>()
+    private let chatsWithRecords = Atomic<Set<Int64>?>(value: nil)
     private let questions = Atomic<[Question: Promise<Bool>]>(value: [:])
 
     private var directory: URL { root.appendingPathComponent("assistant-archive", isDirectory: true) }
@@ -110,6 +119,11 @@ private final class ArchiveRecorder {
 
     func open(_ context: SharedAccountContext) {
         self.context.set(.single(context))
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == Self.keyD, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == [.command, .shift], AssistantSettings().isEnabled else { return event }
+            Self.toggleMarks()
+            return nil
+        }
         guard AssistantSettings().isEnabled || FileManager.default.fileExists(atPath: directory.path) else { return }
         openNow()
     }
@@ -119,7 +133,7 @@ private final class ArchiveRecorder {
             _ = try? self.openStore(settings)
             #if DEBUG
             self.addMadeUpRecords()
-            self.deleteMadeUpMessages()
+            self.changeMadeUpChat()
             #endif
             self.noteRunning()
         })
@@ -151,6 +165,7 @@ private final class ArchiveRecorder {
         do {
             let opened = try ArchiveStore(directory: directory, key: settings.databaseKey, keepDays: Int(settings.keepDays))
             store = opened
+            _ = chatsWithRecords.swap(try? opened.chats())
             return opened
         } catch {
             os_log("The archive did not open, error %d", type: .error, (error as NSError).code)
@@ -243,7 +258,10 @@ private final class ArchiveRecorder {
                 os_log("The archive did not save %d messages, error %d", type: .error, messages.count, (error as NSError).code)
             }
         }
-        if !messages.isEmpty { note(self.added) }
+        if !messages.isEmpty {
+            noteChanged(Set(messages.map(\.id.chat)))
+            note(self.added)
+        }
         #if DEBUG
         report(batch, candidates, added: added, spentSaving: CACurrentMediaTime() - began)
         #endif
@@ -281,42 +299,70 @@ private final class ArchiveRecorder {
         note(replaced)
     }
 
-    private func deleteMadeUpMessages() {
-        guard ApiEnvironment.isolatedTestProfile != nil, let seconds = ProcessInfo.processInfo.environment["MESSENGER_ARCHIVE_DELETE"].flatMap(Double.init) else { return }
-        let account = context.get() |> take(1) |> mapToSignal { $0.activeAccounts } |> map { $0.accounts.first?.1 } |> filter { $0 != nil } |> take(1) |> delay(seconds, queue: worker)
-        _ = account.start(next: { account in
+    private func changeMadeUpChat() {
+        guard ApiEnvironment.isolatedTestProfile != nil, let seconds = ProcessInfo.processInfo.environment["MESSENGER_CHAT_SEED"].flatMap(Double.init) else { return }
+        let chat = OfflineAccountSeed.friendId
+        let first: Int32 = 1_000, count: Int32 = 400
+        let account = context.get() |> take(1) |> mapToSignal { $0.activeAccounts } |> map { $0.accounts.first?.1 } |> filter { $0 != nil } |> take(1)
+        func id(_ number: Int32) -> MessageId { MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: number) }
+        func message(_ number: Int32, _ text: String, _ media: [Media] = [], album: Int64? = nil, at time: Int32, incoming: Bool, edited: Bool = false) -> StoreMessage {
+            StoreMessage(id: id(number), customStableId: nil, globallyUniqueId: nil, groupingKey: album, threadId: nil, timestamp: time, flags: incoming ? [.Incoming] : [], tags: media.isEmpty ? [] : [.photoOrVideo, .photo], globalTags: [], localTags: [], forwardInfo: nil, authorId: incoming ? chat : OfflineAccountSeed.selfId, text: text, attributes: edited ? [EditedMessageAttribute(date: time + 60, isHidden: false)] : [], media: media)
+        }
+        let texts = ["Narxi 4 200 000 so'm, yetkazish bepul.", "Здравствуйте, доставка есть?", "Да, привезём завтра после обеда.", "Ok", "Можно фото коробки и серийный номер? Хочу проверить гарантию до того, как переведу деньги."]
+        _ = (account |> deliverOn(worker)).start(next: { account in
             guard let postbox = account?.postbox else { return }
+            let now = Int32(Date().timeIntervalSince1970)
+            func photo(_ number: Int32) -> TelegramMediaImage {
+                let resource = LocalFileMediaResource(fileId: Int64(900_000 + number))
+                if let data = self.madeUpPicture(Int32(number * 4 + 2)) { postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true) }
+                return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: Int64(900_000 + number)), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1_280, height: 853), resource: resource, progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            }
+            let album = (0 ..< 4).map { photo($0) }, single = photo(9)
             _ = postbox.transaction { transaction in
-                var messages = [Message]()
-                transaction.scanTopMessages(peerId: OfflineAccountSeed.friendId, namespace: Namespaces.Message.Cloud, limit: 100) { message in
-                    messages.append(message)
-                    return true
+                transaction.updatePeerCachedData(peerIds: [chat]) { _, data in (data as? CachedUserData ?? CachedUserData()).withUpdatedPersonalPhoto(.known(nil)) }
+                var messages = (0 ..< count).map { message(first + $0, "\(texts[Int($0) % texts.count]) №\($0)", at: now - (count - $0) * 1_100 - 700, incoming: $0 % 3 != 1, edited: $0 % 50 == 45) }
+                messages += (0 ..< 4).map { message(first + count + $0, $0 == 0 ? "Album" : "", [album[Int($0)]], album: 4_242, at: now - 600, incoming: true) }
+                messages += [message(first + count + 4, "One photo", [single], at: now - 500, incoming: true), message(first + count + 5, "Last message", at: now - 400, incoming: true), message(first + count + 6, "My own message", at: now - 300, incoming: false)]
+                transaction.deleteMessagesInRange(peerId: chat, namespace: Namespaces.Message.Cloud, minId: 1, maxId: first - 1, forEachMedia: nil)
+                _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
+                transaction.removeHole(peerId: chat, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+                for number in [first + 395, first + 345] {
+                    guard let old = transaction.getMessage(id(number)) else { continue }
+                    let updated = message(number, old.text.replacingOccurrences(of: "4 200 000", with: "4 800 000"), at: old.timestamp, incoming: true, edited: true)
+                    AssistantMessageHook.observer?(transaction, nil, .edited(updated), [old])
+                    transaction.updateMessage(id(number)) { _ in .update(updated) }
                 }
-                transaction.updatePeerCachedData(peerIds: [OfflineAccountSeed.friendId]) { _, data in (data as? CachedUserData ?? CachedUserData()).withUpdatedPersonalPhoto(.known(nil)) }
-                let picked = messages.filter(\.hasArchivePhotos) + messages.filter { $0.media.isEmpty && !$0.text.isEmpty }.prefix(2)
-                AssistantMessageHook.observer?(transaction, postbox.mediaBox, .deleted, picked)
-                transaction.deleteMessages(picked.map(\.id), forEachMedia: nil)
-                let files = picked.flatMap(\.effectiveMedia).compactMap { ($0 as? TelegramMediaImage)?.representations.map(\.resource.id) }.flatMap { $0 }
-                _ = postbox.mediaBox.removeCachedResources(files, force: true).start()
             }.start()
+            _ = (Signal<Void, NoError>.single(()) |> delay(seconds, queue: self.worker)).start(next: {
+                _ = postbox.transaction { transaction in
+                    let picked = [first + 100, first + 380, first + 381, first + 398, first + count + 1, first + count + 4, first + count + 5, first + count + 6].compactMap { transaction.getMessage(id($0)) }
+                    AssistantMessageHook.observer?(transaction, postbox.mediaBox, .deleted, picked)
+                    transaction.deleteMessages(picked.map(\.id), forEachMedia: nil)
+                    let files = picked.flatMap(\.effectiveMedia).compactMap { ($0 as? TelegramMediaImage)?.representations.map(\.resource.id) }.flatMap { $0 }
+                    _ = postbox.mediaBox.removeCachedResources(files, force: true).start()
+                }.start()
+            })
         })
     }
 
     private func madeUpPhotos(_ message: ArchivedMessage, _ index: Int32) -> [ArchivedMessage.ID: [ArchivePhotoSource]] {
         guard message.media.first?.kind == .photo, index % 4 != 0 else { return [:] }
         let isSmall = index % 4 == 1
-        let size = index % 2 == 0 ? CGSize(width: 1_280, height: 853) : CGSize(width: 720, height: 1_280)
-        let color = NSColor(hue: CGFloat(index % 12) / 12, saturation: 0.5, brightness: 0.8, alpha: 1)
-        return [message.id: [ArchivePhotoSource(place: 0, width: Int(size.width), height: Int(size.height), isSmall: isSmall) {
-            guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-            color.setFill()
-            NSRect(origin: .zero, size: size).fill()
-            NSAttributedString(string: "\(index)", attributes: [.font: NSFont.boldSystemFont(ofSize: 300), .foregroundColor: NSColor.white]).draw(at: NSPoint(x: 60, y: 200))
-            NSGraphicsContext.restoreGraphicsState()
-            return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.7])
+        return [message.id: [ArchivePhotoSource(place: 0, width: index % 2 == 0 ? 1_280 : 720, height: index % 2 == 0 ? 853 : 1_280, isSmall: isSmall) {
+            let data = self.madeUpPicture(index)
+            return isSmall ? data.map { $0.prefix($0.count * 2 / 3) } : data
         }]]
+    }
+
+    private func madeUpPicture(_ index: Int32) -> Data? {
+        let size = index % 2 == 0 ? CGSize(width: 1_280, height: 853) : CGSize(width: 720, height: 1_280)
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        NSGradient(starting: NSColor(hue: CGFloat(index % 12) / 12, saturation: 0.5, brightness: 0.8, alpha: 1), ending: .darkGray)?.draw(in: NSRect(origin: .zero, size: size), angle: 45)
+        NSAttributedString(string: "\(index)", attributes: [.font: NSFont.boldSystemFont(ofSize: 300), .foregroundColor: NSColor.white]).draw(at: NSPoint(x: 60, y: 200))
+        NSGraphicsContext.restoreGraphicsState()
+        return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.7, .progressive: true])
     }
 
     private func report(_ batch: ArchiveBatch, _ candidates: [ArchiveCandidate], added: Int, spentSaving: Double) {
@@ -373,6 +419,8 @@ extension ArchiveRecorder {
             self.change(change)
         }, picture: { context, name, scale in
             self.picture(context.account, name, scale: scale)
+        }, versions: { context, chat, message in
+            self.versions(context.account, chat: chat, message: message)
         }, setImportant: { isImportant, version in
             _ = self.read { try $0.setImportant(isImportant, version: version) }.start()
         }, openChat: { context, id, sentAt in
@@ -399,24 +447,38 @@ extension ArchiveRecorder {
         }
     }
 
+    func photoData(_ file: String) -> Signal<Data?, NoError> {
+        return read { $0.photo(file) } |> map { $0 ?? nil }
+    }
+
+    private func versions(_ account: Account, chat: Int64, message: Int32) -> Signal<[ArchiveEntry], NoError> {
+        let peerId = account.peerId.toInt64()
+        return read { try $0.events(account: peerId, chat: chat, message: message, after: nil, limit: 100) } |> mapToSignal { events in
+            self.check(account, (events ?? []).reversed())
+        } |> map { $0.filter { !$0.isDeletion } }
+    }
+
+    private func check(_ account: Account, _ events: [ArchiveEvent]) -> Signal<[ArchiveEntry], NoError> {
+        let visibility = HiddenChatsContext.context(for: account).visibility |> take(1)
+        let stored = account.postbox.transaction { ArchiveCheck($0, events, mediaBox: account.postbox.mediaBox) }
+        return combineLatest(stored, visibility) |> map { stored, visibility in
+            stored.entries(events, hiddenChats: visibility.hiddenPeerIds.union(visibility.privatePeerIds ?? []))
+        }
+    }
+
     private func page(_ account: Account, _ request: ArchiveRequest) -> Signal<ArchivePage, NoError> {
         let peerId = account.peerId.toInt64()
         return archivePage(request, read: { last, limit in
             self.read { try $0.events(account: peerId, chat: request.chat, after: last, limit: limit) } |> map { $0 ?? [] }
-        }, check: { events in
-            let visibility = HiddenChatsContext.context(for: account).visibility |> take(1)
-            let stored = account.postbox.transaction { ArchiveCheck($0, events, mediaBox: account.postbox.mediaBox) }
-            return combineLatest(stored, visibility) |> map { stored, visibility in
-                stored.entries(events, hiddenChats: visibility.hiddenPeerIds.union(visibility.privatePeerIds ?? []))
-            }
-        })
+        }, check: { self.check(account, $0) })
     }
 
     private func picture(_ account: Account, _ name: String, scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
+        let isSmall = name.hasPrefix(AssistantLoomScreens.smallPicture)
+        let name = isSmall ? String(name.dropFirst(AssistantLoomScreens.smallPicture.count)) : name
         guard let photo = ArchiveChatPhoto(name) else {
-            return read { $0.photo(name) } |> mapToSignal { data in
-                guard let data = data ?? nil else { return .complete() }
-                return .single(LoomMediaImages.localTransformation(data: data, scale: scale, applyOrientation: true))
+            return photoData(name) |> mapToSignal { data in
+                data.map { .single(LoomMediaImages.localTransformation(data: $0, scale: scale, applyOrientation: true, isComplete: !isSmall)) } ?? .complete()
             }
         }
         return account.postbox.transaction { photo.find($0) } |> mapToSignal { found in
@@ -473,6 +535,7 @@ extension ArchiveRecorder {
             os_log("The archive was not deleted, error %d", type: .error, (error as NSError).code)
         }
         store = nil
+        _ = chatsWithRecords.swap([])
         if AssistantSettings().isEnabled {
             _ = try? openStore(settings)
             noteRunning()
@@ -490,5 +553,102 @@ extension ArchiveRecorder {
                 context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(chat), focusTarget: message.flatMap { .init(messageId: $0) }))
             }
         })
+    }
+}
+
+extension ArchiveRecorder {
+    var chatHooks: ChatAssistantHooks {
+        return ChatAssistantHooks(rows: { context, chat in
+            self.chatRows(context.account, chat)
+        }, open: { context, message in
+            if message.id.namespace != AssistantMessageHook.deletedNamespace {
+                AssistantLoomScreens.openVersions(context, chat: message.id.peerId, message: message.id.id)
+            } else if let size = (message.media.first as? TelegramMediaImage)?.representations.first, let resource = size.resource as? AssistantPhotoResource {
+                AssistantLoomScreens.openPhoto(context, ArchivedPhoto(file: resource.file, width: Int(size.dimensions.width), height: Int(size.dimensions.height), isSmall: resource.isSmall))
+            }
+        }, menu: { context, message, text in
+            AssistantLoomScreens.deletedMenu(message, text: text, context: context) {
+                self.remove(.init(account: context.peerId.toInt64(), chat: message.id.peerId.toInt64(), message: message.id.id))
+            }
+        })
+    }
+
+    static func marksItem() -> ContextMenuItem? {
+        return AssistantLoomScreens.marksItem(areShown: marksAreShown.with { $0 }, toggle: toggleMarks)
+    }
+
+    private static func toggleMarks() {
+        marks.set(marksAreShown.modify { !$0 })
+    }
+
+    private func noteChanged(_ chats: Set<Int64>) {
+        _ = chatsWithRecords.modify { $0.map { $0.union(chats) } }
+        changedChats.putNext(chats)
+    }
+
+    private func remove(_ id: ArchivedMessage.ID) {
+        _ = read { try $0.remove(id) }.start(completed: {
+            self.changedChats.putNext([id.chat])
+            self.note(self.replaced)
+        })
+    }
+
+    private func chatRows(_ account: Account, _ chat: PeerId) -> Signal<ChatAssistantHooks.Merge?, NoError> {
+        guard [Namespaces.Peer.CloudUser, Namespaces.Peer.CloudGroup, Namespaces.Peer.CloudChannel].contains(chat.namespace) else { return .single(nil) }
+        let mayHaveRows = AssistantSettings().isEnabled && Self.marksAreShown.with { $0 } && chatsWithRecords.with { $0?.contains(chat.toInt64()) } == true
+        let queue = Queue(name: "ArchiveChatRows", qos: .userInitiated)
+        return Signal { subscriber in
+            var isAnswered = !mayHaveRows
+            var isEmpty = !mayHaveRows
+            if !mayHaveRows { subscriber.putNext(nil) }
+            func send(_ merge: ChatAssistantHooks.Merge?) {
+                if isAnswered, isEmpty, merge == nil { return }
+                isAnswered = true
+                isEmpty = merge == nil
+                subscriber.putNext(merge)
+            }
+            let disposables = DisposableSet()
+            disposables.add((self.rows(account, chat) |> deliverOn(queue)).start(next: send))
+            if mayHaveRows {
+                disposables.add((Signal<Void, NoError>.single(()) |> delay(Self.longestChatWait, queue: queue)).start(next: { if !isAnswered { send(nil) } }))
+            }
+            return disposables
+        }
+    }
+
+    private struct ChatAccess: Equatable {
+        var isProtected: Bool
+        var related: Set<PeerId>
+        var migratedFrom: PeerId?
+    }
+
+    private func rows(_ account: Account, _ chat: PeerId) -> Signal<ChatAssistantHooks.Merge?, NoError> {
+        let id = chat.toInt64()
+        let changes = Signal<Void, NoError>.single(()) |> then(changedChats.signal() |> filter { $0.contains(id) } |> map { _ in })
+        let keys: [PostboxViewKey] = [.cachedPeerData(peerId: chat), .basicPeer(chat)]
+        let access = account.postbox.combinedView(keys: keys) |> map { view -> ChatAccess in
+            let peer = (view.views[keys[1]] as? BasicPeerView)?.peer
+            let rules = ArchiveChatRules((view.views[keys[0]] as? CachedPeerDataView)?.cachedPeerData)
+            let isBroadcast = (peer as? TelegramChannel).map { if case .broadcast = $0.info { return true } else { return false } } ?? false
+            return ChatAccess(isProtected: isBroadcast || rules.protectsMessages || peer?.isCopyProtectionEnabled == true, related: Set([chat, peer?.associatedPeerId, rules.linkedChat].compactMap { $0 }), migratedFrom: rules.migratedFrom)
+        } |> distinctUntilChanged
+        let hidden = HiddenChatsContext.context(for: account).visibility |> map { $0.hiddenPeerIds.union($0.privatePeerIds ?? []) } |> distinctUntilChanged
+        return combineLatest(Self.marks.get(), changes, replaced.get(), access, hidden) |> mapToSignal { areShown, _, _, access, hidden -> Signal<ChatAssistantHooks.Merge?, NoError> in
+            guard areShown, AssistantSettings().isEnabled, !access.isProtected, hidden.isDisjoint(with: access.related) else { return .single(nil) }
+            return self.settings() |> mapToSignal { settings in
+                let preferences = ArchivePreferences(isOn: true, choices: settings?.choices ?? [])
+                let accountId = account.peerId.toInt64()
+                guard [id, access.migratedFrom?.toInt64()].contains(where: { $0.map { preferences.saves(account: accountId, chat: $0) } == true }) else { return .single(nil) }
+                return self.read { try $0.events(account: accountId, chat: id, after: nil, limit: Self.mostChatRecords) } |> mapToSignal { events in
+                    guard let events, !events.isEmpty else { return .single(nil) }
+                    return account.postbox.transaction { transaction -> [PeerId: Peer] in
+                        let ids = Set((events.compactMap(\.message.author) + events.compactMap(\.message.thread)).map { PeerId($0) } + [chat])
+                        return Dictionary(uniqueKeysWithValues: ids.compactMap { id in transaction.getPeer(id).map { (id, $0) } })
+                    } |> deliverOn(self.worker) |> map { peers in
+                        AssistantChatRows(events: events, chat: chat, peers: peers, texts: AssistantLoomScreens.chatTexts, content: \.archivedContent)?.merge
+                    }
+                }
+            }
+        }
     }
 }

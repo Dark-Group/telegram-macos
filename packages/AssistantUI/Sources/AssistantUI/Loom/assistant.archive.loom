@@ -6,6 +6,7 @@ meta ready = "data"
 import assistantArchive
 import format
 import ui
+import "./assistant.parts.loom"
 
 state chat = ""
 state kind = 0
@@ -16,40 +17,12 @@ state data = ["ready": false, "rows": [], "hasMore": false, "revision": 0] from 
 state pauses = [] from assistantArchive.pauses()
 state settings = ["ready": false, "isOn": true, "hasUnreadableFile": false] from assistantArchive.settings()
 
-func mediaName(m) = m.name != "" ? m.name : l10n(m.kind == "photo" ? "Chat.List.Photo" : m.kind == "video" ? "Chat.List.Video" : m.kind == "roundVideo" ? "Chat.List.InstantVideo"
-    : m.kind == "voice" ? "Chat.List.Voice" : m.kind == "music" ? "PeerMedia.Music" : m.kind == "gif" ? "Chat.List.GIF" : m.kind == "sticker" ? "CustomAvatar.Title.Sticker"
-    : m.kind == "file" ? "InputAttach.Popover.File" : m.kind == "contact" ? "Chat.List.Contact" : m.kind == "location" ? "Chat.List.Map" : m.kind == "poll" ? "InputAttach.Popover.Poll"
-    : m.kind == "checklist" ? "NewTodo.Section.Checklist" : m.kind == "story" ? "ChatList.Story" : "PeerMedia.Media")
-func ids(side) = side.media.map(m => m.id)
-func isKept(r, m) = r.kind == "edited" && (contains(ids(r.before), "") || (contains(ids(r.before), m.id) && contains(ids(r.after), m.id)))
-func hasPicture(r, m) = m.image != "" && !isKept(r, m)
-func isLost(r, m) = m.kind == "photo" && m.image == "" && (r.kind == "deleted" || r.kind == "missing" || (r.kind == "edited" && !isKept(r, m)))
-func mediaNames(r, side) = join(side.media.filter(m => !hasPicture(r, m) || m.name != "").map(m => isLost(r, m) ? l10n("Assistant.Archive.PhotoNotSaved") : mediaName(m)), ", ")
-func photoScale(m) = m.width > 0 && m.height > 0 ? min(1, 280 / m.width, 220 / m.height) : 0
-func spans(side, tint) = side.parts.map(p => p.changed ? ["text": p.text, "background": tint + "@0.22", "backgroundPadding": 0] : ["text": p.text])
 func author(r) = r.incoming ? (r.author == r.title ? "" : r.author) : l10n("Assistant.Archive.You")
 func isEdit(r) = r.kind == "edited" || r.kind == "gone"
 func pausesAbove(i) = query != "" ? [] : pauses.filter(p => p.ended > data.rows[i].at && (i == 0 || p.ended <= data.rows[i - 1].at))
 
 on rightButton() { ui.open("assistant.settings", [:], "push") }
 on loadMore(id) { assistantArchive.loadMore() }
-
-component Photo(m) {
-    VStack(spacing: 3, alignment: .leading) {
-        Image(m.image).frame(width: photoScale(m) > 0 ? m.width * photoScale(m) : 160, height: photoScale(m) > 0 ? m.height * photoScale(m) : 160).background(.secondary, opacity: 0.15).cornerRadius(10).clip()
-            .id("photo-\(m.image)").accessibility(l10n("Chat.List.Photo"), role: "button").onTap { ui.open("assistant.photo", ["photo": m], "modal") }
-        if m.small { Text(l10n("Assistant.Archive.PhotoSmall")).font(.caption).color(.secondary) }
-    }.padding(v: 3)
-}
-
-component Side(label, r, side, tint) {
-    VStack(spacing: 2, alignment: .leading) {
-        if label != "" { Text(label).font(.caption).color(.secondary) }
-        for m in slice(side.media.filter(m => hasPicture(r, m)), 0, 20) key m.image { Photo(m: m) }
-        if mediaNames(r, side) != "" { Text(mediaNames(r, side)).font(.row).color(.accent).lineLimit(2) }
-        if !isEmpty(side.parts) { Text(spans: spans(side, tint)).font(.row).color(.text).selectable().fillWidth() }
-    }.fillWidth()
-}
 
 component Pause(p) {
     Text(l10n("Assistant.Archive.Pause", format.dateTime(p.began), format.dateTime(p.ended))).font(.caption).color(.listGray).textAlign(.center).padding(h: 34, top: 2, bottom: 12).fillWidth()

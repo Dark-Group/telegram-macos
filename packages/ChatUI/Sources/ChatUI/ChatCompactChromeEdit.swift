@@ -22,6 +22,7 @@ extension ChatCompactChrome {
 
     static func edit(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, lead: CGFloat, isList: Bool = false,
                      color: NSColor? = nil, group: [Message] = []) -> Edit?? {
+        if let earlier = earlierVersions(group.isEmpty ? [message] : group, presentation: presentation, lead: lead, isList: isList, color: color) { return earlier } // ASSISTANT-HOOK
         guard let attribute = group.compactMap(\.editedAttribute).min(by: { $0.date < $1.date }) ?? message.editedAttribute else { return .some(nil) }
         guard supportsEdit(message, interaction: interaction) else { return nil }
         let context = interaction.interactionContext

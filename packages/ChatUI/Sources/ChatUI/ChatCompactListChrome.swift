@@ -280,6 +280,7 @@ extension ChatCompactChrome {
             }
             if let edit, let label = edit.label, let frame = edit.frame {
                 chrome.parts.append(.init(suffix: "le", text: .init(label, drawingSize: label.layoutSize, origin: frame.origin.offsetBy(dx: stamp.minX, dy: stamp.minY))))
+                chrome.regions += ChatCompactChrome.earlierVersionsRegion(row.messages, edit, stamp: stamp) // ASSISTANT-HOOK
                 chrome.families.insert(.status)
             }
             if let paid {

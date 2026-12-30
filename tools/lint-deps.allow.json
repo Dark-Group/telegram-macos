@@ -12,6 +12,7 @@
   "ArchiveDatabase -> sqlcipher": "The archive is encrypted with SQLCipher, and AssistantKit stays free of Telegram code, so it cannot take SQLCipher from SharedCore.",
   "AssistantStudio -> LoomDeveloperBridge": "Project files use descriptor-relative bounded reads and atomic writes for local developer tools",
   "AssistantUI -> AssistantKit": "Shows the records and settings of the archive, which AssistantKit defines without Telegram code.",
+  "AssistantUI -> BasicAlerts": "Asks before a record is removed.",
   "AssistantUI -> HiddenChatHooks": "Keeps the names of hidden chats out of the list of chosen chats.",
   "AssistantUI -> LocalAnimations": "Icon of the menu item that opens the archive.",
   "AssistantUI -> SelectPeersUI": "Picks the chats that are saved.",

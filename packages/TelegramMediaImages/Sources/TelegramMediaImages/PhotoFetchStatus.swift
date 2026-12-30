@@ -27,7 +27,7 @@ public func firstImageRepresentation(_ representation: [TelegramMediaImageRepres
 
 public func chatMessagePhotoStatus(account: Account, photo: TelegramMediaImage, approximateSynchronousValue: Bool = false, dimension: NSSize = NSMakeSize(1280, 1280)) -> Signal<MediaResourceStatus, NoError> {
     if let largest = photo.representationForDisplayAtSize(PixelDimensions(dimension)) {
-        if largest.resource is LocalFileReferenceMediaResource {
+        if largest.resource is LocalFileReferenceMediaResource || largest.resource is AssistantPhotoResource { // ASSISTANT-HOOK
             return .single(.Local)
         } else {
             return account.postbox.mediaBox.resourceStatus(largest.resource, approximateSynchronousValue: approximateSynchronousValue)

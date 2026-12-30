@@ -360,6 +360,7 @@ extension ChatCompactChrome {
     static let avatarInset: CGFloat = 36
 
     static func mediaShares(_ message: Message, interaction: ChatInteraction, isIncoming: Bool, single: Bool) -> Bool {
+        if message.isAssistantCopy { return false } // ASSISTANT-HOOK
         guard message.adAttribute == nil, !message.isScheduledMessage, !interaction.assistantLayout, !interaction.isLogInteraction,
               !ChatHistoryRowActions.authorIsChannel(message: message, account: interaction.interactionContext.account) else { return false }
         var peers: [Peer] = []

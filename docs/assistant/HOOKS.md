@@ -80,6 +80,21 @@ Each change is marked `// ASSISTANT-HOOK` in the code. Check this list after eve
 | S5 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | Description of the media of a record |
 | S5 | `Telegram-Mac/ru.lproj/Localizable.strings`, `Telegram-Mac/en.lproj/Localizable.strings` | Two new keys, two changed ones; all begin with `Assistant.` |
 | S5 | `tools/lint-deps.allow.json` | One line: why `AssistantUI` needs `TelegramMediaImages` |
+| S5 (patch) | `TelegramCore/Sources/SyncCore/SyncCore_Namespaces.swift` | Our namespace of deleted messages in `allEphemeral` |
+| S5 (patch) | `TelegramCore/Sources/Utils/StoredMessageFromSearchPeer.swift` | One line: our copy of a deleted message is never stored. Telegram stores a message when the name of its author is clicked |
+| S5 (patch) | `Postbox/Sources/MessageHistoryView.swift` | One initialiser that copies a view with other entries |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatController.swift` | **One call** after `historyViewUpdate`: our rows are merged into the view |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatController+ScrollHandling.swift` | Seven lines: read position, views, mentions, pinned message and paging do not see our rows |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatCompactVisibilityBadge.swift`, `ChatCompactTextItem.swift`, `ChatCompactMediaItem.swift` | The red badge; a click on a saved photo; an album selects only its real photos |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatCompactChromeEdit.swift`, `ChatCompactMediaChrome.swift`, `ChatLoomDrawnRowActions.swift`, `ChatLoomDrawnRowNative.swift` | "Edited" that opens before and after |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatLoomDrawnVisual.swift` | The saved photo is drawn from the archive; the badge on a photo of an album |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatCompactListChrome.swift`, `ChatCompactCardItem.swift` | The same "Edited" without bubbles and on cards |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift` | The menu of a deleted message is only ours; "Select" on an album leaves deleted photos out |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatCompactMediaActions.swift`, `ChatCompactChrome.swift`, `ChatHistoryRowActions.swift` | No reply by swipe, no share button, no shortcuts of an AI agent for a deleted message |
+| S5 | `packages/ChatUI/Sources/ChatUI/ChatController+HistoryQueries.swift`, `packages/ChatHistoryModel/Sources/ChatHistoryModel/ChatHistoryKeptMessages.swift` | The saved scroll position and the reload after a gap use a normal message id |
+| S5 | `packages/ChatHistoryModel/Sources/ChatHistoryModel/ChatInterfaceState.swift` | A deleted message can never be a part of a selection |
+| S5 | `packages/MessageUtils/Sources/MessageUtils/MessagePermissions.swift` | One line in each of the seven functions that allow delete, forward, reply, edit, pin and report |
+| S5 | `packages/TelegramMediaImages/Sources/TelegramMediaImages/PhotoFetchStatus.swift` | A saved photo counts as already downloaded |
 
 New files of ours in `packages/PasscodeUI/Sources/PasscodeUI/`: `BiometricPasscodeVault.swift`, `BiometricUnlock.swift`, `StrictTouchId.swift`, `PasscodeGuardSettings.swift`, and since L2 `FaceCheckLoomLibrary.swift`, `Loom/settings.face.loom`, `Loom/settings.face_test.loom`, and since L3 `FaceGuard.swift`, `FaceSettings.swift`, `FaceWatch.swift`, `FaceHistoryLoomLibrary.swift`, `UnlockRule.swift`, `PrivacyShield.swift`, `PrivacyCover.swift`, `Loom/passcode.shield.loom`, `Loom/settings.face_history.loom`. New in the app: `Telegram-Mac/packages-integration/hooks/PrivacyShieldInstall.swift`, `AssistantHooksInstall.swift` (S2). New packages: `packages/FaceCheck` and `packages/AssistantKit` (S2), both without Telegram imports. New scripts: `scripts/face-model.sh`, `scripts/face-model/`. New test: `FaceCheckFlowTests.swift`. Shared data key 1001 in the account manager belongs to us; check that Telegram does not start using it.
 
@@ -87,7 +102,7 @@ New in S3: `Telegram-Mac/packages-integration/hooks/AssistantArchiveMapping.swif
 
 New in S4: `packages/AssistantUI` (the archive window `assistant.archive`, our settings `assistant.settings`, their library and `AssistantUIHooks`, which the app fills in), `packages/PasscodeUI/Sources/PasscodeUI/LockCheck.swift` (the finger or the passcode before a change that makes the protection weaker, now shared by the lock settings and the archive), `packages/LoomTelegram/Tests/LoomTelegramTests/AssistantArchiveFlowTests.swift`; in `packages/AssistantKit` the files `ArchiveEvent.swift`, `ArchiveDiff.swift` and `ArchivePreferences.swift`.
 
-New in S5: `packages/AssistantKit/Sources/AssistantKit/ArchivePhotoFiles.swift`, `packages/AssistantUI/Sources/AssistantUI/Loom/assistant.photo.loom`, `scripts/assistant-core-tests/Tests/AssistantPhotoTests.swift`.
+New in S5: `packages/AssistantKit/Sources/AssistantKit/ArchivePhotoFiles.swift`, `packages/AssistantUI/Sources/AssistantUI/Loom/assistant.photo.loom`, `scripts/assistant-core-tests/Tests/AssistantPhotoTests.swift`; for the chat `packages/AssistantUI/Sources/AssistantUI/AssistantChatRows.swift` (builds and merges the rows, also compiled by the core tests), `assistant.versions.loom`, `assistant.parts.loom`, `packages/ChatUI/Sources/ChatUI/ChatAssistantHooks.swift`, `packages/TelegramMediaImages/Sources/TelegramMediaImages/AssistantPhotos.swift`, `scripts/assistant-core-tests/Tests/AssistantChatRowsTests.swift`.
 
 ### The hook in the core
 
@@ -127,7 +142,6 @@ The project file, menu file, entitlements and `Info.plist` files cannot keep the
 
 | Stage | File | Change | Upstream commits to the file in 90 days |
 |---|---|---|---|
-| S5 | `packages/ChatUI/.../ChatController.swift` | Merge archived messages into the list | **42**, the most likely conflict |
 | S8 | `packages/ChatUI/.../ChatInputView.swift` | Show the strip without `/` | 13 |
 
 ## Merging a Telegram update
