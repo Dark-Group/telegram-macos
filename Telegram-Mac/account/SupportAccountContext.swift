@@ -9,6 +9,7 @@ import AppKit
 import TelegramComponents
 import TelegramMediaUtils
 import EntertainmentUI
+import HiddenChats // ASSISTANT-HOOK
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -80,6 +81,7 @@ final class SupportAccountContext {
             external.navigation.window?.makeKeyAndOrderFront(nil)
             return
         }
+        if LockedChats.holds(parent, peerId, false, { [weak self] in self?.openChat(peerId: peerId, parent: parent) }) { return } // ASSISTANT-HOOK
         confirmLockdownChatNavigation(context: parent, peerId: peerId) { [weak self] in
             self?.openAuthorizedChat(peerId: peerId, parent: parent)
         }

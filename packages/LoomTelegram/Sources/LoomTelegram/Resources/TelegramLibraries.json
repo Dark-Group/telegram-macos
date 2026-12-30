@@ -3048,13 +3048,13 @@
   {
     "name": "protectedChats",
     "sensitive": "security",
-    "summary": "Settings of the chats that are out of the list and open with the finger and the face. App-shipped screen only.",
+    "summary": "Settings of the chats that open with the finger and the face, and the page in place of a locked chat. App-shipped screens only.",
     "functions": [
       {
         "name": "state",
         "kind": "source",
         "access": "app",
-        "summary": "Source: a record with ready, isOn, minutes (closed after so many minutes without input), times (the choices), count (chats of this account), hasPasscode and chats: a list of id and name while the protected chats are open, otherwise nil."
+        "summary": "Source: a record with ready, isOn, minutes (closed after so many minutes without input), times (the choices), count (protected chats of this account), hasPasscode, chats (out of the list) and locked (in the list): lists of id and name while the protected chats are open, otherwise nil."
       },
       {
         "name": "change",
@@ -3066,6 +3066,18 @@
         "kind": "action",
         "access": "app",
         "summary": "on, off, minutes (value: minutes), show, lock or takeOut (value: id of the chat). Whatever makes the protection weaker asks for the finger, the passcode and the face first."
+      },
+      {
+        "name": "chat",
+        "kind": "source",
+        "access": "app",
+        "summary": "Source, only on the page that stands in place of a locked chat: a record with the name of the chat."
+      },
+      {
+        "name": "open",
+        "kind": "action",
+        "access": "app",
+        "summary": "Asks for the finger or the passcode and the face, then shows the locked chat."
       }
     ]
   },

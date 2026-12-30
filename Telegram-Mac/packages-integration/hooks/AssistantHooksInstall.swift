@@ -51,7 +51,11 @@ func addAssistantMenus() {
     }
     let headerMenu = ChatListPluginHooks.headerMenu
     ChatListPluginHooks.headerMenu = { context in
-        (headerMenu?(context) ?? []) + [ProtectedChatsDoor.shared.headerItem(context), AssistantLoomScreens.menuItem(context, chat: nil), ArchiveRecorder.marksItem()].compactMap { $0 }
+        (headerMenu?(context) ?? []) + ProtectedChatsDoor.shared.headerItems(context) + [AssistantLoomScreens.menuItem(context, chat: nil), ArchiveRecorder.marksItem()].compactMap { $0 }
+    }
+    let rowMenu = ChatListPluginHooks.menu
+    ChatListPluginHooks.menu = { context, chat in
+        (rowMenu?(context, chat) ?? []) + [ProtectedChatsDoor.shared.chatItem(context, chat)].compactMap { $0 }
     }
     ArchiveRecorder.addMenus()
 }

@@ -390,6 +390,10 @@ public func closePipVideo() {
     
 }
 
+public var pipVideoChat: PeerId? { // ASSISTANT-HOOK
+    return (window as? ModernPictureInPictureVideoWindow)?.viewer.chatLocation?.peerId
+}
+
 public func closePipVideo(accountId: AccountRecordId) {
     if let window = window as? ModernPictureInPictureVideoWindow, window.viewer.accountId == accountId {
         closePipVideo()

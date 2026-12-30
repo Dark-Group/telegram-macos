@@ -22,7 +22,7 @@ let package = Package(
     targets: [
         .target(
             name: "HiddenChats",
-            dependencies: ["TelegramCore", "Postbox", .product(name: "SwiftSignalKit", package: "SSignalKit"), "FoundationUtils"],
+            dependencies: ["TelegramCore", "Postbox", .product(name: "SwiftSignalKit", package: "SSignalKit"), "FoundationUtils", "ProtectedChats"],
             path: "HiddenChats"),
         .target(
             name: "HiddenSpaceUI",

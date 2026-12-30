@@ -1072,6 +1072,10 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
 
                 if (necessary || context.layout != .single) {
                     let controller = PeerInfoController(context: context, peer: peer._asPeer())
+                    if HiddenChatsContext.context(for: context.account).locked.contains(peer.id) { // ASSISTANT-HOOK
+                        self.launchAction = .navigate(controller)
+                        break
+                    }
                     controller.navigationController = self.rightController
                     controller.loadViewIfNeeded(self.rightController.bounds)
 
@@ -1089,6 +1093,10 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
                 self.leftController.tabController.select(index: self.leftController.chatIndex)
                 
                 if (necessary || context.layout != .single) {
+                    if HiddenChatsContext.context(for: context.account).locked.contains(peerId) { // ASSISTANT-HOOK
+                        self.launchAction = .openChat(peerId)
+                        break
+                    }
                     if LockdownMode.requiresChatAuthorization(scope: peerId.namespace == Namespaces.Peer.SecretChat ? .extended : .baseline), peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.SecretChat, peerId != context.peerId {
                         self.launchAction = .openChat(peerId)
                         break

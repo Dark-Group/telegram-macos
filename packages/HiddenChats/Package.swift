@@ -10,12 +10,14 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "ProtectedChats", path: "../ProtectedChats"),
     ],
     targets: [
         .target(
             name: "HiddenChats",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore", condition: nil),
+                .product(name: "ProtectedChats", package: "ProtectedChats", condition: nil),
             ],
             path: "Sources/HiddenChats"),
         .testTarget(

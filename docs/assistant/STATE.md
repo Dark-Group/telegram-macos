@@ -1,8 +1,10 @@
 # State
 
-Updated: 2026-12-30
+Updated: 2026-12-31
 
-**Now:** P1, part A (chats out of the list that open with the check of the lock) is built on the branch `p1a-chats-out-of-list`, not installed in the user's own Messenger. What is tested and what is not: see "P1, part A". Parts B, C and D (locked chats that stay in the list) are not begun.
+**Now:** P1, part B (locked chats that stay in the list with their messages covered) is built on the branch `p1b-locked-chats`. Not installed in the user's own Messenger, and not to be installed before part C: until then the search and our archive window still show the messages of a locked chat. What is tested, what is not, and where a locked chat can still be read: see "P1, part B".
+
+P1, part A (chats out of the list that open with the check of the lock) is merged with [pull request 15](https://github.com/Dark-Group/telegram-macos/pull/15). Not installed in the user's own Messenger: the user said "not yet". Parts C and D (no way around for people and for programs) are not begun.
 
 S6c ("Keep For" counted with the time of Telegram's servers) is merged with [pull request 13](https://github.com/Dark-Group/telegram-macos/pull/13), its installation is described in [pull request 14](https://github.com/Dark-Group/telegram-macos/pull/14), also merged. Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app and its data. The time of the servers was confirmed there five minutes after the launch, and the first clean-up ran without an error.
 
@@ -19,6 +21,63 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
 **Next:** one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## P1, part B: what is tested
+
+A chat can be locked: it stays in the list, its messages are covered, and it opens with the check of the lock. "Protect This Chat" in the menu of a row or of an open chat, three choices.
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/ProtectedChats`: one level at a time, what an older build reads and writes, what keeps an open session, everything of part A | 14 of 14 |
+| `LockedChatsTests` in `scripts/assistant-core-tests`, with Telegram's real types: the list, both levels, no passcode, switched off, restart, two accounts, secret chat, supergroup, discussion group, the time before the list is read; nothing of a message is in a covered item (private chat, group, forum, channel, secret chat, archive, community, promoted chat); other rows stay the same objects | 11 of 11. The whole suite: 87 of 87 on the new sync path, 86 and one skipped on the old one |
+| The record that the row is drawn from, inside the Debug app with real data types: 18 rows, looked at for text, sender, draft, picture name, topic, the name of a chat in a community, ticks | 56 finds in open rows, 0 in covered ones |
+| Notifications, inside the Debug app: message, answer in "Replies", story, topic, another chat | only the first four are covered: no name, text, photo, answer field or topic |
+| Screen tests: page, settings, check, chat list; a page that is held back loads no view (from a temporary package) | 69 of 69 |
+| `loom test chatlist.list` | 11 of 11 |
+| Debug build; typecheck for beta, stable and App Store; `ProtectedChats` for macOS 10.13; `lint-deps` | passed |
+| Independent review of the code | 7 findings, 6 fixed: the column of topics stayed in a separate window; the same chat in two accounts; a column that was still loading; a chat that loaded for a moment on its way out of the list; a preview that closed while it was used; an unrelated check that was cancelled. One is left open on purpose (stories, below). A second look at the fixes found one more gap in the first of them, also fixed; that last change was not reviewed again |
+
+By hand in the app, test profile `p1b` with an offline account and made-up chats, 2026-12-31:
+
+| Row | Result |
+|---|---|
+| First question before the first lock, none before the second | passed |
+| Locking the chat that is on the screen | passed: the page takes its place at once |
+| The row: lock, dust, number of new messages; also while the chat is open; light and dark | passed |
+| A click on the row, also on the dust | passed: asks at once. Found and fixed: a click on the dust only uncovered the made-up text |
+| Link to a message, arrow keys, profile | passed: the page waits, Return asks |
+| Return on a highlighted row, preview, separate window | passed: asks at once |
+| Cancel, wrong passcode, right passcode | passed |
+| New messages while locked | passed: only the number changes, it stays after the page was shown |
+| Closing with the menu, with Cmd+L and after one minute without input | passed, also with the chat in a separate window, a profile over another chat and an open preview |
+| Back and Escape after closing | passed: the chat below, or nothing |
+| Another chat and back while it is open | passed: no second check |
+| Settings page over an open locked chat, then back | passed: the chat stays open. Without an open chat, leaving the page ends the check |
+| Locked to out of the list, and back to locked | passed: the first without, the second with the check |
+| Taking the lock off with Cancel and with the check | passed |
+| Turning the passcode off, then on again | passed: question with the number, full check, the row is readable without a passcode and covered again with the next one |
+| Switching off | passed: question with both numbers, check, the row and the click are Telegram's own |
+| A forum: row, page, column of topics after the check, closing | passed: the column goes away too. Found and fixed: a click on the row did not ask at once |
+| A group in the archive: the row of the archive, the row inside it | passed: name and signs instead of the text, then dust |
+Not tested:
+
+| Row | Why |
+|---|---|
+| Touch ID, the face, the blur, sleep and the screen lock with locked chats | need the user. They end in the same function as Cmd+L and the menu |
+| Gallery, picture in picture, Quick Look, Instant View and the player when the chats close | the offline account has no media. By reading the code only |
+| Real notifications, and those that were delivered before a chat was locked | the test profile has no permission for notifications. The function that covers them is tested, the removal only by reading |
+| Launch with a locked chat, a second account in a window of its own, a real secret chat, a real supergroup | need a network or a second account. The links between chats are tested with Telegram's types |
+| The narrow window with one column; menus with a real mouse; the Russian texts on the screen | the inspector can't do it, or nobody looked |
+
+### Where a locked chat can still be read
+
+Until part C: the search (messages, media, links, files, music, voice), the search for hashtags, downloads, the music picker, "Now Playing" while a message of it plays, a quote from it in another chat, the list and the window of a community, the last post of a personal channel in a profile; our archive window with photos and "before and after", our panel, "Unanswered", reminders and the calendar. Forwarded copies and Saved Messages stay readable on purpose: the user made them.
+
+Until part D: agents and Telegram's AI assistant, Siri and Shortcuts, pictures of the screen for an agent, Loom plugins, the export of chats, the media list of the storage page, News.
+
+Not planned so far, found by the review: **stories** of a locked person open without a check, from the bar above the list, a link or a notification. They are published posts, not messages of the chat. To decide in part C.
+
+How to run it: as for part A, with these keys in addition. Shift+Cmd+O locks the chat on the screen, E takes the protection off, U takes it out of the list; H is the last item of our menu above the list ("Lock"); B shows the preview and G the profile of "Alice Cooper"; M adds a group in the archive, a forum, a channel and one more person; R looks for texts in the records of covered rows, N prints covered notifications, A turns the automatic lock off (otherwise the app locks after five minutes without the real mouse). The keys of the window need the window in front: start the app with `open -n`, not from a shell.
 
 ## P1, part A: what is tested
 
@@ -67,7 +126,7 @@ Not tested:
 | Menus with a real mouse | the inspector can't open them. The same items were run with test keys |
 | Texts in Russian on the screen | not looked at |
 
-How to run it: a Debug build with `TG_ISOLATED_PROFILE=<name>`, `TG_OFFLINE_SEED=<any folder>` and `MESSENGER_PROTECTED_TEST=1`. Then Shift+Cmd+U runs our item in the menu of the open chat, Shift+Cmd+Y the one above the list, Shift+Cmd+J puts a new message into the chat with "Alice Cooper" and fills the gaps of the offline list, Shift+Cmd+K opens the chat in its own window, Shift+Cmd+P opens "Alice Cooper" inside every such window, Shift+Cmd+1 and 2 choose 1 and 15 minutes, Shift+Cmd+I only writes the state to the log.
+How to run it: a Debug build with `TG_ISOLATED_PROFILE=<name>`, `TG_OFFLINE_SEED=<any folder>` and `MESSENGER_PROTECTED_TEST=1`. Then Shift+Cmd+U takes the open chat out of the list or puts it back, Shift+Cmd+Y runs our item above the list, Shift+Cmd+J puts a new message into the chat with "Alice Cooper" and fills the gaps of the offline list, Shift+Cmd+K opens the chat in its own window, Shift+Cmd+P opens "Alice Cooper" inside every such window, Shift+Cmd+1 and 2 choose 1 and 15 minutes, Shift+Cmd+I only writes the state to the log.
 
 ## S6c: what is tested
 

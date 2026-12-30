@@ -6,6 +6,7 @@ public struct ProtectedChatsSettings: Codable, Equatable {
     public var isOn = false
     public private(set) var minutes: Int32 = 5
     private var accounts: [Account] = []
+    private var lockedAccounts: [Account] = []
 
     private struct Account: Codable, Equatable {
         let id: Int64
@@ -21,6 +22,7 @@ public struct ProtectedChatsSettings: Codable, Equatable {
         case isOn = "o"
         case minutes = "m"
         case accounts = "a"
+        case lockedAccounts = "l"
     }
 
     public init() {
@@ -32,6 +34,7 @@ public struct ProtectedChatsSettings: Codable, Equatable {
         let stored = try container.decodeIfPresent(Int32.self, forKey: .minutes) ?? minutes
         minutes = Self.times.contains(stored) ? stored : minutes
         accounts = try container.decodeIfPresent([Account].self, forKey: .accounts) ?? []
+        lockedAccounts = try container.decodeIfPresent([Account].self, forKey: .lockedAccounts) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -39,10 +42,15 @@ public struct ProtectedChatsSettings: Codable, Equatable {
         try container.encode(Int32(isOn ? 1 : 0), forKey: .isOn)
         try container.encode(minutes, forKey: .minutes)
         try container.encode(accounts, forKey: .accounts)
+        try container.encode(lockedAccounts, forKey: .lockedAccounts)
     }
 
     public var count: Int {
         return accounts.reduce(0) { $0 + $1.chats.count }
+    }
+
+    public var lockedCount: Int {
+        return lockedAccounts.reduce(0) { $0 + $1.chats.count }
     }
 
     public var accountIds: [Int64] {
@@ -50,10 +58,35 @@ public struct ProtectedChatsSettings: Codable, Equatable {
     }
 
     public func chats(of account: Int64) -> [Int64] {
-        return accounts.first { $0.id == account }?.chats ?? []
+        return Self.chats(of: account, in: accounts)
+    }
+
+    public func locked(of account: Int64) -> [Int64] {
+        return Self.chats(of: account, in: lockedAccounts)
     }
 
     public mutating func set(_ chats: [Int64], of account: Int64) {
+        Self.set(chats, of: account, in: &accounts)
+        let hidden = Set(self.chats(of: account))
+        Self.set(locked(of: account).filter { !hidden.contains($0) }, of: account, in: &lockedAccounts)
+    }
+
+    public mutating func setLocked(_ chats: [Int64], of account: Int64) {
+        Self.set(chats, of: account, in: &lockedAccounts)
+        let locked = Set(self.locked(of: account))
+        Self.set(self.chats(of: account).filter { !locked.contains($0) }, of: account, in: &accounts)
+    }
+
+    public mutating func removeAll() {
+        accounts = []
+        lockedAccounts = []
+    }
+
+    private static func chats(of account: Int64, in accounts: [Account]) -> [Int64] {
+        return accounts.first { $0.id == account }?.chats ?? []
+    }
+
+    private static func set(_ chats: [Int64], of account: Int64, in accounts: inout [Account]) {
         var seen = Set<Int64>()
         let unique = chats.filter { seen.insert($0).inserted }
         if let index = accounts.firstIndex(where: { $0.id == account }) {

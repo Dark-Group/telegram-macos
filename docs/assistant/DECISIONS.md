@@ -98,6 +98,14 @@ Accepted by the user on 2026-12-30 with the plan for protected chats (P1, part A
 | K31 | A call from a closed protected chat is neither shown nor declined on this Mac, so the phone goes on ringing. Calls of the phrase spaces are still declined, as Telegram made it |
 | K32 | Deleted messages of protected chats are not saved, as for every hidden chat since S3 |
 | K33 | Without a passcode in Messenger a chat can't be protected; the app leads to setting one. If the passcode is turned off later, a question names the number of protected chats: they stay out of the list, but the door then opens without a check. Turning it off needs the full check first |
+| K34 | Two levels in one feature: *locked* stays in the list with its messages covered, *out of the list* is part A. A chat has one level at a time. The menu "Protect This Chat" shows three choices with a mark at the current one |
+| K35 | A locked row keeps name, photo, time, the mute sign and the number of new messages. Text, sender, pictures, draft, topics, ticks, mentions, reactions, "typing", the online dot, the ring of stories and the button of a mini app are gone. Always, also while the chats are open: the list is what others see |
+| K36 | A click on the row asks for the check at once. A link, a notification, the arrow keys and everything else show the page "This chat is locked", which waits for Return or a click on "Open" (K13) |
+| K37 | The profile of a locked chat is behind the same page: it shows the shared media |
+| K38 | The time without input counts only while a protected chat is on the screen (in the main window or a window of its own), our space is open or the settings page is shown. Working in other chats does not keep locked chats open. Changes the wording of K29 |
+| K39 | Notifications of a locked chat: "Messenger", "You have a new message", no name, photo or answer field, also for reactions, stories and answers in "Replies", also while the chats are open. A click on one from a topic opens the chat, not the topic, because its name is no longer stored with the notification |
+| K40 | Taking the lock off and going from "out of the list" to "locked" need the full check, also while the chats are open. Locking, and going from "locked" to "out of the list", need none |
+| K41 | A community itself can't be locked, only the chats in it |
 
 Proposed with the plan and shown to the user, who can still change them:
 
@@ -519,3 +527,27 @@ Known limits:
 - If the saved finger can't be read (a fingerprint was added or removed) and the camera can't check the face either, nobody passes the full check, also not at the lock. Then "Cancel" on the check for turning off the face check or Touch ID leads to the passcode page, as before this stage, so the way out stays. The door itself stays closed until the lock can be passed again.
 - When a space closes, a separate window that shows more than its own chat goes back to that chat, and an open question or preview in it closes too.
 - While a call with a protected person is running, closing the chats does not end the call or hide its window.
+- Somebody who knows the passcode and sits at an open Messenger can delete the file `passcode-touch-id` in the profile folder, cover the camera, cancel the check for turning off the face check (the answer is then `stuck`) and turn it off with the passcode alone. Found by reading the code, not tried. Left as it is on purpose: it is the way out when the camera is broken and the fingerprint has changed.
+
+## Locked chats that stay in the list (P1, part B), 2026-12-31
+
+| Decision | Why |
+|---|---|
+| Locked chats have a list of their own: the field `l` in the settings of part A (shared data key 1003). They are never in Telegram's list of hidden chats and never behind `allowsActivity` | That list means "this chat does not exist": the row would go, calls would be declined and the chat would open without its history |
+| `LockedChats` in `packages/HiddenChats` reads the stored settings and the passcode itself. Until they and the linked chats are known, every chat counts as locked | No order of start-up can leave a chat open by accident. The list waits for the same answer |
+| The item of the chat list is replaced by one without content before a row is made. It holds one made-up message of fixed length with the time of the real one | The text reaches neither the row, nor VoiceOver, nor a picture of the row. There is one place instead of one per field. `withUpdatedCommunitySummary` keeps the draft and the topics |
+| The dust is the spoiler effect of Loom over that made-up text. In the row of the archive it is drawn with the signs that Telegram uses for spoilers there | One line in the record of the row, and one word in the markup: a click on the dust opens the chat, instead of uncovering the made-up text |
+| One closure in `MajorNavigationController.push` holds a chat back before its view is loaded. The page gets the chat as it was asked for, with its message or topic, and pushes it after the check | About 85 places open a chat and all of them end there. A cover inside `ChatController` would come after the history was loaded and read |
+| Four more places ask before they go on: the preview, the separate window, the column of topics and the launch | They load a chat without that `push` |
+| On closing, everything from the first locked chat upward leaves the stack and the page takes its place. In a separate window the page becomes the root | Whatever was opened from a locked chat may show it. Back and swipe have nothing to go back to |
+| Gallery and picture in picture close only when they show a locked chat or when their chat is not known. Instant View and Quick Look close whenever a locked chat was opened in this session | They don't know which chat they came from |
+| Leaving the settings page or our space ends the check only if no locked chat was opened since | One check opens both levels, and a locked chat must not close because a settings page does |
+
+Known limits:
+- **Until parts C and D are there, the messages of a locked chat can still be read elsewhere.** The list is in STATE.md. Part B is not installed before part C.
+- An older build of ours doesn't know the field `l`. It shows locked chats like all others, and the first change it makes to its own settings removes the list. Nothing else is lost. Switch the feature off before going back, or lock the chats again afterwards.
+- Mute, pin, archive, delete, "Clear History" and "Mark as Read" in the menu of a locked row work without a check, as in Telegram. They show nothing.
+- The direct messages of a channel are a chat of their own and have to be locked on their own.
+- A chat that is locked while the protected chats are open stays open until they close.
+- A long video or a long voice recording in a locked chat counts as "no input": the chat closes when the time is over, as in part A.
+- The name of a locked chat stands on the page, in the title of its separate window and in the list. Whoever must not see it needs the level "out of the list".

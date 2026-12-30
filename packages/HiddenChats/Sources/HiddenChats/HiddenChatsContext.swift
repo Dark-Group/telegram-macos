@@ -175,6 +175,7 @@ public final class HiddenChatsContext {
     }
 
     public let visibility: Signal<HiddenChatsVisibility, NoError>
+    public let locked: LockedChats // ASSISTANT-HOOK
 
     private init(accountId: AccountRecordId, userId: PeerId, postbox: Postbox, account: Account) {
         self.accountId = accountId
@@ -190,6 +191,7 @@ public final class HiddenChatsContext {
         }
         HiddenChatsEntry.shared.registerSlotFiles([HiddenChatsContext.chatsFilePrefix + "u" + String(userId.toInt64()), HiddenChatsContext.prefsFilePrefix + "u" + String(userId.toInt64())])
         let weakAccount = WeakAccountBox(account)
+        self.locked = LockedChats(userId: userId, postbox: postbox, links: { HiddenChatsContext.linkedPeers(account: weakAccount.value, peerIds: $0) }) // ASSISTANT-HOOK
         self.associatedPromise.set(combineLatest(settings, self.privatePromise.get())
         |> map { settings, privateState -> Set<PeerId> in
             return Set(settings.peerIds).union(privateState?.peerIds ?? [])

@@ -4,11 +4,28 @@ meta ready = "data"
 import protectedChats
 import ui
 
-state data = ["ready": false, "isOn": false, "minutes": 5, "times": [], "count": 0, "hasPasscode": true, "chats": nil] from protectedChats.state()
+state data = ["ready": false, "isOn": false, "minutes": 5, "times": [], "count": 0, "hasPasscode": true, "chats": nil, "locked": nil] from protectedChats.state()
 
 func period(minutes) = l10n("Timer.Minutes_other", minutes)
 
 on minutesPicked(minutes) { protectedChats.change("minutes", minutes) }
+
+component Chats(title, chats, action) {
+    if count(chats) > 0 {
+        Header(text: title)
+        Card {
+            for chat in chats key chat.id {
+                Row(id: "chat-\(chat.id)") {
+                    RowTitle(text: chat.name).lineLimit(1)
+                    Spacer()
+                    TextButton(title: action, size: 13, color: "accent", padH: 8, height: 28, scale: 1.03).id("takeOut-\(chat.id)").onTap { protectedChats.change("takeOut", chat.id) }
+                }
+                if chat != last(chats) { RowSeparator() }
+            }
+        }
+        SectionGap()
+    }
+}
 
 SettingsScreen {
     if data.ready {
@@ -27,23 +44,15 @@ SettingsScreen {
             if data.count == 0 {
                 Footer(text: l10n("Assistant.Protected.Empty"), tight: true)
             } else {
-                Header(text: l10n("Assistant.Protected.Chats"))
-                Card {
-                    if data.chats == nil {
-                        LinkRow(title: l10n("Assistant.Protected.Show"), value: str(data.count), id: "show").onTap { protectedChats.change("show") }
-                    } else {
-                        for chat in data.chats key chat.id {
-                            Row(id: "chat-\(chat.id)") {
-                                RowTitle(text: chat.name).lineLimit(1)
-                                Spacer()
-                                TextButton(title: l10n("Assistant.Protected.TakeOut"), size: 13, color: "accent", padH: 8, height: 28, scale: 1.03).id("takeOut-\(chat.id)").onTap { protectedChats.change("takeOut", chat.id) }
-                            }
-                            RowSeparator()
-                        }
-                        ActionRow(title: l10n("Assistant.Protected.Lock"), id: "lock").onTap { protectedChats.change("lock") }
-                    }
+                if data.chats == nil {
+                    Card { LinkRow(title: l10n("Assistant.Protected.Show"), value: str(data.count), id: "show").onTap { protectedChats.change("show") } }
+                } else {
+                    Chats(title: l10n("Assistant.Locked.Chats"), chats: data.locked, action: l10n("Assistant.Locked.Remove"))
+                    Chats(title: l10n("Assistant.Protected.Chats"), chats: data.chats, action: l10n("Assistant.Protected.TakeOut"))
+                    Card { ActionRow(title: l10n("Assistant.Protected.Lock"), id: "lock").onTap { protectedChats.change("lock") } }
                 }
             }
+            Footer(text: l10n("Assistant.Locked.Limits"), tight: true)
         }
     }
 }

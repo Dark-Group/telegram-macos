@@ -3,6 +3,7 @@ import Foundation
 public struct ProtectedSession: Equatable {
     private var usedAt: TimeInterval?
     public var limit: TimeInterval
+    public private(set) var showsLockedChats = false
 
     public init(limit: TimeInterval) {
         self.limit = limit
@@ -18,6 +19,15 @@ public struct ProtectedSession: Equatable {
 
     public mutating func close() {
         usedAt = nil
+        showsLockedChats = false
+    }
+
+    public mutating func showLockedChat() {
+        showsLockedChats = isOpen
+    }
+
+    public func isNeeded(insideSpace: Bool, onSettingsPage: Bool) -> Bool {
+        return isOpen && (showsLockedChats || insideSpace || onSettingsPage)
     }
 
     public func isOver(at now: TimeInterval) -> Bool {

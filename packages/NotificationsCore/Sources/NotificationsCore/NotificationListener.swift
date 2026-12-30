@@ -474,15 +474,21 @@ public final class NotificationListener {
     }
 
     private func deliver(_ notification: NSUserNotification) {
+        if Self.cover(notification) { hooks.deliver(notification) } // ASSISTANT-HOOK
+    }
+
+    public static func cover(_ notification: NSUserNotification) -> Bool { // ASSISTANT-HOOK
         let userInfo = notification.userInfo ?? [:]
         if let peerId = notificationPeerId(userInfo), let rawAccountId = userInfo["accountId"] as? Int64 {
             let accountId = AccountRecordId(rawValue: rawAccountId)
             if let hidden = HiddenChatsContext.all().first(where: { $0.accountId == accountId }) {
                 let visibility = hidden.current
                 if !visibility.allowsActivity(from: peerId) {
-                    return
+                    return false // ASSISTANT-HOOK
                 }
-                if visibility.hiddenPeerIds.contains(peerId) {
+                let isLocked = [peerId, getNotificationMessageId(userInfo: userInfo, for: "source")?.peerId].contains { $0.map(hidden.locked.contains) ?? false } // ASSISTANT-HOOK
+                if isLocked, notification.userInfo?.removeValue(forKey: "thread_data") != nil { notification.userInfo?["is_thread"] = nil } // ASSISTANT-HOOK
+                if isLocked || visibility.hiddenPeerIds.contains(peerId) { // ASSISTANT-HOOK
                     notification.title = appName
                     notification.subtitle = nil
                     notification.informativeText = L.notification.lockedPreview
@@ -491,7 +497,7 @@ public final class NotificationListener {
                 }
             }
         }
-        hooks.deliver(notification)
+        return true // ASSISTANT-HOOK
     }
 
     private struct StoryNotification {

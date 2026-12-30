@@ -6,6 +6,7 @@ import SwiftSignalKit
 open class MajorNavigationController: NavigationViewController {
 
     public var alwaysAnimate: Bool = false
+    public static var holds: ((_ navigation: MajorNavigationController, _ controller: ViewController, _ animated: Bool, _ style: ViewControllerStyle?, _ clearStack: Bool, _ shouldPresent: @escaping () -> Bool) -> Bool)? // ASSISTANT-HOOK
     private var majorClass:AnyClass
     public var defaultEmpty:ViewController
     private var listeners:[WeakReference<ViewController>] = []
@@ -50,7 +51,7 @@ open class MajorNavigationController: NavigationViewController {
     public func push(_ controller: ViewController, _ animated: Bool = true, style: ViewControllerStyle? = nil, clearStack: Bool = false, while shouldPresent: @escaping () -> Bool) {
         assertOnMainThread()
 
-        guard shouldPresent() else { return }
+        guard shouldPresent(), Self.holds?(self, controller, animated, style, clearStack, shouldPresent) != true else { return } // ASSISTANT-HOOK
         if controller.abolishWhenNavigationSame, controller.navigationIdentity == self.controller.navigationIdentity {
             return
         }

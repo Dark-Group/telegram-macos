@@ -27,6 +27,10 @@ enum L {
         static var ok: String { Localization.translate(key: "Alert.OK", hash: 0xf1b518821c25c9c1) }
     }
 
+    enum assistant {
+        static var lockedLabel: String { Localization.translate(key: "Assistant.Locked.Label", hash: 0x391e71971a90e9a2) }
+    }
+
     enum auction {
         static var errorNotExists: String { Localization.translate(key: "Auction.Error.NotExists", hash: 0x3f0731a705f1d354) }
     }
