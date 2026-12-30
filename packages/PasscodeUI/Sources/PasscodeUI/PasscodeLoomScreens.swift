@@ -14,6 +14,10 @@ public enum PasscodeLoomScreens {
                 onClose: { [weak lock] in lock?.disappear() }
             )
         }
+        LoomScreenRegistry.registerScreen("passcode.check", bundle: .module) { _, arguments in // ASSISTANT-HOOK
+            guard let lock = arguments.native("lock", as: (any PasscodeLockSession).self) else { return nil }
+            return LoomScreenConfiguration(libraries: ColdStartLockLoomLibrary.make(lock), onClose: { [weak lock] in lock?.disappear() })
+        }
         LoomScreenRegistry.registerScreen("settings.passcode", bundle: .module) { environment, arguments in
             if let context = arguments.context,
                let mode = arguments.native("mode", as: PasscodeMode.self) {
@@ -58,6 +62,7 @@ public enum PasscodeLoomScreens {
 
     static func ensureRegistered() {
         if LoomScreenRegistry.entry("passcode.coldstart") == nil
+            || LoomScreenRegistry.entry("passcode.check") == nil // ASSISTANT-HOOK
             || LoomScreenRegistry.entry("settings.passcode") == nil
             || LoomScreenRegistry.entry("settings.passcode_settings") == nil {
             register()

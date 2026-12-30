@@ -2,7 +2,9 @@
 
 Updated: 2026-12-30
 
-**Now:** S6c ("Keep For" counted with the time of Telegram's servers) is merged with [pull request 13](https://github.com/Dark-Group/telegram-macos/pull/13). Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app and its data. The time of the servers was confirmed there five minutes after the launch, and the first clean-up ran without an error.
+**Now:** P1, part A (chats out of the list that open with the check of the lock) is built on the branch `p1a-chats-out-of-list`, not installed in the user's own Messenger. What is tested and what is not: see "P1, part A". Parts B, C and D (locked chats that stay in the list) are not begun.
+
+S6c ("Keep For" counted with the time of Telegram's servers) is merged with [pull request 13](https://github.com/Dark-Group/telegram-macos/pull/13), its installation is described in [pull request 14](https://github.com/Dark-Group/telegram-macos/pull/14), also merged. Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app and its data. The time of the servers was confirmed there five minutes after the launch, and the first clean-up ran without an error.
 
 L4 (look first, blur only when needed) is merged with [pull request 12](https://github.com/Dark-Group/telegram-macos/pull/12). Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app, its data and the face models. It opens and works there, said the user about a minute after the installation. The longer rows of the table are still to be seen in normal use.
 
@@ -17,6 +19,55 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
 **Next:** one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## P1, part A: what is tested
+
+Chosen chats leave the list and open with the check of the lock. Settings > Privacy and Security > Protected Chats, off at first.
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/ProtectedChats`: closing rule with a fake clock, list per account, stored settings | 11 of 11 |
+| `ProtectedSpaceTests` in `scripts/assistant-core-tests`, against the real code of Hidden Chats: our space opens, a phrase space next to it stays as it was, taking a chat out needs the check, "Join" can't bring it back, calls, secret chat, supergroup, restart, switching off with two accounts | 10 of 10. The whole suite: 76 of 76 on the new sync path, 75 of 75 on the old one (one does not apply there) |
+| `swift test --package-path packages/PasscodeUI`: also the common counter of wrong passcodes | 101 of 101 |
+| Screen tests of the check, the settings and the card, together with those of the lock, the archive and Telegram's Hidden Chats | 102 of 102 (from a temporary package) |
+| Debug build; typecheck for beta, stable and App Store; `ProtectedChats` for macOS 10.13 | passed |
+| Independent review of the code, twice | 9 findings, then 6 about the fixes. Fixed: 12. Known limits in DECISIONS.md: 3 (two by design, one older than this stage). The worst: the page of Telegram that turns the passcode off was a way around the face, and a protected chat stayed open in the separate window of another chat. The last fixes were not reviewed again |
+
+By hand in the app, test profile `p1a` with an offline account and made-up chats, 2026-12-30:
+
+| Row | Result |
+|---|---|
+| Turning it on without a passcode | passed: the app asks for a passcode first |
+| Question before the first chat; none before the second | passed |
+| A protected chat: list, search, quick switcher | passed: it is not there |
+| New messages in it | passed: only the number at the door changes ("Protected Chats · 3") |
+| The check: wrong passcode, Cancel, right passcode | passed |
+| Lock (Cmd+L) over the open check | passed: the check is gone and does not come back |
+| Closing with the menu, with Cmd+L, after one minute without input, by leaving the settings page | passed, also with the chat on the screen |
+| Restart while the chats are open | passed: closed, the chat is not on the screen |
+| A protected chat inside the separate window of another chat | passed: on closing, the window goes back to its own chat |
+| A shorter time without a check, a longer one with it | passed: the check appears, Cancel changes nothing |
+| "Back to the List" with Cancel and with the check | passed |
+| Names in the settings only after the check | passed |
+| Turning the passcode off | passed: the question, then the full check |
+| Switching off | passed: question with the number, check, the chat is back, the menus are Telegram's own |
+| A phrase space of Telegram next to it: create, open, leave | passed; our door is not offered there |
+
+Not tested:
+
+| Row | Why |
+|---|---|
+| **Touch ID, the face, a covered camera, the closed lid at this check** | need the user. The rules are those of the lock (`UnlockRule`), tested as units |
+| **The blur closes the chats** | needs the face check, so a real face. By reading the code only |
+| Sleep, screen lock, change of the account | by reading the code only |
+| Folders, archive, notifications, Dock badge, share lists | Telegram's own filter for hidden chats. Our chats are in the same list, but nobody looked at each place |
+| A real call from a protected chat, and whether the phone goes on ringing | only a test of the code that the Mac neither shows nor declines it |
+| Unpinning, two real accounts, a real secret chat, a real group that becomes a supergroup | need the network. The last three by tests of the code |
+| The way out when neither the saved finger nor the camera works; a chat that is still loading while the chats close | both come from the second review, by reading the code only |
+| Menus with a real mouse | the inspector can't open them. The same items were run with test keys |
+| Texts in Russian on the screen | not looked at |
+
+How to run it: a Debug build with `TG_ISOLATED_PROFILE=<name>`, `TG_OFFLINE_SEED=<any folder>` and `MESSENGER_PROTECTED_TEST=1`. Then Shift+Cmd+U runs our item in the menu of the open chat, Shift+Cmd+Y the one above the list, Shift+Cmd+J puts a new message into the chat with "Alice Cooper" and fills the gaps of the offline list, Shift+Cmd+K opens the chat in its own window, Shift+Cmd+P opens "Alice Cooper" inside every such window, Shift+Cmd+1 and 2 choose 1 and 15 minutes, Shift+Cmd+I only writes the state to the log.
 
 ## S6c: what is tested
 
@@ -458,6 +509,23 @@ Tests that need an account but no network: add `TG_OFFLINE_SEED=<any folder>` to
 | Peak memory in those 10 s | 135 to 140 MB | 75 to 84 MB |
 
 Four launches each. The signed-in runs were on an idle Mac, the sign-in runs shortly after a build, so their times are slightly high. S3 is compared with the signed-in column. The time is until the window appears, not until the chat list is loaded. The first full build of the unchanged Telegram took 573 s.
+
+## Weak spots of Telegram's own Hidden Chats
+
+Found while P1 was analysed, by reading the code. They matter to whoever uses the spaces with a phrase. Issues are switched off in the repository, so this list is the record.
+
+1. **Fixed in P1, part A:** the blur did not close a hidden space, so the face alone (which takes the blur off) showed the chats again.
+2. **Partly:** a call from a hidden chat is answered with "busy" on the server, so the phone probably stops ringing too. Not so for our protected chats; for the phrase spaces it stays as Telegram made it.
+3. The window of a community shows the last message of a hidden chat: `packages/CommunityUI` has no filter at all.
+4. A notification from the chat "Replies" can show the text of a discussion in a hidden channel (`NotificationListener.swift`).
+5. "Now Playing" of macOS shows the sender of a voice message while it plays.
+6. News "For You", the window for gifts (birthdays), frequent contacts in the full export and some tools for agents do not look at hidden chats.
+7. Hiding a pinned chat unpins it on the phone too.
+8. "Join" in a channel or group that was found by its name brings a hidden chat back into the list without a question. Closed for our protected chats, open for the phrase spaces.
+9. **Fixed in P1, part A:** a hidden chat that was opened inside the separate window of another chat stayed there after the space was closed, and a voice message went on after a change of the account.
+10. The pages that ask for the current passcode (change it, turn it off) don't count wrong tries.
+
+3 to 7 apply to our protected chats as well.
 
 ## Known limits
 - `LoomTelegramUITests` does not compile in Telegram's own code (`RevealThinkingTests.swift` uses `TextBox.revealPath`, which the pinned Loom does not have), so `swift test` in `packages/LoomTelegram` fails. The lock tests were run from a temporary package that contains only them. `tools/tests/passcode-integration/run.py` is outdated too: it looks for code that `AppDelegate.swift` no longer has.

@@ -24,14 +24,18 @@ final class PasscodeLock: PasscodeLockSession {
     private let laContext = LAContext()
     private let biometricUnlock: BiometricUnlock // ASSISTANT-HOOK
     private let logoutImpl: () -> Signal<Bool, NoError>
+    private let reason: String // ASSISTANT-HOOK
+    private let asksAtOnce: Bool // ASSISTANT-HOOK
     private var started = false
     private var keyObserver: NSObjectProtocol?
 
-    init(_ accountManager: AccountManager<TelegramAccountManagerTypes>, useTouchId: Bool, logoutImpl:@escaping()->Signal<Bool, NoError>) {
+    init(_ accountManager: AccountManager<TelegramAccountManagerTypes>, useTouchId: Bool, reason: String = L.passcode.unlockTouchIdReason, asksAtOnce: Bool = false, logoutImpl:@escaping()->Signal<Bool, NoError>) { // ASSISTANT-HOOK
+        self.reason = reason // ASSISTANT-HOOK
+        self.asksAtOnce = asksAtOnce // ASSISTANT-HOOK
         self.accountManager = accountManager
         self.useTouchId = useTouchId
         self.logoutImpl = logoutImpl
-        self.biometricUnlock = BiometricUnlock({ accountManager }, model: lockModel) // ASSISTANT-HOOK
+        self.biometricUnlock = BiometricUnlock({ accountManager }, model: lockModel, reason: reason) // ASSISTANT-HOOK
         lockModel.isTouchIdVisible = useTouchId
     }
 
@@ -210,7 +214,7 @@ final class PasscodeLock: PasscodeLockSession {
     }
 
     private func callTouchIdAllowingMacPassword(tryAnotherWay: Bool = false) { // ASSISTANT-HOOK
-        laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: L.passcode.unlockTouchIdReason) { [weak self] (success, evaluateError) in
+        laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: reason) { [weak self] (success, evaluateError) in
             if (success) {
                 Queue.mainQueue().async {
                     self?.deviceKeyRecovery.cancel()
@@ -245,6 +249,7 @@ final class PasscodeLock: PasscodeLockSession {
         passcodeCheckGeneration &+= 1
         legacyCheckDisposable.set(nil)
         stopTouchIdObserver()
+        if asksAtOnce { laContext.invalidate() } // ASSISTANT-HOOK
     }
 
     func start() {
@@ -287,6 +292,7 @@ final class PasscodeLock: PasscodeLockSession {
             self?.submitPasscode(value)
         }
         biometricUnlock.prepare() // ASSISTANT-HOOK
+        if asksAtOnce { callTouchId() } // ASSISTANT-HOOK
     }
 
     deinit {

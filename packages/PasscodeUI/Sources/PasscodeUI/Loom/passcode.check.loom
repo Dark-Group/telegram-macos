@@ -1,0 +1,69 @@
+title ""
+meta presentation = "modal"
+meta width = 340
+meta header = false
+meta sensitive = true
+
+import coldStartLock
+import ui
+
+state heading = ""
+state lock = ["touchId": false, "verifying": false, "recovery": nil, "canRetry": false, "notice": nil, "wait": 0, "face": nil] from coldStartLock.state()
+
+func noticeText(notice, wait) =
+    wait >= 60 ? l10n("Passcode.Lock.WaitMinutes", ceil(wait / 60)) :
+    wait > 0 ? l10n("Passcode.Lock.WaitSeconds", wait) :
+    notice == "touchIdNeedsPasscode" ? l10n("Passcode.Lock.TouchIdNeedsPasscode") :
+    notice == "faceNeedsPasscode" ? l10n("Passcode.Lock.FaceNeedsPasscode") :
+    notice == "faceNeedsFinger" ? l10n("Passcode.Lock.FaceNeedsFinger") :
+    notice == "faceNeedsBoth" ? l10n("Passcode.Lock.FaceNeedsBoth") :
+    notice == "touchIdUnavailable" ? l10n("Passcode.Lock.TouchIdUnavailable") : ""
+func faceGaveUp(notice) = notice == "faceNeedsPasscode" || notice == "faceNeedsFinger" || notice == "faceNeedsBoth"
+func faceText(face) =
+    face.action != nil ? l10n("Passcode.Face.Action." + face.action) :
+    face.miss != nil && face.hint == "find" ? l10n("Passcode.Face.Miss." + face.miss) :
+    l10n("Passcode.Face.Hint." + face.hint)
+func isLit() = lock.face != nil && lock.face.light
+func ink() = isLit() ? "#000000" : "text"
+
+on lockRejected() { ui.shake("passcode") }
+on lockFocus() { ui.focus("passcode") }
+on lockUnlocked() { ui.done(true) }
+
+ScrollView {
+    VStack(spacing: 14, alignment: .center) {
+        Text(heading).font(.title).color(ink()).textAlign(.center).fillWidth().id("heading")
+        if lock.recovery != nil {
+            Text(l10n("Passcode.Check.Failed")).font(.body).color(.secondary).textAlign(.center).fillWidth().id("recovery")
+            if lock.canRetry {
+                ModalWideButton(title: l10n("Passcode.LockController.TryAgain"), color: "accentText", background: "accent").onTap { coldStartLock.retry() }.id("retry")
+            }
+        } else if lock.face != nil {
+            Text(faceText(lock.face)).font(.body).color(ink()).textAlign(.center).fillWidth().padding(v: 18).id("faceText")
+        } else {
+            HStack(spacing: 8) {
+                TextField(l10n("Passcode.EnterPasscodePlaceholder")).secure(true).secretField("coldStartLock.passcode").font(size: 14).background("#00000000").fillWidth().id("passcode")
+                    .accessibility(l10n("Passcode.EnterPasscodePlaceholder"))
+                Button {
+                    if lock.verifying {
+                        Spinner().frame(width: 18, height: 18).color(.accentIcon)
+                    } else {
+                        Image("icon.passcodeLogin")
+                    }
+                }.spacing(0).justify(.center).pixelCenter().frame(width: 26, height: 26).background(lock.verifying ? "#00000000" : "accentIcon").cornerRadius(13).pressScale(1.03).pressOpacity(1).disabled(lock.verifying).id("submit")
+                    .accessibility(l10n(lock.verifying ? "Passcode.LockController.CheckingPasscode" : "Passcode.Check.Continue"))
+                    .onTap { coldStartLock.submit() }
+            }.padding(leading: 14, trailing: 5).frame(height: 36).background(.surface).cornerRadius(18).fillWidth()
+            if noticeText(lock.notice, lock.wait) != "" {
+                Text(noticeText(lock.notice, lock.wait)).font(size: 13).color(.secondary).textAlign(.center).fillWidth().id("notice")
+            }
+            if faceGaveUp(lock.notice) {
+                TextButton(title: l10n("Passcode.Lock.FaceAgain"), size: 13, color: "accent", padH: 8, height: 28, scale: 1.03).id("retryFace").onTap { coldStartLock.retryFace() }
+            }
+            if lock.touchId {
+                ModalWideButton(title: l10n("Passcode.Check.UseTouchId"), color: "accentText", background: "accent").onTap { coldStartLock.touchId() }.id("touchId")
+            }
+        }
+        TextButton(title: l10n("Alert.Cancel"), size: 13, color: isLit() ? "#000000" : "accent", padH: 8, height: 28, scale: 1.03).id("cancel").onTap { ui.done(false) }
+    }.padding(h: 24, top: 24, bottom: 16).background(isLit() ? "#FFFFFF" : "#00000000").fillWidth()
+}

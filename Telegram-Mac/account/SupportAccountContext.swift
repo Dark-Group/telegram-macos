@@ -311,6 +311,16 @@ final class SupportAccountContext {
         external?.navigation.window?.contentView?.removeAllSubviews()
     }
     
+    func leaveChats(_ peerIds: Set<PeerId>, accountId: AccountRecordId) { // ASSISTANT-HOOK
+        peerIds.forEach { self.close(peerId: $0, accountId: accountId) }
+        for (key, chat) in self.externalChats where key.accountId == accountId {
+            chat.navigation.dropWaitingPush()
+            guard chat.navigation.stackCount > 1 else { continue }
+            closeAllModals(window: chat.context.window)
+            chat.navigation.gotoEmpty(false)
+        }
+    }
+
     func close(account: Account) {
         guard let index = self.contexts.firstIndex(where: { $0.context.account.id == account.id }) else {
             return

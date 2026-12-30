@@ -88,6 +88,17 @@ Chosen by the user on 2026-12-30, for L4:
 | K26 | The setting "When Messenger Is Not in Focus" has three choices: look first (new default), blur at once, don't blur. A weaker choice asks for the finger or the passcode. The old "on" became "look first" without a question, the old "off" stays off |
 | K27 | A turned face while mouse or keyboard are in use (second monitor): a look every 20 s, blurred after 3 minutes in a row without a sure look at the user |
 
+Accepted by the user on 2026-12-30 with the plan for protected chats (P1, part A):
+
+| # | Decision |
+|---|---|
+| K28 | Telegram's hidden spaces with a phrase stay as they are. Next to them there is one space of ours, "Protected Chats", that opens from the menu above the chat list with the check of the lock (K15, K17). The door is visible on purpose; whoever needs "nobody may even know" uses the phrase |
+| K29 | One check opens all protected chats. They close after 5 minutes without input in Messenger (choice: 1, 5, 15) and at once with Cmd+L, the lock, sleep, the blur and "Lock Protected Chats". The blur now closes the phrase spaces too, because the face alone takes the blur off (K5) |
+| K30 | Putting a chat back in the list, a longer time and switching off ask for the check again, also while the chats are open. Protecting a chat and a shorter time do not |
+| K31 | A call from a closed protected chat is neither shown nor declined on this Mac, so the phone goes on ringing. Calls of the phrase spaces are still declined, as Telegram made it |
+| K32 | Deleted messages of protected chats are not saved, as for every hidden chat since S3 |
+| K33 | Without a passcode in Messenger a chat can't be protected; the app leads to setting one. If the passcode is turned off later, a question names the number of protected chats: they stay out of the list, but the door then opens without a check. Turning it off needs the full check first |
+
 Proposed with the plan and shown to the user, who can still change them:
 
 | # | Proposal | Why |
@@ -474,3 +485,37 @@ Known limits:
 - If Messenger is always closed within five minutes, nothing is ever deleted by age.
 - An older build opens the file, but deletes with the clock of the Mac again. A deletion that it notices for an old record does not begin the term of that record again.
 - Found in S6c, not changed: above 1 GB the oldest photos are removed by the date in the record. With a clock that is behind, new photos would go first.
+
+## Chats out of the list (P1, part A), 2026-12-30
+
+The plan was approved by the user on 2026-12-30. How it is built:
+
+| Decision | Why |
+|---|---|
+| Our space is a class that conforms to Telegram's `HiddenChatsSpaceSlot`, with the number 1000. The slots of the phrases are 0 to 31 | The whole machinery of Hidden Chats works for it without a copy: about 30 packages already leave hidden chats out. Shown with tests against the real code before anything was built on it (`ProtectedSpaceTests`) |
+| The list is in Telegram's encrypted settings, shared data key 1003, one list per account. Telegram's own list of hidden chats (key 1101) is changed in the same transaction | An interrupted write can't leave a chat hidden without a door |
+| At launch, chats of our list that are no longer in Telegram's list are forgotten | An older build can bring a chat back without knowing our list. If a phrase hid it afterwards, it would show up in both spaces |
+| Taking a chat out is refused in the space itself, not in each menu | "Show in Main List" is in three places of Telegram. All of them end in the same function, which asks our space to write the shorter list. Without the check the space refuses and asks for it |
+| "Join" in a channel or group that was found by its name does nothing for a protected chat | In Telegram this button brings a hidden chat back into the list, without any question. That would have been a way around the check |
+| While there are protected chats, turning off the passcode, the face check or Touch ID asks for the full check first | Found by the review: Telegram's page for turning the passcode off asks only for the passcode, and our page for the face only for one key. Whoever knew one of them could have removed the rest and then opened the door |
+| When the chats close, a separate window of another chat goes back to that chat | Found by the review: a protected chat that was opened inside such a window stayed there with its history. Now true for the phrase spaces as well |
+| A chat belongs to one space only, also when it is linked to a chat of the other one | Found by the review: a chat that had left a phrase space earlier came back there when it was protected, and a secret chat could show up in the other space |
+| Leaving the settings page closes the chats that were shown there | Otherwise the door would have stayed open for as long as Messenger is used, without a sign of it |
+| The check is `PasscodeLock` itself behind the document `passcode.check.loom` | The same waiting time, counter of wrong passcodes, history and rules as the lock. The document has no "Log Out and Erase" |
+| The finger is asked for at once, unlike at the lock (K13) | The user has just clicked on the door |
+| The settings page shows only the number of chats. The names appear after the check and go away when the chats close | A list of names would give away what the feature hides |
+| Input counts as a click, a key or scrolling. Moving the mouse does not | The mouse crosses the window also when somebody works in another app |
+| Telegram's own five minutes without input don't close our space | With a choice of 15 minutes they would close it too early |
+
+Known limits:
+- Who can open Messenger's lock can open these chats. The protection is for the time in between.
+- The phone and every other device show these chats as before. The texts stay in Telegram's database on this Mac, which is encrypted as a whole; a protected chat has no key of its own.
+- An older build of ours, or stock Telegram, hides these chats and has no door. Switch the feature off before going back.
+- A person who types the exact username finds the chat as one that was never opened, without its history. Telegram made it so for every hidden chat.
+- "Show in Main List" on the secret chat of a protected person, or on the supergroup that an old group became, does nothing: the space holds the first chat. "Back to the List" in the menu of the open chat works for them.
+- The pages of Telegram that ask for the current passcode (change it, turn it off) don't count wrong tries. At an unlocked Messenger somebody can guess there without a waiting time. A guessed passcode alone doesn't open the door while both Touch ID and the face check are on; without Touch ID it does (K17). Older than this stage, not changed.
+- Opening our space makes Telegram write the files of the phrase spaces again with the same content, as it does for every space, and leaves the number 1000 in its list of used slots. Neither changes anything for the phrases.
+- In a second account that is open in its own window there is no door and no "Protect This Chat…". The account has to be the one of the main window.
+- If the saved finger can't be read (a fingerprint was added or removed) and the camera can't check the face either, nobody passes the full check, also not at the lock. Then "Cancel" on the check for turning off the face check or Touch ID leads to the passcode page, as before this stage, so the way out stays. The door itself stays closed until the lock can be passed again.
+- When a space closes, a separate window that shows more than its own chat goes back to that chat, and an open question or preview in it closes too.
+- While a call with a protected person is running, closing the chats does not end the call or hide its window.

@@ -64,6 +64,32 @@ enum L {
         static var unsufficientDataTitle: String { Localization.translate(key: "ApplyLanguage.UnsufficientDataTitle", hash: 0xf7d9b84167a504cd) }
     }
 
+    enum assistant {
+        static var protectedCheckLock: String { Localization.translate(key: "Assistant.Protected.CheckLock", hash: 0xd0aa9941afcfceb8) }
+        static var protectedCheckTakeOut: String { Localization.translate(key: "Assistant.Protected.CheckTakeOut", hash: 0xc637b8a0aa79c094) }
+        static var protectedCheckTime: String { Localization.translate(key: "Assistant.Protected.CheckTime", hash: 0x30527957657cbca0) }
+        static var protectedDone: String { Localization.translate(key: "Assistant.Protected.Done", hash: 0x5b84b7fda2812747) }
+        static var protectedFirstInfo: String { Localization.translate(key: "Assistant.Protected.FirstInfo", hash: 0x8ecc51dac049a195) }
+        static var protectedFirstOK: String { Localization.translate(key: "Assistant.Protected.FirstOK", hash: 0xa031fa4dae5551af) }
+        static var protectedFirstTitle: String { Localization.translate(key: "Assistant.Protected.FirstTitle", hash: 0xe43e3209730f98ac) }
+        static var protectedLock: String { Localization.translate(key: "Assistant.Protected.Lock", hash: 0xd1e3bdf5da463ed6) }
+        static var protectedNoPasscodeInfo: String { Localization.translate(key: "Assistant.Protected.NoPasscode.Info", hash: 0xb5dc6d34b0208af3) }
+        static var protectedNoPasscodeOK: String { Localization.translate(key: "Assistant.Protected.NoPasscode.OK", hash: 0x2cde08e6655c2f1a) }
+        static var protectedNoPasscodeTitle: String { Localization.translate(key: "Assistant.Protected.NoPasscode.Title", hash: 0x4f3f1c247608ef2c) }
+        static func protectedOffInfo(_ p1: String) -> String { Localization.translate(key: "Assistant.Protected.Off.Info", hash: 0x46be85290eeac40a, [p1]) }
+        static var protectedOffOK: String { Localization.translate(key: "Assistant.Protected.Off.OK", hash: 0xe0a7e96c0cea092c) }
+        static var protectedOffTitle: String { Localization.translate(key: "Assistant.Protected.Off.Title", hash: 0x617b75b8300a5f64) }
+        static var protectedOpen: String { Localization.translate(key: "Assistant.Protected.Open", hash: 0x3cba65308b0de00d) }
+        static func protectedPasscodeOffInfo(_ p1: String) -> String { Localization.translate(key: "Assistant.Protected.PasscodeOff.Info", hash: 0x8717275803cef99b, [p1]) }
+        static var protectedPasscodeOffOK: String { Localization.translate(key: "Assistant.Protected.PasscodeOff.OK", hash: 0xf979b2ba2e83f94b) }
+        static var protectedPasscodeOffTitle: String { Localization.translate(key: "Assistant.Protected.PasscodeOff.Title", hash: 0xda04e3254b2d5faa) }
+        static var protectedProtect: String { Localization.translate(key: "Assistant.Protected.Protect", hash: 0x9630c8e5fbe31ee5) }
+        static var protectedReasonChange: String { Localization.translate(key: "Assistant.Protected.ReasonChange", hash: 0x8601c427088c6aa3) }
+        static var protectedReasonOpen: String { Localization.translate(key: "Assistant.Protected.ReasonOpen", hash: 0xf6d48bfe01fbea61) }
+        static var protectedTakeOut: String { Localization.translate(key: "Assistant.Protected.TakeOut", hash: 0xb1aa98ddbbb666b3) }
+        static var protectedTitle: String { Localization.translate(key: "Assistant.Protected.Title", hash: 0x5bcad0fb9f90fd9b) }
+    }
+
     enum auction {
         static var errorNotExists: String { Localization.translate(key: "Auction.Error.NotExists", hash: 0x3f0731a705f1d354) }
     }

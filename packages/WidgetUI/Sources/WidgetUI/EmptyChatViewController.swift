@@ -210,7 +210,7 @@ open class EmptyChatViewController<Context: AccountContextProtocol>: TelegramGen
     public init(_ context: Context, hiddenSpace: WidgetHiddenSpaceCard? = nil) {
         self.hiddenSpace = hiddenSpace
         var leading: [ViewController] = []
-        if let hiddenSpace = hiddenSpace, let controller = LoomScreens.controller("widget.hiddenspace", context: context, native: ["card": hiddenSpace]) {
+        if let hiddenSpace = hiddenSpace, let controller = LoomScreens.controller(hiddenSpace.screen, context: context, native: ["card": hiddenSpace]) { // ASSISTANT-HOOK
             controller.bar = .init(height: 0)
             leading.append(controller)
         }

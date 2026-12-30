@@ -1443,6 +1443,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         }
     }
 
+    public func dropWaitingPush() { // ASSISTANT-HOOK
+        pushDisposable.set(nil)
+    }
+
     public func gotoEmpty(_ animated:Bool = true) -> Void {
         if controller != empty {
             popLoomToRoot(animated)

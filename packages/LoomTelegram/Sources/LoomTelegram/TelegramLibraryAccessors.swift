@@ -262,6 +262,7 @@ extension LoomTelegramLibraries {
     public static let privacyExceptions = library("privacyExceptions")
     public static let privacySecurity = library("privacySecurity")
     public static let progressModal = library("progressModal")
+    public static let protectedChats = library("protectedChats") // ASSISTANT-HOOK
     public static let proxy = library("proxy")
     public static let qrStudio = library("qrStudio")
     public static let quickPreview = library("quickPreview")

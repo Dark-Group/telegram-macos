@@ -7,6 +7,7 @@ import LoomUI
 final class PasscodeLoomScreensTests: XCTestCase {
     private let screenIds = [
         "passcode.coldstart",
+        "passcode.check",
         "settings.passcode",
         "settings.passcode_settings",
     ]

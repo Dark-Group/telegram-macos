@@ -37,6 +37,7 @@ func installAssistantHooks() {
         _ = (delegate.isPasscodeLocked |> take(1) |> deliverOnMainQueue).start(next: { _ in
             guard let context = delegate.sharedApplicationContextValue?.sharedContext else { return }
             recorder.open(context)
+            ProtectedChatsDoor.shared.install(context)
         })
         guard #available(macOS 10.14, *), let clicked = launch.userInfo?[NSApplication.launchUserNotificationUserInfoKey] as? UNNotificationResponse else { return }
         _ = (delegate.isPasscodeLocked |> filter { !$0 } |> take(1) |> deliverOnMainQueue).start(next: { _ in _ = openAssistantReminder(clicked.notification.request.content.userInfo) })
@@ -46,11 +47,11 @@ func installAssistantHooks() {
 func addAssistantMenus() {
     let chatMenu = ChatPluginHooks.chatMenu
     ChatPluginHooks.chatMenu = { context, chat in
-        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat), ArchiveRecorder.shared?.savingItem(context, chat), ArchiveRecorder.marksItem()].compactMap { $0 }
+        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat), ArchiveRecorder.shared?.savingItem(context, chat), ArchiveRecorder.marksItem(), ProtectedChatsDoor.shared.chatItem(context, chat)].compactMap { $0 }
     }
     let headerMenu = ChatListPluginHooks.headerMenu
     ChatListPluginHooks.headerMenu = { context in
-        (headerMenu?(context) ?? []) + [AssistantLoomScreens.menuItem(context, chat: nil), ArchiveRecorder.marksItem()].compactMap { $0 }
+        (headerMenu?(context) ?? []) + [ProtectedChatsDoor.shared.headerItem(context), AssistantLoomScreens.menuItem(context, chat: nil), ArchiveRecorder.marksItem()].compactMap { $0 }
     }
     ArchiveRecorder.addMenus()
 }

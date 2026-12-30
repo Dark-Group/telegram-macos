@@ -79,9 +79,12 @@ enum PasscodeSettingsLoomLibrary {
             let name = args.first?.text ?? ""
             let value = args.count > 1 ? args[1].asInt ?? (args[1].isTruthy ? 1 : 0) : nil
             guard let change = FaceChange(name, value: value) else { return }
-            FaceSettings.change(change, accountManager: accountManager, askPasscode: {
-                push(.faceChange(name, value), call)
-            })
+            let apply = {
+                FaceSettings.change(change, accountManager: accountManager, askPasscode: {
+                    push(.faceChange(name, value), call)
+                })
+            }
+            if change == .off { PasscodeCheck.beforeWeakening(context, false, apply) } else { apply() }
         }
         func push(_ mode: PasscodeMode, _ call: LoomCall) { // ASSISTANT-HOOK
             PasscodeLoomScreens.ensureRegistered()
@@ -105,7 +108,9 @@ enum PasscodeSettingsLoomLibrary {
             switch args.first?.text {
             case "install": mode = .install
             case "change": mode = .change
-            case "disable": mode = .disable
+            case "disable": // ASSISTANT-HOOK
+                PasscodeCheck.beforeWeakening(context, true) { push(.disable, call) }
+                return
             case "walletProtection": mode = .walletProtection(enabled: args.count > 1 && args[1].isTruthy)
             case "walletBiometrics": mode = .walletBiometrics(enabled: args.count > 1 && args[1].isTruthy)
             case "touchId": mode = .strictTouchId // ASSISTANT-HOOK
@@ -122,7 +127,9 @@ enum PasscodeSettingsLoomLibrary {
             }).start()
         }
         libraries.implementAction("passcodeSettings.turnOffTouchId") { _, call in // ASSISTANT-HOOK
-            FaceSettings.change(.touchIdOff, accountManager: accountManager, askPasscode: { push(.faceChange("touchIdOff", nil), call) })
+            PasscodeCheck.beforeWeakening(context, false) {
+                FaceSettings.change(.touchIdOff, accountManager: accountManager, askPasscode: { push(.faceChange("touchIdOff", nil), call) })
+            }
         }
         return libraries
     }

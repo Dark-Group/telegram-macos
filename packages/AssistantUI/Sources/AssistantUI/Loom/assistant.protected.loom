@@ -1,0 +1,49 @@
+title "Assistant.Protected.Title"
+meta ready = "data"
+
+import protectedChats
+import ui
+
+state data = ["ready": false, "isOn": false, "minutes": 5, "times": [], "count": 0, "hasPasscode": true, "chats": nil] from protectedChats.state()
+
+func period(minutes) = l10n("Timer.Minutes_other", minutes)
+
+on minutesPicked(minutes) { protectedChats.change("minutes", minutes) }
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card { SwitchRow(title: l10n("Assistant.Protected.Title"), on: data.isOn, id: "switch", controlled: true).onTap { protectedChats.change(data.isOn ? "off" : "on") } }
+        Footer(text: l10n("Assistant.Protected.Info"), tight: true)
+        if data.isOn && !data.hasPasscode {
+            Text(l10n("Assistant.Protected.NoPasscode.Warning")).font(.caption).color("red").padding(leading: headerInset, top: 7, trailing: pageInset).id("warning")
+        }
+        if data.isOn {
+            SectionGap()
+            Card { Row(id: "minutes") { RowTitle(text: l10n("Assistant.Protected.Close")); Spacer(); RowValue(text: period(data.minutes)) }
+                .onTap { ui.menu("minutesPicked", data.times.map(t => ["title": period(t), "id": t, "checked": t == data.minutes])) } }
+            Footer(text: l10n("Assistant.Protected.Close.Info"), tight: true)
+            SectionGap()
+            if data.count == 0 {
+                Footer(text: l10n("Assistant.Protected.Empty"), tight: true)
+            } else {
+                Header(text: l10n("Assistant.Protected.Chats"))
+                Card {
+                    if data.chats == nil {
+                        LinkRow(title: l10n("Assistant.Protected.Show"), value: str(data.count), id: "show").onTap { protectedChats.change("show") }
+                    } else {
+                        for chat in data.chats key chat.id {
+                            Row(id: "chat-\(chat.id)") {
+                                RowTitle(text: chat.name).lineLimit(1)
+                                Spacer()
+                                TextButton(title: l10n("Assistant.Protected.TakeOut"), size: 13, color: "accent", padH: 8, height: 28, scale: 1.03).id("takeOut-\(chat.id)").onTap { protectedChats.change("takeOut", chat.id) }
+                            }
+                            RowSeparator()
+                        }
+                        ActionRow(title: l10n("Assistant.Protected.Lock"), id: "lock").onTap { protectedChats.change("lock") }
+                    }
+                }
+            }
+        }
+    }
+}

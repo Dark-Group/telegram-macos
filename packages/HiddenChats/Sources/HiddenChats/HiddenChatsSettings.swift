@@ -202,7 +202,7 @@ public struct HiddenSpaceOccupancy: Codable, Equatable {
 }
 
 public enum HiddenChatsStorage {
-    static let key = applicationSpecificPreferencesKey(1101)
+    public static let key = applicationSpecificPreferencesKey(1101) // ASSISTANT-HOOK
     static let occupancyKey = applicationSpecificPreferencesKey(1102)
 
     public static func occupiedSlots(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Set<Int>, NoError> {

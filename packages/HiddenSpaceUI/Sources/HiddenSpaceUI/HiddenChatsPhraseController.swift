@@ -39,7 +39,7 @@ private func makeHiddenChatsPhraseController(context: any AccountContextProtocol
     controller.doneTitleKey = "Navigation.Done"
 
     let hiddenChats = HiddenChatsContext.context(for: context.account)
-    let showsSpaceActions = mode == .create && hiddenChats.isPrivate
+    let showsSpaceActions = mode == .create && hiddenChats.isPrivate && (hiddenChats.activeSlotIndex ?? 0) < HiddenSpaceStore.slotCount // ASSISTANT-HOOK
 
     controller.set("change", .bool(mode == .change))
     controller.set("spaceActions", .bool(showsSpaceActions))

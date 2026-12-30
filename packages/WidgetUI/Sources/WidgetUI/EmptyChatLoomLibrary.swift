@@ -68,7 +68,7 @@ private final class EmptyChatCarousel<Context: AccountContextProtocol>: LoomNati
 
     init(context: Context, hiddenSpace: WidgetHiddenSpaceCard?) {
         let leading: [ViewController] = hiddenSpace.flatMap { card -> ViewController? in
-            guard let controller = LoomScreens.controller("widget.hiddenspace", context: context, native: ["card": card]) else { return nil }
+            guard let controller = LoomScreens.controller(card.screen, context: context, native: ["card": card]) else { return nil } // ASSISTANT-HOOK
             controller.bar = .init(height: 0)
             return controller
         }.map { [$0] } ?? []

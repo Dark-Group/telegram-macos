@@ -6,6 +6,16 @@ enum L {
         static var dockIcon: String { Localization.translate(key: "AppearanceSettings.DockIcon", hash: 0xd213ed5159b7b7e5) }
     }
 
+    enum assistant {
+        static var protectedCardCalls: String { Localization.translate(key: "Assistant.Protected.Card.Calls", hash: 0x91ac51a9b84e5de7) }
+        static var protectedCardCallsInfo: String { Localization.translate(key: "Assistant.Protected.Card.CallsInfo", hash: 0x253e3f52994cb2ef) }
+        static var protectedCardCloseInfo: String { Localization.translate(key: "Assistant.Protected.Card.CloseInfo", hash: 0x22b1d8cc55ced10e) }
+        static var protectedCardKey: String { Localization.translate(key: "Assistant.Protected.Card.Key", hash: 0x49f975749bd63641) }
+        static var protectedCardKeyInfo: String { Localization.translate(key: "Assistant.Protected.Card.KeyInfo", hash: 0x6bd908774e129ce8) }
+        static var protectedCardLock: String { Localization.translate(key: "Assistant.Protected.Card.Lock", hash: 0x6ebb0a0f78fb2caa) }
+        static var protectedTitle: String { Localization.translate(key: "Assistant.Protected.Title", hash: 0x5bcad0fb9f90fd9b) }
+    }
+
     enum chatList {
         static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
         static var filterArchive: String { Localization.translate(key: "ChatList.Filter.Archive", hash: 0x3dcf490d5a09d52b) }

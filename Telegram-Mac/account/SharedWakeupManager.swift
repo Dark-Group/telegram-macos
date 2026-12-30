@@ -109,7 +109,7 @@ class SharedWakeupManager {
         for account in accounts {
             if self.ringingStatesDisposables[account.id] == nil {
                 let hiddenChats = HiddenChatsContext.context(for: account)
-                let combine = combineLatest(account.stateManager.isUpdating, account.callSessionManager.ringingStates()) |> mapToSignal { loading, states -> Signal<(Bool, CallSessionRingingState, PCallSession.InitialData, Bool, Bool)?, NoError> in
+                let combine = combineLatest(account.stateManager.isUpdating, audibleCalls(account.callSessionManager.ringingStates(), account, accountManager)) |> mapToSignal { loading, states -> Signal<(Bool, CallSessionRingingState, PCallSession.InitialData, Bool, Bool)?, NoError> in // ASSISTANT-HOOK
                     if let state = states.first {
                         let acceptedOnThisDevice: Signal<Bool, NoError> = state.conferenceSource != nil ? currentSessionAcceptsIncomingCalls(TelegramEngine(account: account)) : .single(true)
                         return combineLatest(getPrivateCallSessionData(account, accountManager: accountManager, peerId: state.peerId), hiddenChats.currentWhenLoaded, acceptedOnThisDevice) |> map { data, visibility, accepted in

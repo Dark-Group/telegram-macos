@@ -57,7 +57,7 @@ final class HiddenChatsCoordinator {
         }
         HiddenChatsEntry.shared.deleteCurrentSpace = { [weak self] account in
             let hidden = HiddenChatsContext.context(for: account)
-            guard hidden.isPrivate, let store = HiddenChatsEntry.shared.spaceStore else {
+            guard hidden.isPrivate, hidden.activeSlotIndex != HiddenChatsEntry.protectedSlot, let store = HiddenChatsEntry.shared.spaceStore else { // ASSISTANT-HOOK
                 return
             }
             _ = hidden.deleteSpace(store: store).start()
@@ -103,9 +103,7 @@ final class HiddenChatsCoordinator {
         let hidden = HiddenChatsContext.context(for: account)
         if hidden.isPrivate {
             if hidden.activeSlotIndex != slot.index {
-                for peerId in hidden.current.hiddenPeerIds {
-                    appDelegate?.supportAccountContextValue?.close(peerId: peerId, accountId: account.id)
-                }
+                appDelegate?.supportAccountContextValue?.leaveChats(hidden.current.hiddenPeerIds, accountId: account.id) // ASSISTANT-HOOK
                 closeHiddenOverlays(context: appContext.context, peerIds: hidden.current.hiddenPeerIds)
                 closeAllModals(window: appContext.context.window)
                 hidden.closeMainSessions(at: appContext.context.timestamp)
@@ -193,7 +191,7 @@ final class HiddenChatsCoordinator {
         Logger.shared.logToConsole = paused.console
     }
 
-    private func closeHiddenOverlays(context: AccountContext, peerIds: Set<PeerId>) {
+    func closeHiddenOverlays(context: AccountContext, peerIds: Set<PeerId>) { // ASSISTANT-HOOK
         closeInstantView()
         closeGalleryViewer(false)
         closePipVideo()
@@ -225,14 +223,14 @@ final class HiddenChatsCoordinator {
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()
         UNUserNotifications.current?.clearNotifies(peerIds: hiddenPeerIds)
-        for peerId in hiddenPeerIds {
-            appDelegate?.supportAccountContextValue?.close(peerId: peerId, accountId: hidden.accountId)
-        }
+        appDelegate?.supportAccountContextValue?.leaveChats(hiddenPeerIds, accountId: hidden.accountId) // ASSISTANT-HOOK
         if let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             scrubHiddenChatTraces(context: appContext.context, peerIds: hiddenPeerIds)
             closeHiddenOverlays(context: appContext.context, peerIds: hiddenPeerIds)
             closeAllModals(window: appContext.context.window)
             appContext.updateHiddenChatsMode(false, card: nil)
+        } else if let context = appDelegate?.currentApplicationContext?.context { // ASSISTANT-HOOK
+            closeHiddenOverlays(context: context, peerIds: hiddenPeerIds)
         }
         if let leaveTransition = leaveTransition {
             self.transition = leaveTransition
@@ -254,6 +252,7 @@ final class HiddenChatsCoordinator {
     }
 
     func leaveAll(animated: Bool = false) {
+        ProtectedChatsDoor.shared.end() // ASSISTANT-HOOK
         for hidden in HiddenChatsContext.all() where hidden.isPrivate {
             self.leave(context: hidden, animated: animated)
         }
@@ -263,7 +262,7 @@ final class HiddenChatsCoordinator {
         self.idleTimer?.invalidate()
         let timer = Foundation.Timer(timeInterval: 30, repeats: true, block: { [weak self] _ in
             let idle = HiddenChatsCoordinator.idleEventTypes.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
-            if idle >= HiddenChatsCoordinator.idleLimit {
+            if idle >= HiddenChatsCoordinator.idleLimit, !ProtectedChatsDoor.shared.isInside { // ASSISTANT-HOOK
                 self?.leaveAll()
             }
         })
