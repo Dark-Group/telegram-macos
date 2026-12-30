@@ -106,13 +106,13 @@ final class ArchiveExclusionTests: XCTestCase {
         try store.setImportant(true, version: 1)
         XCTAssertEqual(try store.contents(account: 1), [2: .init(records: 2, photos: 1, important: 1), 3: .init(records: 1)])
 
-        try store.keep(days: 365, except: [excluded(2)], now: start)
+        try store.keep(days: 365, except: [excluded(2)])
         XCTAssertEqual(try shown(store), [3])
         XCTAssertEqual(try shown(store, chat: 2), [])
         XCTAssertEqual(try store.chats(), [3])
         XCTAssertEqual(try store.totals(), .init(versions: 3, deletions: 3, photos: 1))
 
-        try store.keep(days: 365, now: start.addingTimeInterval(week - 1))
+        try store.keep(days: 365)
         XCTAssertEqual(try shown(store), [2, 2, 3])
         XCTAssertEqual(try store.chats(), [2, 3])
         XCTAssertEqual(photoFiles(), 1)
@@ -138,7 +138,7 @@ final class ArchiveExclusionTests: XCTestCase {
             let store = try open([excluded(2)], after: days * 86_400)
             try store.noteRunning(now: start.addingTimeInterval(days * 86_400))
             try store.save([message(9, chat: 3)], as: .deleted, now: start.addingTimeInterval(days * 86_400))
-            try store.keep(days: 365, except: [excluded(2)], now: start.addingTimeInterval(days * 86_400))
+            try store.keep(days: 365, except: [excluded(2)])
             XCTAssertEqual(try store.contents(account: 1)[2]?.records, 1, "after \(days) days by the clock of the Mac")
             XCTAssertEqual(try shown(store), [3])
         }
@@ -196,7 +196,9 @@ final class ArchiveExclusionTests: XCTestCase {
         try store.save([message(1), message(2, chat: 3)], as: .deleted, now: start)
         try store.setQuiet(true, rule: .priceChanged, account: 1, chat: 2)
         try store.database.run("CREATE TRIGGER stop BEFORE DELETE ON quiet_rule BEGIN SELECT RAISE(ABORT, 'stop'); END", with: [])
-        XCTAssertThrowsError(try store.keep(days: 30, except: [excluded(2, at: 0)], now: start.addingTimeInterval(31 * 86_400)))
+        try store.removeOld(serverTime: startTime)
+        XCTAssertThrowsError(try store.keep(days: 30, except: [excluded(2, at: 0)]))
+        try store.removeOld(serverTime: startTime + 31 * 86_400)
         XCTAssertEqual(try store.totals(), .init(versions: 0, deletions: 0))
     }
 
@@ -205,20 +207,20 @@ final class ArchiveExclusionTests: XCTestCase {
         let now = [excluded(2, at: ArchiveExclusion.atOnce)]
         for _ in 0 ..< 2 {
             try store.save([message(), message(chat: 3)], as: .deleted, now: start)
-            try store.keep(days: 365, except: now, now: start)
+            try store.keep(days: 365, except: now)
             XCTAssertEqual(try store.totals().versions, 1)
-            try store.keep(days: 365, now: start)
+            try store.keep(days: 365)
         }
         XCTAssertEqual(try shown(store), [3])
     }
 
     func testABatchThatComesLateIsNotSaved() throws {
         let store = try open()
-        try store.keep(days: 365, except: [excluded(2)], now: start)
+        try store.keep(days: 365, except: [excluded(2)])
         let photo = ArchivePhotoSource(place: 0, width: 1, height: 1, isSmall: false) { XCTFail("the photo is not even read"); return nil }
         XCTAssertEqual(try store.save([message(1, photo: true), message(2, chat: 3), message(3, account: 2)], photos: [message(1).id: [photo]], as: .deleted, now: start), 2)
         XCTAssertEqual(try store.totals(), .init(versions: 2, deletions: 2))
-        try store.keep(days: 365, now: start)
+        try store.keep(days: 365)
         XCTAssertEqual(try shown(store), [3], "what happened in between was not saved")
         XCTAssertEqual(try store.save([message(4)], as: .deleted, now: start), 1)
     }
@@ -226,7 +228,7 @@ final class ArchiveExclusionTests: XCTestCase {
     func testTwoAccountsWithTheSameChat() throws {
         let store = try open()
         try store.save([message(account: 1), message(account: 2)], as: .deleted, now: start)
-        try store.keep(days: 365, except: [excluded(2, account: 2, at: 0)], now: start)
+        try store.keep(days: 365, except: [excluded(2, account: 2, at: 0)])
         XCTAssertEqual(try shown(store, account: 1), [2])
         XCTAssertEqual(try shown(store, account: 2), [])
         XCTAssertEqual(try store.chats(), [2])
@@ -236,7 +238,7 @@ final class ArchiveExclusionTests: XCTestCase {
     func testBothNumbersOfAGroupGoTogether() throws {
         let store = try open()
         try store.save([message(1, chat: -5), message(2, chat: -100), message(3, chat: -6)], as: .edited, now: start)
-        try store.keep(days: 365, except: [excluded(-100, formerly: -5)], now: start)
+        try store.keep(days: 365, except: [excluded(-100, formerly: -5)])
         XCTAssertEqual(try shown(store), [-6])
         XCTAssertEqual(try store.save([message(4, chat: -5), message(5, chat: -100)], as: .deleted, now: start), 0)
         try store.removeExcludedChats(serverTime: startTime + Int64(week))
@@ -252,7 +254,7 @@ final class ArchiveExclusionTests: XCTestCase {
             try store.add(.init(message: message(chat: chat).id, note: "call", dueAt: startTime + 1_000_000))
             try store.notePlanned(chat: chat, account: 1)
         }
-        try store.keep(days: 365, except: [excluded(2, at: 0)], now: start)
+        try store.keep(days: 365, except: [excluded(2, at: 0)])
         XCTAssertEqual(try store.quietRules(account: 1, chat: 2), [])
         let late = RiskWarning(rule: .cardChanged, message: 5, sentAt: 1, changedAt: 1, source: 5, fact: .pressure)
         XCTAssertEqual(try store.show([late], account: 1, chat: 2, now: start), [])
@@ -268,7 +270,7 @@ final class ArchiveExclusionTests: XCTestCase {
         try store.save([message(1, photo: true), message(2)], photos: [message(1).id: [.init(place: 0, width: 1, height: 1, isSmall: false) { Data([1]) }]], as: .deleted, now: start)
         try store.setQuiet(true, rule: .priceChanged, account: 1, chat: 2)
         try store.database.run("CREATE TRIGGER stop BEFORE DELETE ON quiet_rule BEGIN SELECT RAISE(ABORT, 'stop'); END", with: [])
-        XCTAssertThrowsError(try store.keep(days: 365, except: [excluded(2, at: 0)], now: start))
+        XCTAssertThrowsError(try store.keep(days: 365, except: [excluded(2, at: 0)]))
         XCTAssertEqual(try store.totals(), .init(versions: 2, deletions: 2, photos: 1))
         XCTAssertEqual(try shown(store), [], "hidden all the same")
         XCTAssertEqual(photoFiles(), 1)
@@ -331,7 +333,7 @@ final class ArchiveExclusionTests: XCTestCase {
             try store.save([message(number, chat: Int64(2 + number % 2), text: number % 2 == 0 ? "SECRETPRICE \(number)" : "OTHERTEXT \(number)")], as: .deleted, now: start.addingTimeInterval(1))
         }
         XCTAssertGreaterThan(try readablePages("SECRETPRICE"), 0, "the test can read the file")
-        try store.keep(days: 365, except: [excluded(2, at: 0)], now: start)
+        try store.keep(days: 365, except: [excluded(2, at: 0)])
         XCTAssertEqual(try readablePages("SECRETPRICE"), 0)
         XCTAssertGreaterThan(try readablePages("OTHERTEXT"), 0)
         try store.remove(message(1, chat: 3).id)
@@ -353,11 +355,11 @@ final class ArchiveExclusionTests: XCTestCase {
         }
         let others = (0 ..< 999).map { excluded(Int64(500_000 + $0)) }
         _ = try time("110000 records counted for the question") { XCTAssertEqual(try store.contents(account: 1)[2]?.records, 100_000) }
-        let hiding = try time("100000 records of one chat hidden, 1000 chats excluded") { try store.keep(days: 365, except: others + [excluded(2)], now: start) }
+        let hiding = try time("100000 records of one chat hidden, 1000 chats excluded") { try store.keep(days: 365, except: others + [excluded(2)]) }
         XCTAssertEqual(try store.events(account: 1, chat: nil, after: nil, limit: 200).count, 200)
         _ = try time("the first page without them") { _ = try store.events(account: 1, chat: nil, after: nil, limit: 200) }
         let saving = try time("1000 messages saved with 1000 excluded chats") { try store.save((1 ... 1_000).map { message(2_000_000 + $0, chat: 3) }, as: .deleted, now: start) }
-        let removing = try time("100000 records of one chat deleted") { try store.keep(days: 365, except: others + [excluded(2, at: 0)], now: start) }
+        let removing = try time("100000 records of one chat deleted") { try store.keep(days: 365, except: others + [excluded(2, at: 0)]) }
         XCTAssertEqual(try store.totals().versions, 11_000)
         XCTAssertEqual(try journal().count, 0)
         XCTAssertLessThan(hiding, 10)

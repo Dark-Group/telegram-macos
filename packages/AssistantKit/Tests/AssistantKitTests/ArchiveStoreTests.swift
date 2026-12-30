@@ -61,29 +61,6 @@ final class ArchiveStoreTests: XCTestCase {
         XCTAssertEqual(try open().versions(of: message().id), [message(text: "")])
     }
 
-    func testOldRecordsAreRemovedOnOpeningAndOnceADayWhileRunning() throws {
-        let day = 86_400.0
-        try open().save([message(1)], as: .deleted, now: start)
-        try open().save([message(2)], as: .deleted, now: start.addingTimeInterval(5 * day))
-
-        let store = try open(keepDays: 7, now: start.addingTimeInterval(8 * day))
-        XCTAssertEqual(try store.versions(of: message(1).id), [])
-        XCTAssertNil(try store.deletion(of: message(1).id))
-        XCTAssertEqual(try store.totals(), ArchiveStore.Totals(versions: 1, deletions: 1))
-
-        try store.save([], as: .deleted, now: start.addingTimeInterval(13 * day))
-        XCTAssertEqual(try store.totals(), ArchiveStore.Totals(versions: 0, deletions: 0))
-    }
-
-    func testTheTextOfALateDeletionLivesAsLongAsTheDeletion() throws {
-        let day = 86_400.0
-        try open().save([message()], as: .edited, now: start)
-        try open().save([message()], as: .deleted, now: start.addingTimeInterval(300 * day))
-        let store = try open(keepDays: 365, now: start.addingTimeInterval(400 * day))
-        XCTAssertEqual(try store.versions(of: message().id).count, 1)
-        XCTAssertNotNil(try store.deletion(of: message().id))
-    }
-
     func testAFileWithANameIsNotSavedTwice() throws {
         let file = message(media: [.init(kind: .file, name: "a.pdf"), .init(kind: .photo)])
         for _ in 0 ..< 20 {
@@ -106,8 +83,6 @@ final class ArchiveStoreTests: XCTestCase {
         XCTAssertEqual(try store.totals().versions, 1)
         XCTAssertEqual(try files().filter { $0.hasPrefix("unreadable-") }.count, 1)
 
-        _ = try open(keepDays: 7, now: start.addingTimeInterval(8 * 86_400))
-        XCTAssertEqual(try files().filter { $0.hasPrefix("unreadable-") }, [])
     }
 
     func testWithoutALimitNothingIsRemoved() throws {
@@ -239,14 +214,6 @@ final class ArchiveStoreTests: XCTestCase {
         XCTAssertEqual(found, [false, false, false, true, true, false])
         let zero = Int64(start.timeIntervalSince1970)
         XCTAssertEqual(try open().pauses(), [.init(began: zero + 1_501, ended: zero + 5_000), .init(began: zero + 900, ended: zero + 1_501)])
-    }
-
-    func testAShorterTimeRemovesOldRecordsAtOnce() throws {
-        let store = try open(keepDays: 365)
-        try store.save([message(1)], as: .deleted, now: start)
-        try store.save([message(2)], as: .deleted, now: start.addingTimeInterval(40 * 86_400))
-        try store.keep(days: 30, now: start.addingTimeInterval(41 * 86_400))
-        XCTAssertEqual(try events(store).map(\.message.id.message), [2])
     }
 
     func testReadingAndSearchingTenThousandRecords() throws {

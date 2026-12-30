@@ -55,7 +55,7 @@ final class AssistantRecordsTests: XCTestCase {
         _ = try store.show([warning()], account: 1, chat: 2, now: start)
         for due in [1_800_000_100, 1_900_000_000] as [Int64] { try store.add(AssistantReminder(message: id(), note: "\(due)", dueAt: due)) }
         try store.finish(reminder: XCTUnwrap(store.reminders().first).id, now: start)
-        try store.keep(days: 30, now: start.addingTimeInterval(31 * 86_400))
+        for days in [0.0, 31] { try store.removeOld(serverTime: Int64(start.addingTimeInterval(days * 86_400).timeIntervalSince1970)) }
         XCTAssertEqual(try store.riskCounts(), [:])
         XCTAssertEqual(try store.database.run("SELECT note FROM reminder", with: []).count, 1)
         XCTAssertEqual(try store.reminders().map(\.note), ["1900000000"], "a reminder that is still to come stays")

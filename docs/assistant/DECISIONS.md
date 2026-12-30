@@ -242,7 +242,7 @@ Known limits:
 | Chats linked to a hidden chat count as hidden: the group it was upgraded to, the discussion group of a channel, its direct messages | Telegram hides them as well |
 | Copies of channel posts in a discussion group are not archived | They are the content of a broadcast channel |
 | The settings of the chat, the hidden chats and the key are read after the message was copied, on our own queue, one batch after another | Telegram's transaction only copies, and versions keep their order |
-| A damaged archive file is checked a second time, then set aside, and saving goes on in a new one. Files set aside are removed after the retention period | One bad page must not switch the archive off without a word |
+| A damaged archive file is checked a second time, then set aside, and saving goes on in a new one. Files set aside are removed after the retention period, since S6c counted like that of a record | One bad page must not switch the archive off without a word |
 | Edits are compared by text and by the identity of the media, not by formatting | Reactions, link previews, live locations, poll results and ticked checklist items also arrive as edits |
 | Turning Telegram's messages into records is a file of its own, `AssistantArchiveMapping.swift`, and is tested with Telegram's real types | It was part of the installer at first, where no test reaches it. A function there called itself for every message with a file, and the app crashed in the first test with a real account |
 | A test profile can sign in to the real servers with `MESSENGER_REAL_SERVERS=1` | Telegram sends test profiles to its test servers, where the user's account does not exist |
@@ -427,7 +427,7 @@ Chosen by the user: every chat is saved by itself, people who write for the firs
 |---|---|
 | Excluded wins when any of the numbers of a chat is excluded; chosen is enough when any of them is chosen | A group that becomes a supergroup gets a new number and has to stay excluded |
 | The archive itself refuses excluded chats when saving and leaves them out when reading | It is one place for the window, the chat, the page "before and after" and the deal template. A batch that waited 10 seconds for Telegram's answer is refused too, because saving and changing the list run on the same queue |
-| The 7 days are counted with the time of Telegram's servers, not with the clock of the Mac. The time is taken once per launch, after the first complete answer of the server, and then goes on with the counter of the Mac that nobody can set. Without a connection the count waits, and the chat stays hidden | With a wrong clock the records could have been deleted at once, without the box. Telegram's own time is the clock of the Mac plus a difference, so it is wrong for a moment when the clock is changed while Messenger runs. Both found by the review |
+| The 7 days are counted with the time of Telegram's servers, not with the clock of the Mac. The time is taken once per launch, after the first complete answer of the server (since S6c confirmed by a second reading five minutes later), and then goes on with the counter of the Mac that nobody can set. Without a connection the count waits, and the chat stays hidden | With a wrong clock the records could have been deleted at once, without the box. Telegram's own time is the clock of the Mac plus a difference, so it is wrong for a moment when the clock is changed while Messenger runs. Both found by the review |
 | Deleting goes by account and chat, never by time, in one transaction. The photo files and the journal come after it and are repeated at the next launch if the app was closed in between | Nothing of another chat can be hit, and nothing stays half deleted |
 | `PRAGMA secure_delete` and an emptied journal after every deletion | SQLite only marks deleted rows as free. "Remove the Record" and the retention time profit as well |
 | The second number of a group is written into the list as soon as this Mac knows it, and its 7 days begin again | Otherwise the records under the old number would stay visible, and the user was never asked about them |
@@ -450,4 +450,27 @@ Known limits:
 - While Messenger is never online, an excluded chat stays hidden and its records are not deleted.
 - "Delete now" can become "in 7 days" if Messenger is closed in the same moment and the archive does not open at the next launch. It only keeps records longer.
 - If the archive cannot be read at that moment, no question is asked before excluding a chat. The 7 days apply all the same.
-- The retention time ("Keep For") still uses the clock of the Mac, as since S3: a clock that is a year ahead would delete everything.
+- The retention time ("Keep For") used the clock of the Mac from S3 on: a clock that is a year ahead would have deleted everything. **Fixed in S6c**, see below.
+
+## "Keep For" with the right time (S6c), 2026-12-30
+
+Approved by the user on 2026-12-30. Until then every opening, every saved message, the note every five minutes and every change of the settings deleted by age with the clock of the Mac, the first time before Telegram had answered at all.
+
+| Decision | Why |
+|---|---|
+| Deleting by age is a function of its own, `ArchiveStore.removeOld(serverTime:)`, and nothing else deletes by age. It has no default time | The clock of the Mac cannot get in by mistake again |
+| The time is the one of S6b: from Telegram's servers, once per launch, then the counter of the Mac that nobody can set. Without a connection nothing is deleted by age; the clean-up runs when the time is confirmed, then once a day | A wrong clock deletes nothing |
+| The time counts only after two readings, at least five minutes apart and both while connected, agree to the minute (`ServerClock`). If they differ, the second becomes the first of a new pair. The seven days of S6b wait for it as well | Found by the review: Telegram's own time is the clock of the Mac plus a difference. If macOS corrects its clock in the seconds in which Telegram connects, a single reading can be wrong by a whole year, and everything would have been deleted. Asking the server for its time directly would have needed a change in Telegram's core |
+| The term of a record begins with the first clean-up that finds it, not with the date in the record. The new column `counted_from` holds that moment, in the time of the servers | The date in the record comes from the clock of the Mac and may be wrong in both directions. This moment is never earlier than the saving, so nothing goes too early. It is up to a day later while Messenger is connected |
+| The time of the servers is not written into the record when it is saved | At launch deletions are saved before the time is known, so those records would still have needed a rule of their own |
+| The dates that are shown stay as they are, also wrong ones | They are data of the record, and nobody can say afterwards how wrong the clock was |
+| What begins again when it changes: a record that is saved once more, a pause that ends, a reminder that is postponed or done | As before, when the newer date counted |
+| Pauses, warnings, reminders and archives that were set aside follow the same rule. A reminder that is not done lives for the time that was planned for it plus the whole term. The note that a message was deleted goes with its last version | A clock that is behind would have removed a new reminder before it was due |
+| A message scheduled from the calendar is checked under the same condition as a message that is sent at once: `ArchiveRecorder.isChecked`, used by both | Before that it was also checked in chats that are not chosen, hidden, protected or delete messages by themselves. If this Mac does not know the settings of the chat yet, it asks Telegram for them first, once, at most 10 seconds, as before saving |
+
+Known limits:
+- Records saved before S6c begin their term with the first connected launch of this build. The oldest are from 2026-12-29.
+- Nothing is deleted by age in the first five minutes after a launch, or without a connection. Then a shorter term deletes nothing at that moment either, although the question says "now"; it happens once the time is confirmed.
+- If Messenger is always closed within five minutes, nothing is ever deleted by age.
+- An older build opens the file, but deletes with the clock of the Mac again. A deletion that it notices for an old record does not begin the term of that record again.
+- Found in S6c, not changed: above 1 GB the oldest photos are removed by the date in the record. With a clock that is behind, new photos would go first.

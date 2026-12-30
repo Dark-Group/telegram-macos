@@ -2,7 +2,9 @@
 
 Updated: 2026-12-30
 
-**Now:** L4 (look first, blur only when needed) is built on the branch `l4-look-first`. Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app, its data and the face models. It opens and works there, said the user about a minute after the installation. The longer rows of the table are still to be seen in normal use.
+**Now:** S6c ("Keep For" counted with the time of Telegram's servers) is built on the branch `s6c-retention-clock`. It is **not installed** in the user's own Messenger yet, which still deletes old records with the clock of the Mac.
+
+L4 (look first, blur only when needed) is merged with [pull request 12](https://github.com/Dark-Group/telegram-macos/pull/12). Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app, its data and the face models. It opens and works there, said the user about a minute after the installation. The longer rows of the table are still to be seen in normal use.
 
 S6b (every chat is saved, except the ones the user excludes) is merged with [pull request 11](https://github.com/Dark-Group/telegram-macos/pull/11). Installed in the user's own Messenger on 2026-12-30, after a copy of the app and the archive.
 
@@ -14,7 +16,36 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
-**Next:** try L4 in normal use, then S6c, V1 and one week of normal use. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+**Next:** install S6c, then one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## S6c: what is tested
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/AssistantKit`: the clock a year ahead and behind, also while saving; no connection, then a connection; one second before and after the term; a late deletion, warnings, pauses, reminders, archives that were set aside; an archive without the new column; the clock corrected while Telegram connects; the 7 days of S6b as before | 123 of 123 |
+| `scripts/assistant-core-tests`, both sync paths | 66 of 66 on the new one, 65 of 65 on the old one (one does not apply there) |
+| An archive written by the code of `main` before S6c, opened by this one with the clock of the Mac 400 days ahead, then by the old one again, then by this one | every row is the same each time, and both save into it |
+| 100,000 records, encrypted, Debug | the first clean-up 2.0 s, the daily one 0.13 s, deleting all of them 4.2 s, on our own queue |
+| Independent review of the code | 6 points. Serious: the time of the servers could be wrong by a year if macOS corrected its clock while Telegram connected. That one and three small ones are fixed; the 1 GB of photos and the way back to an older build are known limits in DECISIONS.md. The fixes were not reviewed again |
+
+In the app, test profile with an offline account and made-up records, clock of the Mac 400 days ahead of the made-up time of the servers, 2026-12-30:
+
+| Launch | Records, photos |
+|---|---|
+| 320 records and 56 photos are made | 320, 56 |
+| Without the time of the servers; 10 new records from changes in a chat | 330, 58: nothing deleted |
+| With the time of the servers, one minute later | 330, 58: nothing deleted |
+| With the time of the servers, 366 days later | 10, 2: the 320 are gone. The 10 were deleted in the chat once more in the launch before, so their term began again |
+
+Not tested:
+
+| Row | Why |
+|---|---|
+| Two readings of the real time of the servers, five minutes apart | the test profile is offline. After the installation the system log says "The time of the servers is confirmed" about five minutes after the connection |
+| A clock of the Mac that is really wrong | the clock of the user's Mac is never changed; made-up times only |
+| A message scheduled from the calendar in a chat that is not saved, or whose settings this Mac does not know | by reading the code only |
+
+`MESSENGER_SERVER_TIME` counts as confirmed at once. With it, `MESSENGER_ARCHIVE_SEED` dates its records before that time and not before the clock of the Mac.
 
 ## L4: what is tested
 

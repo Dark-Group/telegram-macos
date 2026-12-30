@@ -406,8 +406,9 @@ extension ArchiveRecorder {
             let isPerson = AssistantDealReader.isPerson(peer, account: context.peerId)
             return (isAllowed, isPerson, isPerson ? AssistantDealReader.stored(transaction, chat) : [])
         }
-        let question = combineLatest(found, events, state()) |> inOrder(on: Queue(name: "AssistantSchedule", qos: .userInitiated)) |> map { found, events, state -> (Bool, SendingCheck.Question?) in
-            guard found.isPerson, !state.preferences.excludes(account: context.peerId.toInt64(), chat: chat.toInt64()) else { return (found.isAllowed, nil) }
+        let isChecked = rules(context.account, [chat]) |> mapToSignal { _ in self.isChecked(context.account, chat) }
+        let question = combineLatest(found, events, state(), isChecked) |> inOrder(on: Queue(name: "AssistantSchedule", qos: .userInitiated)) |> map { found, events, state, isChecked -> (Bool, SendingCheck.Question?) in
+            guard found.isPerson, isChecked else { return (found.isAllowed, nil) }
             let check = SendingCheck(AssistantDealReader(content: \.archivedContent).messages(stored: found.stored, events: events ?? []))
             return (found.isAllowed, check.question(DealText(text), at: Int32(clamping: Int64(Date().timeIntervalSince1970)), rules: state.preferences.rules))
         }

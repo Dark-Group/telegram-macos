@@ -129,6 +129,8 @@ New in S6: in `packages/AssistantKit` the files `DealText.swift` (sums, cards an
 
 New in S6b: `packages/AssistantUI/Sources/AssistantUI/Loom/assistant.exclude.loom` (the question before a chat is excluded) and `packages/AssistantKit/Tests/AssistantKitTests/ArchiveExclusionTests.swift`. No other file of Telegram changed, and the core patch is the same. The menu item of a chat comes through `ChatPluginHooks.chatMenu`, like the others.
 
+New in S6c: in `packages/AssistantKit` the file `ServerClock.swift` (when the time of Telegram's servers may be trusted) and the tests `ArchiveRetentionTests.swift` and `ServerClockTests.swift`. No file of Telegram changed, and the core patch is the same.
+
 `ChatPluginHooks.messageMenu`, `chatMenu`, `hasSidePanel` and `toggleSidePanel` are wrapped in `ArchiveRecorder.addMenus()`, called by `addAssistantMenus()`: first the items of the plugins, then ours. The menu above the chat list gets "Calendar" the same way. V1 adds its item to `menu(_:_:)` there. With a plugin that has a side panel, the button opens a menu with both.
 
 The only place in our code that gives a message to Telegram is `schedule` in `AssistantPanelInstall.swift`: a scheduled message, after a click on "Schedule" in `assistant.plan.loom`. S8 has to keep it that way when it proves that suggestions cannot send.
