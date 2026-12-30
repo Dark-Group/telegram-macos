@@ -1113,9 +1113,11 @@ public final class StoryContentContextImpl: StoryContentContext {
                 self.updatePeerContexts()
             })
         } else {
-            self.storySubscriptionsDisposable = (combineLatest(context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true), FeatureHiddenChatsHooks.context(for: context.account).visibility)
-            |> map { storySubscriptions, visibility in
-                return visibility.apply(to: storySubscriptions)
+            let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account) // ASSISTANT-HOOK
+            self.storySubscriptionsDisposable = (combineLatest(context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true), hiddenChats.visibility, hiddenChats.closed) // ASSISTANT-HOOK
+            |> map { storySubscriptions, visibility, closed in // ASSISTANT-HOOK
+                let shown = visibility.apply(to: storySubscriptions) // ASSISTANT-HOOK
+                return closed.isEmpty ? shown : EngineStorySubscriptions(accountItem: shown.accountItem, items: shown.items.filter { !closed.contains($0.peer.id) }, hasMoreToken: shown.hasMoreToken) // ASSISTANT-HOOK
             }
             |> deliverOnMainQueue).startStrict(next: { [weak self] storySubscriptions in
                 guard let `self` = self else {
@@ -1764,7 +1766,12 @@ public final class PeerStoryListContentContextImpl: StoryContentContext {
                 TelegramEngine.EngineData.Item.Peer.CanAvoidGroupRestrictions(id: peerId),
                 TelegramEngine.EngineData.Item.Peer.SendPaidMessageStars(id: peerId)
             ),
-            listContext.state,
+            combineLatest(listContext.state, FeatureHiddenChatsHooks.context(for: context.account).closed) |> map { state, closed in // ASSISTANT-HOOK
+                guard !closed.isEmpty else { return state } // ASSISTANT-HOOK
+                var state = state // ASSISTANT-HOOK
+                state.items.removeAll { closed.contains($0.peer?.id ?? peerId) } // ASSISTANT-HOOK
+                return state // ASSISTANT-HOOK
+            },
             self.focusedIdUpdated.get(),
             preferHighQualityStories
         )

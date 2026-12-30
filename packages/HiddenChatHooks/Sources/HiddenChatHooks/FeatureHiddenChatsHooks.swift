@@ -91,6 +91,10 @@ public struct FeatureHiddenChatsContext {
         return FeatureHiddenChatsHooks.visibilityProvider(self.account)
     }
 
+    public var closed: Signal<Set<PeerId>, NoError> { // ASSISTANT-HOOK
+        return FeatureHiddenChatsHooks.closedProvider(self.account)
+    }
+
     public func releaseFromMain(_ peerId: PeerId) -> Signal<Never, NoError> {
         return FeatureHiddenChatsHooks.releaseFromMainProvider(self.account, peerId)
     }
@@ -99,6 +103,9 @@ public struct FeatureHiddenChatsContext {
 public enum FeatureHiddenChatsHooks {
     public static var currentProvider: (Account) -> FeatureHiddenChatsVisibility = { _ in .unfiltered }
     public static var visibilityProvider: (Account) -> Signal<FeatureHiddenChatsVisibility, NoError> = { _ in .single(.unfiltered) }
+    public static var closedProvider: (Account) -> Signal<Set<PeerId>, NoError> = { _ in .single([]) } // ASSISTANT-HOOK
+    public static var covered: (Message) -> Message = { $0 } // ASSISTANT-HOOK
+    public static var holds: (_ context: AnyObject, _ chat: PeerId, _ retry: @escaping () -> Void) -> Bool = { _, _, _ in false } // ASSISTANT-HOOK
     public static var strangerPeerTransform: (Peer) -> Peer = { $0 }
     public static var releaseFromMainProvider: (Account, PeerId) -> Signal<Never, NoError> = { _, _ in .complete() }
     public static var applyFilter: (FeatureHiddenChatsVisibility, ChatListFilter?) -> ChatListFilter? = { _, filter in filter }

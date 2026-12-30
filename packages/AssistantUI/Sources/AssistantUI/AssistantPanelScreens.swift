@@ -82,6 +82,8 @@ extension AssistantLoomScreens {
 
     public static var mediaTitle: String { L.peerMedia.media }
 
+    public static var lockedMessage: String { L.assistant.lockedMessage }
+
     public static var reminderNotification: (title: String, text: String) {
         return (L.assistant.reminderTitle, L.assistant.reminderNotification)
     }

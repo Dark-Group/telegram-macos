@@ -1803,7 +1803,8 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
                         let history = context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 10, fixedCombinedReadStates: nil) |> map {
                             ($0.0.entries.last?.message, $0.0.isLoading)
                         }
-                        return combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: channel.peerId)), history) |> map { peer, history in
+                        return combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: channel.peerId)), history, FeatureHiddenChatsHooks.context(for: context.account).closed) |> map { peer, history, closed in // ASSISTANT-HOOK
+                            let history = closed.contains(channel.peerId) ? (history.0.map(FeatureHiddenChatsHooks.covered), history.1) : history // ASSISTANT-HOOK
                             if let peer {
                                 return UserInfoPersonalChannel(peer: peer, message: history.0.flatMap(EngineMessage.init), subscribers: channel.subscriberCount, isLoading: history.1)
                             } else {

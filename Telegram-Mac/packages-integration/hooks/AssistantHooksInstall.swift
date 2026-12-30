@@ -566,7 +566,7 @@ extension ArchiveRecorder {
         }, changes: { _ in
             self.added.get() |> map { _ in }
         }, access: { context in
-            combineLatest(HiddenChatsContext.context(for: context.account).visibility, self.replaced.get()) |> map { _ in }
+            combineLatest(self.hiddenChats(context.account), HiddenChatsContext.context(for: context.account).locked.closed, self.replaced.get()) |> map { _ in }
         }, isLocked: {
             (NSApp.delegate as? AppDelegate)?.isPasscodeLocked ?? .single(false)
         }, state: {
@@ -615,10 +615,10 @@ extension ArchiveRecorder {
     }
 
     private func check(_ account: Account, _ events: [ArchiveEvent]) -> Signal<[ArchiveEntry], NoError> {
-        let visibility = HiddenChatsContext.context(for: account).visibility |> take(1)
+        let closed = HiddenChatsContext.context(for: account).locked.closed |> take(1)
         let stored = account.postbox.transaction { ArchiveCheck($0, events, mediaBox: account.postbox.mediaBox) }
-        return combineLatest(stored, visibility) |> map { stored, visibility in
-            stored.entries(events, hiddenChats: visibility.hiddenPeerIds.union(visibility.privatePeerIds ?? []))
+        return combineLatest(stored, hiddenChats(account) |> take(1), closed) |> map { stored, hidden, closed in
+            stored.entries(events, hiddenChats: hidden.union(closed))
         }
     }
 

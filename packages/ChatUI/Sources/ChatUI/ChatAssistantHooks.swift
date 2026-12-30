@@ -41,7 +41,7 @@ enum ChatAssistantRows {
         }
     }
 
-    static func joined(_ updates: Signal<Update, NoError>, _ rows: Signal<ChatAssistantHooks.Merge?, NoError>, queue: Queue) -> Signal<Update, NoError> {
+    static func joined(_ updates: Signal<Update, NoError>, _ rows: Signal<ChatAssistantHooks.Merge?, NoError>, queue: Queue, withTags: Bool = false) -> Signal<Update, NoError> {
         return Signal { subscriber in
             var merge: ChatAssistantHooks.Merge?
             var isReady = false
@@ -49,7 +49,7 @@ enum ChatAssistantRows {
             var last: Update?
             func send(_ update: Update) {
                 last = update
-                guard let merge, update.2.tag == nil, case let .HistoryView(view, type, position, data) = update.0 else { return subscriber.putNext(update) }
+                guard let merge, withTags || update.2.tag == nil, case let .HistoryView(view, type, position, data) = update.0 else { return subscriber.putNext(update) }
                 subscriber.putNext((.HistoryView(view: merge(view, update.3.threadId), type: type, scrollPosition: position, initialData: data), update.1, update.2, update.3, update.4))
             }
             let disposables = DisposableSet()

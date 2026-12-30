@@ -163,10 +163,10 @@ public enum DownloadsLoomLibrary {
             preconditionFailure("Downloads require FetchManagerImpl")
         }
         let active = fetchManager.entriesSummary |> mapToSignal(context.engine.activeDownloadMessages)
-        return combineLatest(queue: .mainQueue(), searchValue, active, recent, HiddenChatsContext.context(for: context.account).visibility) |> map { search, active, recent, visibility in
+        return combineLatest(queue: .mainQueue(), searchValue, active, recent, HiddenChatsContext.context(for: context.account).visibility, HiddenChatsContext.context(for: context.account).locked.closed) |> map { search, active, recent, visibility, closed in // ASSISTANT-HOOK
             let query = search.lowercased()
             func item(_ message: Message, active: Bool) -> Item? {
-                guard visibility.isVisible(message), let file = message.file else { return nil }
+                guard visibility.isVisible(message), !LockedChats.holds(message, closed), let file = message.file else { return nil } // ASSISTANT-HOOK
                 if let name = file.fileName, !name.lowercased().hasPrefix(query) { return nil }
                 return Item(message: message, file: file, active: active)
             }

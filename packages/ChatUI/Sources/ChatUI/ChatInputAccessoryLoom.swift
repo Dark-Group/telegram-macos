@@ -641,7 +641,7 @@ enum ChatInputAccessoryResolver {
                     }
                 }
             }
-            result.model = AppActions.perform(.chatInputMakeForwardPanelModel, context, (state.interfaceState.forwardMessages, lockHideSender ? false : state.interfaceState.hideSendersName)) ?? ChatAccessoryModel(context: context)
+            result.model = AppActions.perform(.chatInputMakeForwardPanelModel, context, (ChatLockedMessages.forwarded(context, state.interfaceState.forwardMessages), lockHideSender ? false : state.interfaceState.hideSendersName)) ?? ChatAccessoryModel(context: context) // ASSISTANT-HOOK
 
             let anotherAction = { [weak chatInteraction] in
                 guard let context = chatInteraction?.interactionContext else {
@@ -730,7 +730,8 @@ enum ChatInputAccessoryResolver {
 
             result.dismiss = dismissals.forward
         } else if selectedPanel?.kind == .reply, let replyMessageId = state.interfaceState.replyMessageId {
-            result.model = ReplyModel(message: nil, replyMessageId: replyMessageId.messageId, context: chatInteraction.interactionContext, replyMessage: state.interfaceState.replyMessage, quote: replyMessageId.quote, innerSubject: replyMessageId.innerSubject, dismissReply: dismissals.reply, forceClassic: true)
+            let reply = ChatLockedMessages.reply(context, replyMessageId, state.interfaceState.replyMessage) // ASSISTANT-HOOK
+            result.model = ReplyModel(message: nil, replyMessageId: replyMessageId.messageId, context: chatInteraction.interactionContext, replyMessage: reply.message, quote: reply.quote, innerSubject: replyMessageId.innerSubject, dismissReply: dismissals.reply, forceClassic: true) // ASSISTANT-HOOK
             result.dismiss = dismissals.reply
 
             result.tap = { [weak chatInteraction] in
@@ -827,6 +828,7 @@ final class ChatInputAccessoryProvider {
     let host: ChatInputAccessoryLoomHost
     private var panelStack = ChatInputAccessoryPanelStack<ChatInputAccessoryPanelKey>()
     private var publication: Publication?
+    private let lockedChats = MetaDisposable() // ASSISTANT-HOOK
     private var fading: ChatAccessoryModel?
     private var fadingGeneration = 0
     private var chatTheme: TelegramPresentationTheme?
@@ -862,6 +864,10 @@ final class ChatInputAccessoryProvider {
         self.dismissals = ChatInputAccessoryDismissals.make(chatInteraction)
     }
 
+    deinit { // ASSISTANT-HOOK
+        lockedChats.dispose()
+    }
+
     func attach(to document: ChatInputDocumentHost) {
         guard !screen.isAttached else { return }
         screen.view.removeFromSuperview()
@@ -886,6 +892,7 @@ final class ChatInputAccessoryProvider {
         let resolution = ChatInputAccessoryResolver.resolve(key: key, state: state, context: context, chatInteraction: chatInteraction, dismissals: dismissals, presentation: { state })
         resolution.model?.backgroundColor = .clear
         let guarded = ChatInputAccessoryResolver.guarded(key: key, state: state, menu: resolution.menu, dismiss: resolution.dismiss, current: { [weak chatInteraction] in chatInteraction?.presentation })
+        lockedChats.set((ChatLockedMessages.changes(context, state) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] in self?.update(with: state, context: context, animated: false) })) // ASSISTANT-HOOK
         let publication = Publication(model: resolution.model, tap: resolution.tap, dismiss: guarded.dismiss, menu: guarded.menu, editLoading: resolution.editLoading)
         self.publication = publication
         if let model = publication.model {

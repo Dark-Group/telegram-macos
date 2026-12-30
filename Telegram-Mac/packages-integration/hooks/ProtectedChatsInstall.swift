@@ -46,7 +46,6 @@ final class ProtectedChatsDoor {
 
     private var store: ProtectedChatsStore?
     private var session = ProtectedSession(limit: 0)
-    private let isOpen = ValuePromise(false, ignoreRepeated: true)
     private let unread = Atomic<(account: PeerId, count: Int)?>(value: nil)
     private let disposables = DisposableSet()
     private var check: PasscodeCheck?
@@ -181,15 +180,15 @@ final class ProtectedChatsDoor {
             self.check = nil
             check?.cancel()
         }
-        let showedLockedChats = session.showsLockedChats
+        let showedLockedChats = session.showsLockedChats, wasOpen = session.isOpen
         session.close()
         hasEntered = false
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
         timer?.invalidate()
         timer = nil
-        isOpen.set(false)
-        closeLockedChats(overlays: showedLockedChats)
+        LockedChats.isOpen = false
+        closeLockedChats(dropsWaiting: showedLockedChats, overlays: wasOpen)
     }
 
     private func main(_ context: any AccountContextProtocol) -> AccountContext? {
@@ -215,7 +214,7 @@ final class ProtectedChatsDoor {
 
     private func begin() {
         session.open(at: Self.now())
-        isOpen.set(true)
+        LockedChats.isOpen = true
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: Self.input) { [weak self] event in
             guard let self, self.session.isOpen else { return event }
@@ -408,7 +407,7 @@ final class ProtectedChatsDoor {
     private func state(_ context: any AccountContextProtocol) -> Signal<ProtectedChatsState, NoError> {
         guard let store else { return .never() }
         let account = context.account
-        return combineLatest(store.settings, isOpen.get(), context.sharedContext.accountManager.accessChallengeData()) |> mapToSignal { settings, isOpen, challenge in
+        return combineLatest(store.settings, LockedChats.opened, context.sharedContext.accountManager.accessChallengeData()) |> mapToSignal { settings, isOpen, challenge in
             let hidden = settings.chats(of: account.peerId.toInt64()).map { PeerId($0) }
             let locked = settings.locked(of: account.peerId.toInt64()).map { PeerId($0) }
             let names: Signal<[PeerId: String]?, NoError> = !isOpen ? .single(nil) : account.postbox.transaction { transaction in
@@ -463,6 +462,10 @@ extension ProtectedChatsDoor {
         return activeModalControllers(for: context.window).compactMap { $0 as? ModalController }.filter { modal in
             owner(modal.controller.controller).map { locked($0.context.account).current.contains($0.chat) } ?? false
         }
+    }
+
+    private static func archiveOverlays(_ context: AccountContext) -> [LoomModalController] {
+        return activeModalControllers(for: context.window).compactMap { $0 as? LoomModalController }.filter { $0.screen.screenId.map(AssistantLoomScreens.showsOneMessage) ?? false }
     }
 
     private static func contexts() -> [AccountContext] {
@@ -578,7 +581,7 @@ extension ProtectedChatsDoor {
 
     private func lockedChatsChanged(hasNew: Bool) {
         if !isUsable {
-            closeLockedChats(overlays: hasNew)
+            closeLockedChats(dropsWaiting: hasNew, overlays: hasNew)
         } else if isShown {
             session.showLockedChat()
         }
@@ -589,27 +592,33 @@ extension ProtectedChatsDoor {
         }
     }
 
-    private func closeLockedChats(overlays: Bool) {
+    private func closeLockedChats(dropsWaiting: Bool, overlays: Bool) {
         var chats = Set<PeerId>()
         for context in Self.contexts() {
             let locked = Self.locked(context.account).current
             guard !locked.isEmpty else { continue }
             chats.formUnion(locked)
             let navigation = context.bindings.rootNavigation()
-            if overlays { Self.navigations(context).forEach { $0.dropWaitingPush() } }
+            if dropsWaiting { Self.navigations(context).forEach { $0.dropWaitingPush() } }
             Self.lockedPreviews(context).forEach { $0.close() }
+            if overlays { Self.archiveOverlays(context).forEach { $0.close() } }
             for list in Self.navigations(context).dropFirst() {
                 if let found = Self.firstLocked(list) { list.to(index: found.index - 1) }
             }
             if let found = Self.firstLocked(navigation) { close(found.controller, found.owner.chat, at: found.index, navigation, context) }
         }
-        guard overlays else { return }
+        guard overlays, !chats.isEmpty else { return }
         closeInstantView()
-        if viewer?.chatLocation.map({ chats.contains($0.peerId) }) ?? true { closeGalleryViewer(false) }
-        if pipVideoChat.map(chats.contains) ?? true { closePipVideo() }
+        let mayShow = { (shown: Set<PeerId>) in shown.isEmpty || !shown.isDisjoint(with: chats) }
+        if let viewer, mayShow(viewer.shownChats) { closeGalleryViewer(false) }
+        if mayShow(pipVideoChats) { closePipVideo() }
         if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible { QLPreviewPanel.shared().close() }
-        guard let player = appDelegate?.sharedApplicationContextValue?.sharedContext, let song = player.getAudioPlayer()?.currentSong, case let .song(message) = song.entry, chats.contains(message.id.peerId) else { return }
-        player.endInlinePlayer(animated: false)
+        guard let player = appDelegate?.sharedApplicationContextValue?.sharedContext, let audio = player.getAudioPlayer() else { return }
+        switch audio.currentSong?.entry {
+        case let .song(message) where !LockedChats.holds(message, chats): return
+        case .savedMusic: return
+        default: player.endInlinePlayer(animated: false)
+        }
     }
 
     private func close(_ controller: ViewController, _ chat: PeerId, at index: Int, _ navigation: MajorNavigationController, _ context: AccountContext) {
@@ -670,7 +679,12 @@ extension ProtectedChatsDoor {
             case "p": appDelegate?.enumerateExternalChatContexts { $0.bindings.rootNavigation().push(ChatController(context: $0, chatLocation: .peer(OfflineAccountSeed.friendId))) }
             case "1": self.change(context, .minutes(1))
             case "2": self.change(context, .minutes(15))
-            case "r": NSLog("Protected test: %@", LockedRowsCheck.run(context))
+            case "r":
+                NSLog("Protected test: %@", LockedRowsCheck.run(context))
+                NSLog("Protected test: %@", LockedRowsCheck.search(context))
+            case "q": Self.addQuotes(context.account)
+            case "c": AssistantLoomScreens.openCalendar(context)
+            case "v": LoomScreens.open(AssistantLoomScreens.archive, context: context, state: ["chat": .string("")], presentation: .push)
             case "n": Self.notifications(context.account).forEach { NSLog("Protected test: notification %@", $0) }
             case "m": Self.addGroups(context.account)
             case "a": _ = updatePasscodeSettings(context.sharedContext.accountManager, { $0.withUpdatedTimeout(nil) }).start()
@@ -717,6 +731,22 @@ extension ProtectedChatsDoor {
             for group in [PeerGroupId.root, Namespaces.PeerGroup.archive] {
                 for hole in transaction.allChatListHoles(groupId: group) { transaction.replaceChatListHole(groupId: group, index: hole.index, hole: nil) }
             }
+        }.start()
+    }
+
+    private static func addQuotes(_ account: Account) {
+        let time = Int32(Date().timeIntervalSince1970), source = OfflineAccountSeed.friendId, chat = LockedRowsCheck.chats[0].id
+        let part = EngineMessageReplyQuote(text: "quoted by hand", offset: 0, entities: [], media: nil)
+        let replies = [
+            ReplyMessageAttribute(messageId: MessageId(peerId: source, namespace: Namespaces.Message.Cloud, id: 1), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil),
+            ReplyMessageAttribute(messageId: MessageId(peerId: source, namespace: Namespaces.Message.Cloud, id: 1), threadMessageId: nil, quote: part, isQuote: true, innerSubject: nil),
+            QuotedReplyMessageAttribute(peerId: source, authorName: nil, quote: part, isQuote: true),
+        ] as [MessageAttribute]
+        _ = account.postbox.transaction { transaction in
+            transaction.addMessages(replies.enumerated().map { index, reply in
+                StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: 10 + Int32(index)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: time + Int32(index), flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: chat, text: "answer \(index)", attributes: [reply], media: [])
+            }, location: .UpperHistoryBlock)
+            transaction.removeHole(peerId: chat, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
         }.start()
     }
 

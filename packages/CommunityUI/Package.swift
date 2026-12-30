@@ -11,6 +11,7 @@ let package = Package(
     dependencies: [
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "FilePanelHooks", path: "../FilePanelHooks"),
+        .package(name: "HiddenChatHooks", path: "../HiddenChatHooks"),
         .package(name: "PeerAvatarHooks", path: "../PeerAvatarHooks"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
@@ -26,6 +27,7 @@ let package = Package(
             dependencies: [
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "FilePanelHooks", package: "FilePanelHooks"),
+                .product(name: "HiddenChatHooks", package: "HiddenChatHooks"),
                 .product(name: "PeerAvatarHooks", package: "PeerAvatarHooks"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),

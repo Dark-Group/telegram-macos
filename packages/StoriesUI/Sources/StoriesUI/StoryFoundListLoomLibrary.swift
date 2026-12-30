@@ -2,6 +2,7 @@ import AppKit
 import AppAnalytics
 import FoundationUtils
 import FeatureNavigation
+import HiddenChatHooks
 import InputDataUI
 import Localization
 import LoomCore
@@ -47,11 +48,12 @@ public enum StoryFoundListLoomLibrary {
 
         var ids: [String: StoryId] = [:]
         libraries.implementSource("storySearch.results") { _, _, update in
-            let disposable = (list.state |> deliverOnMainQueue).start(next: { page in
+            let disposable = (combineLatest(list.state, FeatureHiddenChatsHooks.context(for: context.account).closed) |> deliverOnMainQueue).start(next: { page, closed in // ASSISTANT-HOOK
                 var keys: [String: StoryId] = [:]
                 var peers: [PeerId: Peer] = [:]
                 var images: [String: LoomMediaImages.Item] = [:]
                 let items = page.items.compactMap { item -> Value? in
+                    guard !closed.contains(item.id.peerId) else { return nil } // ASSISTANT-HOOK
                     guard let peer = item.peer?._asPeer(), peer.id == item.id.peerId, let reference = PeerReference(peer) else { return nil }
                     let id = key(item.id.peerId, item.id.id)
                     guard keys.updateValue(item.id, forKey: id) == nil else { return nil }

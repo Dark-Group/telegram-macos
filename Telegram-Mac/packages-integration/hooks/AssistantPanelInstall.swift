@@ -121,8 +121,9 @@ extension ArchiveRecorder {
         }, planned: { context in
             self.planned(context.account)
         }, message: { context, chat, message in
-            context.account.postbox.transaction { transaction in
-                transaction.getMessage(MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: message)).map { ($0.text, Date(timeIntervalSince1970: TimeInterval($0.timestamp))) }
+            let found = context.account.postbox.transaction { $0.getMessage(MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: message)) }
+            return combineLatest(found, self.closedChats(context.account)) |> map { found, closed in
+                closed.contains(chat) ? nil : found.map { ($0.text, Date(timeIntervalSince1970: TimeInterval($0.timestamp))) }
             }
         }, counts: {
             combineLatest(self.answered.get(), self.replaced.get()) |> mapToSignal { _ in self.read { try $0.riskCounts() } } |> map { counts in
@@ -141,15 +142,19 @@ extension ArchiveRecorder {
         return .single(()) |> then(.complete() |> delay(seconds, queue: .concurrentDefaultQueue())) |> restart
     }
 
-    private func hiddenChats(_ account: Account) -> Signal<Set<PeerId>, NoError> {
+    func hiddenChats(_ account: Account) -> Signal<Set<PeerId>, NoError> {
         return HiddenChatsContext.context(for: account).visibility |> map { $0.hiddenPeerIds.union($0.privatePeerIds ?? []) } |> distinctUntilChanged
+    }
+
+    private func closedChats(_ account: Account) -> Signal<Set<PeerId>, NoError> {
+        return HiddenChatsContext.context(for: account).locked.closed
     }
 
     private func unanswered(_ account: Account) -> Signal<[AssistantOpenQuestion], NoError> {
         let shown = Promise<[PeerId]>([])
         let changes = shown.get() |> distinctUntilChanged |> mapToSignal { account.postbox.combinedView(keys: [.topChatMessage(peerIds: $0)]) }
         let preferences = replaced.get() |> mapToSignal { _ in self.state() } |> map(\.preferences) |> distinctUntilChanged
-        return combineLatest(Self.ticks(), changes, hiddenChats(account), preferences) |> mapToSignal { _, _, hidden, preferences in
+        return combineLatest(Self.ticks(), changes, hiddenChats(account), closedChats(account), preferences) |> mapToSignal { _, _, hidden, closed, preferences in
             account.postbox.transaction { transaction -> [AssistantOpenQuestion] in
                 let now = Int32(clamping: Int64(Date().timeIntervalSince1970))
                 let chats = transaction.getTopChatListEntries(groupId: .root, count: Self.mostChats).map(\.peerId)
@@ -157,7 +162,7 @@ extension ArchiveRecorder {
                     guard !hidden.contains(chat), !preferences.excludes(account: account.peerId.toInt64(), chat: chat.toInt64()), let peer = transaction.getPeer(chat), AssistantDealReader.isPerson(peer, account: account.peerId) else { return nil }
                     let rules = ArchiveChatRules(transaction.getPeerCachedData(peerId: chat))
                     guard !rules.protectsMessages, !rules.deletesMessages, let found = AssistantDealReader.unanswered(transaction, chat, now: now) else { return nil }
-                    return AssistantOpenQuestion(question: found.question, chat: chat, title: peer.debugDisplayTitle, text: String(found.message.text.prefix(Self.mostLetters)))
+                    return AssistantOpenQuestion(question: found.question, chat: chat, title: peer.debugDisplayTitle, text: closed.contains(chat) ? AssistantLoomScreens.lockedMessage : String(found.message.text.prefix(Self.mostLetters)))
                 }
                 return Array(open.sorted { $0.question.askedAt < $1.question.askedAt }.suffix(Self.mostQuestions))
             }
@@ -168,11 +173,16 @@ extension ArchiveRecorder {
     }
 
     private func reminders(_ account: Account) -> Signal<[AssistantReminderRow], NoError> {
-        return combineLatest(Self.ticks(), reminded.get(), replaced.get(), hiddenChats(account)) |> mapToSignal { _, _, _, hidden -> Signal<[AssistantReminderRow], NoError> in
+        return combineLatest(Self.ticks(), reminded.get(), replaced.get(), hiddenChats(account), closedChats(account)) |> mapToSignal { _, _, _, hidden, closed -> Signal<[AssistantReminderRow], NoError> in
             self.read { try $0.reminders(account: account.peerId.toInt64()) } |> mapToSignal { reminders in
                 account.postbox.transaction { transaction in
                     (reminders ?? []).filter { !hidden.contains(PeerId($0.message.chat)) }.map { reminder in
                         let chat = PeerId(reminder.message.chat)
+                        if closed.contains(chat) {
+                            var covered = reminder
+                            covered.note = ""
+                            return AssistantReminderRow(reminder: covered, title: transaction.getPeer(chat)?.debugDisplayTitle ?? "", text: AssistantLoomScreens.lockedMessage)
+                        }
                         let rules = ArchiveChatRules(transaction.getPeerCachedData(peerId: chat))
                         let message = rules.protectsMessages || rules.deletesMessages ? nil : transaction.getMessage(MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: reminder.message.message))
                         let text = message.flatMap { $0.isCopyProtected() || $0.isSelfExpiring ? nil : String($0.text.prefix(Self.mostLetters)) } ?? ""
@@ -364,7 +374,7 @@ extension ArchiveRecorder {
 
     private func planned(_ account: Account) -> Signal<[AssistantPlanned], NoError> {
         let remembered = read { try $0.plannedChats(account: account.peerId.toInt64()) } |> map { ($0 ?? []).map { PeerId($0) } }
-        let messages = combineLatest(Self.ticks(Self.plannedRefreshTime) |> mapToSignal { remembered }, hiddenChats(account)) |> mapToSignal { remembered, hidden in
+        let messages = combineLatest(Self.ticks(Self.plannedRefreshTime) |> mapToSignal { remembered }, hiddenChats(account), closedChats(account)) |> mapToSignal { remembered, hidden, closed in
             account.postbox.transaction { transaction -> [AssistantPlanned] in
                 let listed = [.root, Namespaces.PeerGroup.archive].flatMap { transaction.getTopChatListEntries(groupId: $0, count: Self.mostChats).map(\.peerId) }
                 let chats = [account.peerId] + remembered + listed
@@ -378,7 +388,7 @@ extension ArchiveRecorder {
                     }
                     let title = found.isEmpty ? "" : transaction.getPeer(chat)?.debugDisplayTitle ?? ""
                     return found.map { message in
-                        let text = message.text.isEmpty ? AssistantLoomScreens.mediaTitle : String(message.text.prefix(Self.mostLetters))
+                        let text = closed.contains(chat) ? AssistantLoomScreens.lockedMessage : message.text.isEmpty ? AssistantLoomScreens.mediaTitle : String(message.text.prefix(Self.mostLetters))
                         return AssistantPlanned(kind: .message, id: Int64(message.stableId), chat: chat, title: title, text: text, at: Date(timeIntervalSince1970: TimeInterval(message.timestamp)), isRefused: message.flags.contains(.Failed))
                     }
                 }
@@ -406,7 +416,7 @@ extension ArchiveRecorder {
             let isPerson = AssistantDealReader.isPerson(peer, account: context.peerId)
             return (isAllowed, isPerson, isPerson ? AssistantDealReader.stored(transaction, chat) : [])
         }
-        let isChecked = rules(context.account, [chat]) |> mapToSignal { _ in self.isChecked(context.account, chat) }
+        let isChecked = combineLatest(rules(context.account, [chat]) |> mapToSignal { _ in self.isChecked(context.account, chat) }, closedChats(context.account)) |> map { $0 && !$1.contains(chat) }
         let question = combineLatest(found, events, state(), isChecked) |> inOrder(on: Queue(name: "AssistantSchedule", qos: .userInitiated)) |> map { found, events, state, isChecked -> (Bool, SendingCheck.Question?) in
             guard found.isPerson, isChecked else { return (found.isAllowed, nil) }
             let check = SendingCheck(AssistantDealReader(content: \.archivedContent).messages(stored: found.stored, events: events ?? []))

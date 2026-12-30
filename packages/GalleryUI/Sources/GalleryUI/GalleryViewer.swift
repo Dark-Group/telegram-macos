@@ -918,8 +918,9 @@ public class GalleryViewer: NSResponder {
             }
             return mappedAlone |> deliverOnMainQueue
         case .history:
-            return historyViewSignal |> mapToSignal { view, _, _ -> Signal<GalleryHistoryUpdate, NoError> in
-                let rawEntries = messageEntries(view.entries, includeHoles: false, translate: translate, contentConfig: context.contentConfig)
+            return combineLatest(historyViewSignal, GalleryHooks.shared.mayShow(context)) |> mapToSignal { history, mayShow -> Signal<GalleryHistoryUpdate, NoError> in // ASSISTANT-HOOK
+                let view = history.0 // ASSISTANT-HOOK
+                let rawEntries = messageEntries(view.entries.filter { mayShow($0.message) }, includeHoles: false, translate: translate, contentConfig: context.contentConfig) // ASSISTANT-HOOK
                 let filtered = rawEntries.filter { entry -> Bool in
                     switch entry {
                     case let .MessageEntry(message, _, _, _, _, _, _):
@@ -963,8 +964,8 @@ public class GalleryViewer: NSResponder {
             }
         case .recentDownloaded:
             let recentSignal = recentDownloadItems(postbox: context.account.postbox)
-            return recentSignal |> mapToSignal { downloaded -> Signal<GalleryHistoryUpdate, NoError> in
-                let messages: [MessageHistoryEntry] = downloaded.map {
+            return combineLatest(recentSignal, GalleryHooks.shared.mayShow(context)) |> mapToSignal { downloaded, mayShow -> Signal<GalleryHistoryUpdate, NoError> in // ASSISTANT-HOOK
+                let messages: [MessageHistoryEntry] = downloaded.filter { mayShow($0.message) }.map { // ASSISTANT-HOOK
                     MessageHistoryEntry(message: $0.message, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
                 }
                 let rawEntries = messageEntries(messages, includeHoles: false, contentConfig: context.contentConfig)
@@ -1980,6 +1981,12 @@ public class GalleryViewer: NSResponder {
 }
 
 
+extension GalleryViewer { // ASSISTANT-HOOK
+    public var shownChats: Set<PeerId> {
+        return Set([chatLocation?.peerId, pager.selectedItem?.entry.message?.id.peerId].compactMap { $0 })
+    }
+}
+
 public func closeGalleryViewer(_ animated: Bool) {
     viewer?.close(animated)
 }
@@ -1989,6 +1996,7 @@ public func showChatGallery(context: any AccountContextProtocol, message:Message
 }
 
 public func showChatGallery(context: any AccountContextProtocol, message:Message, _ delegate:InteractionContentViewProtocol? = nil, _ contentInteractions:(any GalleryContentInteractions)? = nil, type: GalleryAppearType = .history, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, contextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), cachedPeerData: CachedPeerData? = nil, analyticsContext: AnalyticsContext?) {
+    if GalleryHooks.shared.holds(context, message.id.peerId, { showChatGallery(context: context, message: message, delegate, contentInteractions, type: type, reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, contextHolder: contextHolder, cachedPeerData: cachedPeerData, analyticsContext: analyticsContext) }) { return } // ASSISTANT-HOOK
     if let file = (message.anyMedia ?? message.effectiveMedia.first) as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
         QuickLookPreview.current.show(context: context, with: file, stableId: message.chatStableId, delegate)
         return
@@ -2028,6 +2036,7 @@ public func showInstantViewGallery(context: any AccountContextProtocol, medias:[
 }
 
 public func showGalleryMedia(context: any AccountContextProtocol, medias:[Media], parent: Message, firstIndex: Int, firstStableId:AnyHashable? = nil, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions:(any GalleryContentInteractions)? = nil, onViewingEnd: ((Int32) -> Void)? = nil) {
+    if GalleryHooks.shared.holds(context, parent.id.peerId, { showGalleryMedia(context: context, medias: medias, parent: parent, firstIndex: firstIndex, firstStableId: firstStableId, delegate, contentInteractions, onViewingEnd: onViewingEnd) }) { return } // ASSISTANT-HOOK
     if medias.indices.contains(firstIndex), let file = medias[firstIndex] as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
         QuickLookPreview.current.show(context: context, with: file, stableId: parent.chatStableId, delegate)
         return

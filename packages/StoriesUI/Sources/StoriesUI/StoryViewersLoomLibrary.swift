@@ -124,6 +124,7 @@ public enum StoryViewersLoomLibrary {
         private var lastPage: EngineStoryViewListContext.State?
         private var previewKeys: Set<String> = []
         private var refreshedPeers: Set<PeerId> = []
+        private var closedChats: Set<PeerId> = [] // ASSISTANT-HOOK
 
         init(context: any AccountContextProtocol, isChannel: Bool, story: EngineStoryItem, presentation: TelegramPresentationTheme) {
             self.context = context
@@ -158,9 +159,10 @@ public enum StoryViewersLoomLibrary {
                     self.lastPage = state
                     return state
                 }
-                let visibility = FeatureHiddenChatsHooks.context(for: self.context.account).visibility
-                let updates = combineLatest(pages, visibility) |> mapToSignal { [weak self] state, visibility -> Signal<Value, NoError> in
+                let hiddenChats = FeatureHiddenChatsHooks.context(for: self.context.account) // ASSISTANT-HOOK
+                let updates = combineLatest(pages, hiddenChats.visibility, hiddenChats.closed) |> mapToSignal { [weak self] state, visibility, closed -> Signal<Value, NoError> in // ASSISTANT-HOOK
                     guard let self, let state else { return .single(.null) }
+                    self.closedChats = closed // ASSISTANT-HOOK
                     let visible = state.items.filter { visibility.allowsActivity(from: $0.peer.id) }
                     if visible.isEmpty {
                         return .single(self.records([], state: state, views: nil))
@@ -221,7 +223,7 @@ public enum StoryViewersLoomLibrary {
                 guard rows.updateValue(item, forKey: id) == nil else { continue }
                 let view = views?.views[menuKey(peer.id)] as? PeerView
                 let cached = view?.cachedData as? CachedUserData
-                if let thumbnail = thumbnail(item, peer: peer) { images[id] = thumbnail }
+                if !closedChats.contains(peer.id), let thumbnail = thumbnail(item, peer: peer) { images[id] = thumbnail } // ASSISTANT-HOOK
                 let markSize = StoriesHooks.shared.premiumStatusControlSize(peer, false, false)
                 let ring = item.storyStats.map { "storyViewers:ring:\(id):\($0.totalCount):\($0.unseenCount):\($0.hasUnseenCloseFriends):\($0.hasLiveItems)" }
                 let reaction: Value

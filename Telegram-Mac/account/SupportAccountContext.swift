@@ -93,7 +93,7 @@ final class SupportAccountContext {
             external.navigation.window?.makeKeyAndOrderFront(nil)
             return
         }
-        
+        if LockedChats.holds(parent, peerId, false, { [weak self] in self?.openAuthorizedChat(peerId: peerId, parent: parent) }) { return } // ASSISTANT-HOOK
         
         let window: Window
         

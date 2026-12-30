@@ -48,6 +48,7 @@
   "ColorPalette -> IdentifiedEquatable": "ColorPalette's, InputViewTheme's, PaletteAccentColor's and PeerNameColors' == come from ValueEquatable so ColorPalette declares no operators; both are SharedCore members",
   "CommunityUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "CommunityUI -> FilePanelHooks": "Calls the app's file panels or uses their supported file extensions.",
+  "CommunityUI -> HiddenChatHooks": "Covers the last message of a locked chat in the window and the list of a community.",
   "CommunityUI -> PeerAvatarHooks": "Uses the shared peer avatar source or its image names.",
   "ComposeUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "ComposeUI -> FilePanelHooks": "Calls the app's file panels or uses their supported file extensions.",

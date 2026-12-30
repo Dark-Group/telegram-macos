@@ -106,6 +106,13 @@ Accepted by the user on 2026-12-30 with the plan for protected chats (P1, part A
 | K39 | Notifications of a locked chat: "Messenger", "You have a new message", no name, photo or answer field, also for reactions, stories and answers in "Replies", also while the chats are open. A click on one from a topic opens the chat, not the topic, because its name is no longer stored with the notification |
 | K40 | Taking the lock off and going from "out of the list" to "locked" need the full check, also while the chats are open. Locking, and going from "locked" to "out of the list", need none |
 | K41 | A community itself can't be locked, only the chats in it |
+| K42 | While the protected chats are closed, nothing of a message of a locked chat is shown outside that chat. While they are open everything is as in Telegram, except the row in the list (K35) and notifications (K39) |
+| K43 | In lists of messages from many chats (search, hashtags, downloads, music) the messages of closed chats are missing, without a sign that something was left out. The chat itself is found by its name |
+| K44 | Where a single message stands for a chat (a quote in another chat, the panel for a reply or an unsent forward, a community, the personal channel in a profile) the name of the chat stays and the text is replaced by the signs of a spoiler |
+| K45 | "Unanswered", reminders and the calendar keep their row with name and time and say "Message in a locked chat". The user's own note of a reminder is covered as well: it often repeats the message |
+| K46 | An answer in "Replies" belongs to the chat it was written in: it is covered in the row of "Replies" and missing in that chat while its source is closed |
+| K47 | A message can be scheduled for a locked chat without the check. It is then not compared with the cards and sums of that chat, because the question would show them |
+| K48 | Stories of a locked person open only after the same check, from every way in: the bar above the list, the ring of a photo, a link, a notification, a profile, a story found by its hashtag. They are not marked as seen before the check, are left out when somebody swipes from person to person, and the viewer closes with the chats. Chosen by the user on 2026-12-31 |
 
 Proposed with the plan and shown to the user, who can still change them:
 
@@ -551,3 +558,25 @@ Known limits:
 - A chat that is locked while the protected chats are open stays open until they close.
 - A long video or a long voice recording in a locked chat counts as "no input": the chat closes when the time is over, as in part A.
 - The name of a locked chat stands on the page, in the title of its separate window and in the list. Whoever must not see it needs the level "out of the list".
+
+## No way around, for people (P1, part C), 2026-12-31
+
+| Decision | Why |
+|---|---|
+| The door tells `LockedChats` whether the protected chats are open. `closed` gives the chats whose messages may not be seen now, and changes at once when the chats open or close | One answer for every place. Results on the screen go away by themselves, nobody has to look for them on closing |
+| A list waits for the first answer of `closed`. A single question (`isClosed`) says yes until the locked chats are known | No order of start-up can show a message by accident |
+| Quotes are covered in the history of the other chat, before a row is made. The message and the quoted part are replaced, and the version of the message changes | The text reaches neither the row nor VoiceOver, and the row is drawn again when the chats close |
+| One gate in front of the three functions that open stories. The viewer itself watches whose story it shows | Six places open stories, all of them through these functions |
+| The photo and video viewer asks by itself, in the one function that opens it for a message, and filters what it can page to | Search, downloads and hashtags open it from different places. Found by the review: from a photo of an open chat among the downloads, the arrow keys led to the photos of a closed one |
+| When the check ends and there are locked chats, viewer, small video window and player close if they show one or don't say what they show. Instant View and Quick Look always close. Before, only after a locked chat had been opened | With the search open, a photo or a voice message of a locked chat can be opened without opening the chat |
+| A photo, "before and after" and the question before sending close with the chats; the archive window stays and loads again. The page of a new reminder stays too, without the time that was named in the message | They show one message or a sum from it. The window shows other chats too, and a half-written note must not be lost |
+
+Known limits:
+- Left for part D: agents and Telegram's AI assistant, Siri and Shortcuts, pictures of the screen for an agent, plugins, the export of chats, the media list in the storage settings, News.
+- Found in part C and not covered: the text on a gift in the user's own profile, the small picture of paid media in the list of Stars purchases (the large one asks), the titles of the topics of a locked forum in the quick switcher and when forwarding, the comment of a wallet transfer, a quote from a locked chat in the list of polls of a profile and in the log of the admins of a group (likely, not tried).
+- The list of recent calls shows calls with a locked person: name, time and length, as the plan has it.
+- A quote of the user's own message from a private chat carries no sign of the chat it comes from. If Telegram doesn't say where a quote is from, it stays readable. A quote of a message of a locked person is covered also when it comes from another chat.
+- Forwarded copies and Saved Messages stay readable on purpose, also a story that somebody shared in another chat: its picture is seen there, opening it asks.
+- If the check ends while the story next to the shown one belongs to a locked person, the viewer closes too.
+- Within five seconds after the time is over the chats may still be open: the clock looks every five seconds, as in part A. A click on a chat asks at once.
+- Input in the search or the viewer doesn't count as use (K38): results of locked chats go away when the time is over, also while somebody scrolls through them.
