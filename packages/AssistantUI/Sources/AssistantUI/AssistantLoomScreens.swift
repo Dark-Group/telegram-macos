@@ -56,6 +56,7 @@ public enum AssistantLoomScreens {
             return LoomScreenConfiguration(libraries: AssistantArchiveLoomLibrary.make(context: context, hooks: hooks))
         }
         ProtectedChatsScreen.register()
+        LockedChatPage.register()
         LoomScreenRegistry.register("assistant.settings", bundle: .module) { context, _ in
             AssistantUIHooks.shared.map { AssistantArchiveLoomLibrary.make(context: context, hooks: $0) }
         }

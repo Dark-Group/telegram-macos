@@ -175,7 +175,7 @@ component ChatPreviewMessage(chat, active, lines) {
     ZStack(alignment: .topLeading) {
         if count(chat.text) > 0 {
             Text(spans: chat.text).font(size: 13).smoothFonts(smoothText).color(active ? "listSelectionGray" : "secondary")
-                .firstLineIndent(indent).lineLimit(lines)
+                .firstLineIndent(indent).lineLimit(lines).disabled(chat.covered == true)
         }
         if indent > 0 {
             HStack(spacing: 2, alignment: .top) {

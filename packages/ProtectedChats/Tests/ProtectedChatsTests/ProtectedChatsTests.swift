@@ -67,6 +67,60 @@ final class ProtectedChatsTests: XCTestCase {
         XCTAssertEqual(settings.accountIds, [2])
     }
 
+    func testAChatHasOneLevelAtATime() {
+        var settings = ProtectedChatsSettings()
+        settings.set([5, 6], of: 1)
+        settings.setLocked([6, 7, 7], of: 1)
+        XCTAssertEqual(settings.chats(of: 1), [5])
+        XCTAssertEqual(settings.locked(of: 1), [6, 7])
+        settings.set([5, 7], of: 1)
+        XCTAssertEqual(settings.chats(of: 1), [5, 7])
+        XCTAssertEqual(settings.locked(of: 1), [6])
+        settings.setLocked([5], of: 2)
+        XCTAssertEqual(settings.chats(of: 1), [5, 7])
+        XCTAssertEqual(settings.count, 2)
+        XCTAssertEqual(settings.lockedCount, 2)
+        settings.removeAll()
+        XCTAssertEqual(settings, ProtectedChatsSettings())
+    }
+
+    func testSettingsOfAnOlderBuildAndWhatItDoesWithLockedChats() throws {
+        struct OlderBuild: Codable {
+            struct Account: Codable {
+                var u: Int64
+                var c: [Int64]
+            }
+            var o: Int32
+            var m: Int32
+            var a: [Account]
+        }
+        let old = try JSONDecoder().decode(ProtectedChatsSettings.self, from: Data(#"{"o":1,"m":1,"a":[{"u":3,"c":[4]}]}"#.utf8))
+        XCTAssertEqual(old.chats(of: 3), [4])
+        XCTAssertEqual(old.lockedCount, 0)
+        var settings = old
+        settings.setLocked([8], of: 3)
+        let read = try JSONDecoder().decode(OlderBuild.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(read.a.first?.c, [4])
+        let written = try JSONDecoder().decode(ProtectedChatsSettings.self, from: JSONEncoder().encode(read))
+        XCTAssertEqual(written, old)
+    }
+
+    func testWhatKeepsAnOpenSession() {
+        var session = session()
+        XCTAssertFalse(session.isNeeded(insideSpace: false, onSettingsPage: false))
+        XCTAssertTrue(session.isNeeded(insideSpace: true, onSettingsPage: false))
+        XCTAssertTrue(session.isNeeded(insideSpace: false, onSettingsPage: true))
+        session.showLockedChat()
+        XCTAssertTrue(session.isNeeded(insideSpace: false, onSettingsPage: false))
+        XCTAssertTrue(session.isOver(at: 1_300))
+        session.close()
+        XCTAssertFalse(session.isNeeded(insideSpace: true, onSettingsPage: true))
+        session.showLockedChat()
+        XCTAssertFalse(session.showsLockedChats)
+        session.open(at: 2_000)
+        XCTAssertFalse(session.isNeeded(insideSpace: false, onSettingsPage: false))
+    }
+
     func testOnlyKnownTimes() {
         var settings = ProtectedChatsSettings()
         XCTAssertEqual(settings.minutes, 5)
@@ -80,6 +134,8 @@ final class ProtectedChatsTests: XCTestCase {
         settings.isOn = true
         settings.setMinutes(15)
         settings.set([.max, -9, 1 << 40], of: .max)
+        settings.setLocked([.min, 12], of: .max)
+        settings.setLocked([3], of: 4)
         XCTAssertEqual(try JSONDecoder().decode(ProtectedChatsSettings.self, from: JSONEncoder().encode(settings)), settings)
         let strange = try JSONDecoder().decode(ProtectedChatsSettings.self, from: Data(#"{"o":7,"m":600}"#.utf8))
         XCTAssertEqual(strange, ProtectedChatsSettings())

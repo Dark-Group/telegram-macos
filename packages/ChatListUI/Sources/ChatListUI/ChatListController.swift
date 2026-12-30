@@ -1074,12 +1074,15 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
             } else {
                 updates = .single(nil)
             }
-            let signal = combineLatest(archiveState, updates, chatListViewForLocation(chatListLocation: mode.location, location: data.request, filter: filtersHiddenChats ? visibility.apply(to: baseFilter) : baseFilter, account: context.account))
-            return  signal |> map { archiveState, updates, view in
+            let locked: Signal<Set<PeerId>, NoError> // ASSISTANT-HOOK
+            if case .chatList = mode.location { locked = hiddenChats.locked.value } else { locked = .single([]) } // ASSISTANT-HOOK
+            let signal = combineLatest(archiveState, updates, locked, chatListViewForLocation(chatListLocation: mode.location, location: data.request, filter: filtersHiddenChats ? visibility.apply(to: baseFilter) : baseFilter, account: context.account))
+            return  signal |> map { archiveState, updates, locked, view in // ASSISTANT-HOOK
                 var view = view
                 if filtersHiddenChats {
                     view.list = visibility.apply(to: view.list, archive: archiveState)
                 }
+                view.list = LockedChats.cover(view.list, locked) // ASSISTANT-HOOK
                 return (view, data, false, updates)
             }
         }
@@ -1199,7 +1202,8 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
                 case let .chatList(peerId):
                     space = .init(peerId: peerId, category: .global)
                 }
-                return .chat(item.0, state.activities.activities[space] ?? [], item.1, filter: filterData.filter, generalStatus: generalStatus, selectedForum: state.selectedForum, appearMode: state.controllerAppear, hideContent: state.appear == .short, folders: rowFolders, communityCategories: update.communityCategories, canPreviewChat: additionalSettings.previewChats, assistantReply: aiAssistant?.unreadPeers.contains(item.0.renderedPeer.peerId) ?? false)
+                let isCovered = LockedChats.isCovered(item.0) // ASSISTANT-HOOK
+                return .chat(item.0, isCovered ? [] : state.activities.activities[space] ?? [], item.1, filter: filterData.filter, generalStatus: generalStatus, selectedForum: state.selectedForum, appearMode: state.controllerAppear, hideContent: state.appear == .short, folders: rowFolders, communityCategories: update.communityCategories, canPreviewChat: additionalSettings.previewChats, assistantReply: !isCovered && aiAssistant?.unreadPeers.contains(item.0.renderedPeer.peerId) ?? false)
             }
             
             if case .filter = filterData.filter, mapped.isEmpty || showsOnlyAgents {} else {
@@ -1605,6 +1609,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem) else {
             return
         }
+        LockedChats.clicked = (item as? ChatListRowItem)?.peerId // ASSISTANT-HOOK
         guard selectionWillChange(row: -1, item: item, byClick: true) else {
             return
         }

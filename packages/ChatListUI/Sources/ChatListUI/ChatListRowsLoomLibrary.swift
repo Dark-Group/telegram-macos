@@ -8,6 +8,7 @@ import TelegramCore
 import SwiftSignalKit
 import DateUtils
 import TelegramContext
+import HiddenChats // ASSISTANT-HOOK
 import Localization
 import PremiumStatusViews
 import TelegramTheme
@@ -766,7 +767,7 @@ enum ChatListLoomRows {
             date = dates?.format(timestamp) ?? DateUtils.string(forMessageListDate: timestamp)
         }
 
-        let closedTopic = thread?.data.isClosed == true
+        let closedTopic = thread?.data.isClosed == true || LockedChats.showsLock(item) // ASSISTANT-HOOK
         let closed = draft == nil && message != nil && closedTopic
         let state = closed ? "" : outgoingState(item: item, message: message, draft: draft, peer: peer, threadData: thread?.data, context: context)
 
@@ -777,12 +778,12 @@ enum ChatListLoomRows {
         let badge = badgeText(item, messages: messages, context: context)
         let label: Value
         if case let .string(titleText) = title {
-            label = .string(badge != "" && badge != " " ? "\(titleText), \(badge)" : titleText)
+            label = .string((badge != "" && badge != " " ? "\(titleText), \(badge)" : titleText) + (LockedChats.showsLock(item) ? ", " + L.assistant.lockedLabel : "")) // ASSISTANT-HOOK
         } else {
             label = .null
         }
         let badgeWidth = legacyBadgeWidth(badge)
-        let miniApp = !isTopic && peer.botInfo?.flags.contains(.hasWebApp) == true && (item.readCounters?.count ?? 0) == 0 && !hasGram && context.layout != .minimisize
+        let miniApp = !LockedChats.isCovered(item) && !isTopic && peer.botInfo?.flags.contains(.hasWebApp) == true && (item.readCounters?.count ?? 0) == 0 && !hasGram && context.layout != .minimisize // ASSISTANT-HOOK
         let miniAppCaption = miniApp ? ChatListMiniAppCaption() : nil
         let miniAppWidth = miniAppCaption?.size.width ?? 0
         let pinned = addition == nil && entry.index.pinningIndex != nil
@@ -843,6 +844,8 @@ enum ChatListLoomRows {
         let text: NSAttributedString
         if topics {
             text = NSAttributedString()
+        } else if LockedChats.isCovered(item) { // ASSISTANT-HOOK
+            text = NSAttributedString(string: LockedChats.coveredText, attributes: [TextInputAttributes.spoiler: true])
         } else if addition != nil, message == nil {
             text = NSAttributedString(string: adText ?? "").previewPrefix(lines: 2).trimmed
         } else {
@@ -1019,6 +1022,7 @@ enum ChatListLoomRows {
             let previewWidth = max(200, width) - 27 - reserved - (inset - 20)
             addTopicPreview(to: &fields, message: message, first: first, remaining: item.topForumTopicItems.dropFirst(), draft: draft, width: previewWidth, context: context)
         }
+        if LockedChats.isCovered(item) { fields["covered"] = .bool(true) } // ASSISTANT-HOOK
         if folderTagTopicWidth > 0 {
             fields["folderTagTopicWidth"] = .double(Double(folderTagTopicWidth))
         }

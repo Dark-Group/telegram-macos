@@ -71,6 +71,12 @@ enum L {
         static var excludeStaysOne: String { Localization.translate(key: "Assistant.Exclude.StaysOne", hash: 0xd842fe97c2c496c6) }
         static func excludeTitleMany(_ p1: String) -> String { Localization.translate(key: "Assistant.Exclude.TitleMany", hash: 0x99368753e333615b, [p1]) }
         static var excludeTitleOne: String { Localization.translate(key: "Assistant.Exclude.TitleOne", hash: 0x997e5a5c120ebc4d) }
+        static var lockedChats: String { Localization.translate(key: "Assistant.Locked.Chats", hash: 0x19bcda782d6668dc) }
+        static var lockedInfo: String { Localization.translate(key: "Assistant.Locked.Info", hash: 0xb502e67eeef0332f) }
+        static var lockedLimits: String { Localization.translate(key: "Assistant.Locked.Limits", hash: 0xec8fe23b6ba8c3f8) }
+        static var lockedOpen: String { Localization.translate(key: "Assistant.Locked.Open", hash: 0x5fc45f59844d7cca) }
+        static var lockedRemove: String { Localization.translate(key: "Assistant.Locked.Remove", hash: 0xf7b1e9bbc9a3fa9a) }
+        static var lockedTitle: String { Localization.translate(key: "Assistant.Locked.Title", hash: 0x568ee5fafa71aa27) }
         static var panelNoReminders: String { Localization.translate(key: "Assistant.Panel.NoReminders", hash: 0xdf8da951327d5433) }
         static var panelNoUnanswered: String { Localization.translate(key: "Assistant.Panel.NoUnanswered", hash: 0x2360a40c72b7be60) }
         static var panelNoWarnings: String { Localization.translate(key: "Assistant.Panel.NoWarnings", hash: 0x19601914bcf640ad) }

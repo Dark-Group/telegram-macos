@@ -65,6 +65,12 @@ enum L {
     }
 
     enum assistant {
+        static var lockedCheckRemove: String { Localization.translate(key: "Assistant.Locked.CheckRemove", hash: 0xff6aacc2425a1daf) }
+        static var lockedCommunity: String { Localization.translate(key: "Assistant.Locked.Community", hash: 0x3627155da49672fe) }
+        static var lockedFirstInfo: String { Localization.translate(key: "Assistant.Locked.FirstInfo", hash: 0xb33ad701d74d134f) }
+        static var lockedFirstOK: String { Localization.translate(key: "Assistant.Locked.FirstOK", hash: 0x2eb0b898dccb2092) }
+        static var lockedFirstTitle: String { Localization.translate(key: "Assistant.Locked.FirstTitle", hash: 0x8b5b51db3b854bb8) }
+        static var lockedTitle: String { Localization.translate(key: "Assistant.Locked.Title", hash: 0x568ee5fafa71aa27) }
         static var protectedCheckLock: String { Localization.translate(key: "Assistant.Protected.CheckLock", hash: 0xd0aa9941afcfceb8) }
         static var protectedCheckTakeOut: String { Localization.translate(key: "Assistant.Protected.CheckTakeOut", hash: 0xc637b8a0aa79c094) }
         static var protectedCheckTime: String { Localization.translate(key: "Assistant.Protected.CheckTime", hash: 0x30527957657cbca0) }
@@ -72,11 +78,14 @@ enum L {
         static var protectedFirstInfo: String { Localization.translate(key: "Assistant.Protected.FirstInfo", hash: 0x8ecc51dac049a195) }
         static var protectedFirstOK: String { Localization.translate(key: "Assistant.Protected.FirstOK", hash: 0xa031fa4dae5551af) }
         static var protectedFirstTitle: String { Localization.translate(key: "Assistant.Protected.FirstTitle", hash: 0xe43e3209730f98ac) }
+        static var protectedLevelLocked: String { Localization.translate(key: "Assistant.Protected.Level.Locked", hash: 0x02242c8b9a51d407) }
+        static var protectedLevelOff: String { Localization.translate(key: "Assistant.Protected.Level.Off", hash: 0x646d70b28a5a8209) }
+        static var protectedLevelOut: String { Localization.translate(key: "Assistant.Protected.Level.Out", hash: 0x8403bde67bba86d8) }
         static var protectedLock: String { Localization.translate(key: "Assistant.Protected.Lock", hash: 0xd1e3bdf5da463ed6) }
         static var protectedNoPasscodeInfo: String { Localization.translate(key: "Assistant.Protected.NoPasscode.Info", hash: 0xb5dc6d34b0208af3) }
         static var protectedNoPasscodeOK: String { Localization.translate(key: "Assistant.Protected.NoPasscode.OK", hash: 0x2cde08e6655c2f1a) }
         static var protectedNoPasscodeTitle: String { Localization.translate(key: "Assistant.Protected.NoPasscode.Title", hash: 0x4f3f1c247608ef2c) }
-        static func protectedOffInfo(_ p1: String) -> String { Localization.translate(key: "Assistant.Protected.Off.Info", hash: 0x46be85290eeac40a, [p1]) }
+        static func protectedOffInfo(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Assistant.Protected.Off.Info", hash: 0x46be85290eeac40a, [p1, p2]) }
         static var protectedOffOK: String { Localization.translate(key: "Assistant.Protected.Off.OK", hash: 0xe0a7e96c0cea092c) }
         static var protectedOffTitle: String { Localization.translate(key: "Assistant.Protected.Off.Title", hash: 0x617b75b8300a5f64) }
         static var protectedOpen: String { Localization.translate(key: "Assistant.Protected.Open", hash: 0x3cba65308b0de00d) }
@@ -86,7 +95,6 @@ enum L {
         static var protectedProtect: String { Localization.translate(key: "Assistant.Protected.Protect", hash: 0x9630c8e5fbe31ee5) }
         static var protectedReasonChange: String { Localization.translate(key: "Assistant.Protected.ReasonChange", hash: 0x8601c427088c6aa3) }
         static var protectedReasonOpen: String { Localization.translate(key: "Assistant.Protected.ReasonOpen", hash: 0xf6d48bfe01fbea61) }
-        static var protectedTakeOut: String { Localization.translate(key: "Assistant.Protected.TakeOut", hash: 0xb1aa98ddbbb666b3) }
         static var protectedTitle: String { Localization.translate(key: "Assistant.Protected.Title", hash: 0x5bcad0fb9f90fd9b) }
     }
 

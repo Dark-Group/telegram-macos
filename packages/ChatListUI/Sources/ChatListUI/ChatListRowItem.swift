@@ -2183,6 +2183,7 @@ public class ChatListRowItem: ChatListRow {
     }
 
     private static func showPreview(context: any AccountContextProtocol, chatLocation: ChatLocation, holder: Atomic<ChatLocationContextHolder?>?) {
+        if LockedChats.holds(context, chatLocation.peerId, false, { showPreview(context: context, chatLocation: chatLocation, holder: holder) }) { return } // ASSISTANT-HOOK
         guard let controller = AppActions.perform(.chatListMakeChatControllerWithMode, context, (chatLocation, .preview, holder)) else { return }
         let navigation:NavigationViewController = NavigationViewController(controller, context.window)
         navigation._frameRect = NSMakeRect(0, 0, 400, 500)

@@ -46,7 +46,7 @@ final class ProtectedSpaceSlot: HiddenChatsSpaceSlot {
 }
 
 final class ProtectedChatsStore {
-    static let key = applicationSpecificPreferencesKey(1003)
+    static let key = LockedChats.settingsKey
 
     private let accountManager: AccountManager<TelegramAccountManagerTypes>
     private let value = Atomic<ProtectedChatsSettings?>(value: nil)
@@ -83,6 +83,14 @@ final class ProtectedChatsStore {
 
     func chats(of account: PeerId) -> [PeerId] {
         return (current?.chats(of: account.toInt64()) ?? []).map { PeerId($0) }
+    }
+
+    func locked(of account: PeerId) -> [PeerId] {
+        return (current?.locked(of: account.toInt64()) ?? []).map { PeerId($0) }
+    }
+
+    func setLocked(_ chats: [PeerId], of account: PeerId) {
+        change { $0.setLocked(chats.map { $0.toInt64() }, of: account.toInt64()) }
     }
 
     func set(_ chats: [PeerId], of account: PeerId) {

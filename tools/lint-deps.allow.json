@@ -68,6 +68,7 @@
   "GroupCallScreenUI -> ChatPermissions": "Checks who can receive a group call invitation.",
   "GroupsInCommonUI -> HiddenChatHooks": "Applies hidden chat visibility and activity restrictions.",
   "HLSPlayback -> AdaptiveStreaming": "HLS playback uses the shared bitrate selection and re-exports the existing public types.",
+  "HiddenChats -> ProtectedChats": "Reads the settings that say which chats are locked and covers them in the chat list.",
   "InactiveChannelsUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "InactiveChannelsUI -> HiddenChatHooks": "Applies hidden chat visibility and activity restrictions.",
   "InactiveChannelsUI -> LockdownDialogs": "Leaving an inactive channel uses the Lockdown confirmation.",

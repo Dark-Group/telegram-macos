@@ -128,8 +128,9 @@ final class ProtectedChatsFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["retry"])
     }
 
-    private func settings(isOn: Bool = true, count: Int = 2, hasPasscode: Bool = true, chats: [(String, String)]? = nil) -> Value {
-        return .record(["ready": .bool(true), "isOn": .bool(isOn), "minutes": .int(5), "times": .list([.int(1), .int(5), .int(15)]), "count": .int(count), "hasPasscode": .bool(hasPasscode), "chats": chats.map { .list($0.map { .record(["id": .string($0.0), "name": .string($0.1)]) }) } ?? .null])
+    private func settings(isOn: Bool = true, count: Int = 2, hasPasscode: Bool = true, chats: [(String, String)]? = nil, locked: [(String, String)] = []) -> Value {
+        let rows = { (chats: [(String, String)]) in Value.list(chats.map { .record(["id": .string($0.0), "name": .string($0.1)]) }) }
+        return .record(["ready": .bool(true), "isOn": .bool(isOn), "minutes": .int(5), "times": .list([.int(1), .int(5), .int(15)]), "count": .int(count), "hasPasscode": .bool(hasPasscode), "chats": chats.map(rows) ?? .null, "locked": chats == nil ? .null : rows(locked)])
     }
 
     private func page(_ state: Value) throws -> LoomRuntime {
@@ -149,6 +150,30 @@ final class ProtectedChatsFlowTests: XCTestCase {
         push(runtime, settings())
         XCTAssertFalse(texts(runtime).contains("Alice"))
         XCTAssertFalse(texts(runtime).contains("Bob"))
+    }
+
+    func testSettingsListBothLevelsAfterTheCheck() throws {
+        let runtime = try page(settings())
+        XCTAssertTrue(texts(runtime).contains("Assistant.Locked.Limits"))
+        XCTAssertFalse(texts(runtime).contains("Assistant.Locked.Chats"))
+        push(runtime, settings(chats: [("10", "Alice")], locked: [("11", "Bob")]))
+        XCTAssertTrue(texts(runtime).contains("Assistant.Locked.Chats"))
+        XCTAssertTrue(texts(runtime).contains("Assistant.Protected.Chats"))
+        try tap(runtime, "takeOut-11")
+        XCTAssertEqual(calls, ["change takeOut 11"])
+        push(runtime, settings(chats: [], locked: [("11", "Bob")]))
+        XCTAssertFalse(texts(runtime).contains("Assistant.Protected.Chats"))
+        XCTAssertTrue(has(runtime, "lock"))
+    }
+
+    func testPageOfALockedChatShowsTheNameAndOpensWithAClickOrReturn() throws {
+        let runtime = try open("AssistantUI/Sources/AssistantUI/Loom/assistant.locked.loom", ["protectedChats.chat": .record(["name": .string("Alice")])], actions: ["protectedChats.open"])
+        XCTAssertTrue(texts(runtime).contains("Alice"))
+        XCTAssertTrue(texts(runtime).contains("Assistant.Locked.Title"))
+        XCTAssertEqual(calls, [])
+        try tap(runtime, "open")
+        XCTAssertEqual(calls, ["open"])
+        XCTAssertEqual(runtime.document.meta["returnKey"], .string("open"))
     }
 
     func testSwitchTimeAndWarning() throws {

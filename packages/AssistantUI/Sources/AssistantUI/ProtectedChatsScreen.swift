@@ -22,14 +22,16 @@ public struct ProtectedChatsState: Equatable {
     public var count: Int
     public var hasPasscode: Bool
     public var chats: [Chat]?
+    public var locked: [Chat]?
 
-    public init(isOn: Bool, minutes: Int, times: [Int], count: Int, hasPasscode: Bool, chats: [Chat]?) {
+    public init(isOn: Bool, minutes: Int, times: [Int], count: Int, hasPasscode: Bool, chats: [Chat]?, locked: [Chat]?) {
         self.isOn = isOn
         self.minutes = minutes
         self.times = times
         self.count = count
         self.hasPasscode = hasPasscode
         self.chats = chats
+        self.locked = locked
     }
 
     var record: Value {
@@ -40,8 +42,13 @@ public struct ProtectedChatsState: Equatable {
             "times": .list(times.map { .int($0) }),
             "count": .int(count),
             "hasPasscode": .bool(hasPasscode),
-            "chats": chats.map { .list($0.map { .record(["id": .string("\($0.id.toInt64())"), "name": .string($0.name)]) }) } ?? .null,
+            "chats": Self.rows(chats),
+            "locked": Self.rows(locked),
         ])
+    }
+
+    private static func rows(_ chats: [Chat]?) -> Value {
+        return chats.map { .list($0.map { .record(["id": .string("\($0.id.toInt64())"), "name": .string($0.name)]) }) } ?? .null
     }
 }
 
@@ -79,6 +86,37 @@ public struct ProtectedChatsHooks {
     public init(state: @escaping (any AccountContextProtocol) -> Signal<ProtectedChatsState, NoError>, change: @escaping (any AccountContextProtocol, ProtectedChatsChange) -> Void) {
         self.state = state
         self.change = change
+    }
+}
+
+public final class LockedChatPage {
+    public static let id = "assistant.locked"
+
+    public let chat: PeerId
+    public var staysUntilReplaced: Bool
+    public var action: () -> Void
+    let name: Signal<String, NoError>
+    private let open: (LockedChatPage) -> Void
+
+    public init(chat: PeerId, name: Signal<String, NoError>, staysUntilReplaced: Bool, action: @escaping () -> Void, open: @escaping (LockedChatPage) -> Void) {
+        self.chat = chat
+        self.name = name
+        self.staysUntilReplaced = staysUntilReplaced
+        self.action = action
+        self.open = open
+    }
+
+    static func register() {
+        LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in
+            guard let page = arguments.native("page", as: LockedChatPage.self) else { return nil }
+            let libraries = LoomLibraries([LoomTelegramLibraries.protectedChats])
+            libraries.implementSource("protectedChats.chat") { _, _, update in
+                let disposable = (page.name |> deliverOnMainQueue).start(next: { update(.record(["name": .string($0)])) })
+                return { disposable.dispose() }
+            }
+            libraries.implementAction("protectedChats.open") { _, _ in page.open(page) }
+            return LoomScreenConfiguration(libraries: libraries)
+        }
     }
 }
 

@@ -1,0 +1,20 @@
+title ""
+meta returnKey = "open"
+
+import protectedChats
+
+state chat = ["name": ""] from protectedChats.chat()
+
+on open() { protectedChats.open() }
+
+VStack(alignment: .center) {
+    Spacer()
+    VStack(spacing: 6, alignment: .center) {
+        ZStack { Image("lock.fill").font(size: 26, weight: .medium).color(.secondary) }.frame(width: 64, height: 64).background(.surface).cornerRadius(32).accessibility(role: "none")
+        Text(chat.name).font(.title).color(.text).textAlign(.center).lineLimit(2).fillWidth().margin(top: 8).id("name")
+        Text(l10n("Assistant.Locked.Title")).font(.body).color(.text).textAlign(.center).fillWidth().id("title")
+        Text(l10n("Assistant.Locked.Info")).font(size: 13).color(.secondary).textAlign(.center).fillWidth().id("info")
+        ModalWideButton(title: l10n("Assistant.Locked.Open"), color: "accentText", background: "accent").onTap { emit("open") }.margin(top: 12).id("open")
+    }.frame(width: 260)
+    Spacer()
+}.fillWidth().fillHeight()

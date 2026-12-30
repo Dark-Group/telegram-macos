@@ -105,6 +105,7 @@ public struct ForumUI {
         }
         
         _ = origin.preserving(signal |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { value in
+            if LockedChats.holds(context, peerId, true, { open(peerId, addition: addition, context: context, threadId: threadId, fullWidth: fullWidth, initialAction: initialAction, analyticsContext: analyticsContext, navigationStyle: navigationStyle) }) { return } // ASSISTANT-HOOK
             if value {
                 var parentIsArchive = false
                 let navigation = AppActions.perform(.chatListMainEffectiveNavigation, context, ()) ?? context.bindings.rootNavigation()
