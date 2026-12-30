@@ -78,10 +78,10 @@ extension ArchiveStore {
     }
 
     public func finish(reminder id: Int64, now: Date = Date()) throws {
-        try database.run("UPDATE reminder SET done_at = ? WHERE id = ?", with: [Self.seconds(now), id])
+        try database.run("UPDATE reminder SET done_at = ?, counted_from = NULL WHERE id = ?", with: [Self.seconds(now), id])
     }
 
     public func postpone(reminder id: Int64, to dueAt: Int64) throws {
-        try database.run("UPDATE reminder SET due_at = ? WHERE id = ? AND done_at IS NULL", with: [dueAt, id])
+        try database.run("UPDATE reminder SET due_at = ?, counted_from = NULL WHERE id = ? AND done_at IS NULL", with: [dueAt, id])
     }
 }

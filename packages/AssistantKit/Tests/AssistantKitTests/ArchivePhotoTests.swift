@@ -70,12 +70,16 @@ final class ArchivePhotoTests: XCTestCase {
     }
 
     func testPhotosLeaveWithTheirRecord() throws {
-        try save(try open(), message(1), [picture("old")])
-        try save(try open(), message(2), [picture("new")], now: start.addingTimeInterval(5 * day))
-        let store = try open(keepDays: 7, now: start.addingTimeInterval(8 * day))
+        let store = try open(keepDays: 7)
+        try save(store, message(1), [picture("old")])
+        try store.removeOld(serverTime: Int64(start.timeIntervalSince1970))
+        try save(store, message(2), [picture("new")])
+        try store.removeOld(serverTime: Int64(start.addingTimeInterval(5 * day).timeIntervalSince1970))
+        try store.removeOld(serverTime: Int64(start.addingTimeInterval(8 * day).timeIntervalSince1970))
         XCTAssertEqual(try shown(store), ["new"])
         XCTAssertEqual(files().count, 1)
-        try store.keep(days: 1, now: start.addingTimeInterval(8 * day))
+        try store.keep(days: 1)
+        try store.removeOld(serverTime: Int64(start.addingTimeInterval(8 * day).timeIntervalSince1970))
         XCTAssertEqual(files(), [])
         XCTAssertEqual(try store.totals().photos, 0)
     }
@@ -235,7 +239,8 @@ final class ArchivePhotoTests: XCTestCase {
         XCTAssertEqual(aside.count, 1)
         try save(store, message(), [picture("two")])
         XCTAssertEqual(try shown(store), ["two"])
-        _ = try open(ArchiveStore.makeKey(), keepDays: 7, now: start.addingTimeInterval(8 * day))
+        let other = try open(ArchiveStore.makeKey(), keepDays: 7)
+        for days in [0.0, 8] { try other.removeOld(serverTime: Int64(start.addingTimeInterval(days * day).timeIntervalSince1970)) }
         XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: directory.path).contains(aside[0]))
     }
 

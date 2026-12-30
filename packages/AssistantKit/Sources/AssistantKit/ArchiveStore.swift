@@ -37,6 +37,7 @@ public final class ArchiveStore {
     private static let unreadablePrefix = "unreadable-"
     private static let unreadableCodes = [11, 26]
     private static let day: Int64 = 24 * 60 * 60
+    private static let agedTables = ["message_version", "pause", "warning", "reminder"]
 
     private let directory: URL
     private let photoFiles: ArchivePhotoFiles
@@ -60,7 +61,7 @@ public final class ArchiveStore {
             try Self.setAside(directory, now: now)
             database = try Self.open(directory, key: key)
         }
-        try? removeOld(now: now)
+        try? removeExcludedChats()
         removeLostPhotoFiles()
         try? emptyJournal()
     }
@@ -77,7 +78,7 @@ public final class ArchiveStore {
     @discardableResult
     public func save(_ messages: [ArchivedMessage], photos: [ArchivedMessage.ID: [ArchivePhotoSource]] = [:], as change: ArchiveChange, now: Date = Date()) throws -> Int {
         let time = Self.seconds(now)
-        defer { try? removeOld(now: now) }
+        defer { try? removeExcludedChats() }
         let messages = messages.filter { !isExcluded($0.id.chat, account: $0.id.account) }
         guard !messages.isEmpty else { return 0 }
         var versions = [(version: Int64, message: ArchivedMessage.ID)]()
@@ -138,7 +139,7 @@ public final class ArchiveStore {
         let last = try database.run("SELECT id, text, media FROM message_version WHERE account = ? AND chat = ? AND message = ? ORDER BY id DESC LIMIT 1", with: [id.account, id.chat, Int64(id.message)]).first
         if let last, let version = last[0] as? Int64,
            ArchiveEvent.Content(text: last[1] as? String ?? "", media: try Self.media(last[2])).isSame(as: .init(text: message.text, media: message.media)) {
-            try database.run("UPDATE message_version SET saved_at = ?, media = ? WHERE id = ?", with: [time, media, version])
+            try database.run("UPDATE message_version SET saved_at = ?, media = ?, counted_from = NULL WHERE id = ?", with: [time, media, version])
             return (version, false)
         }
         try database.run("""
@@ -281,14 +282,14 @@ public final class ArchiveStore {
     @discardableResult
     public func noteRunning(now: Date = Date()) throws -> Bool {
         let time = Self.seconds(now)
-        defer { try? removeOld(now: now) }
+        defer { try? removeExcludedChats() }
         return try transaction {
             let last = try database.run("SELECT began FROM pause WHERE ended IS NULL", with: []).first?.first as? Int64
             if let last, time - last <= Self.shortestPause {
                 try database.run("UPDATE pause SET began = ? WHERE ended IS NULL", with: [time])
                 return false
             }
-            try database.run("UPDATE pause SET ended = ? WHERE ended IS NULL", with: [time])
+            try database.run("UPDATE pause SET ended = ?, counted_from = NULL WHERE ended IS NULL", with: [time])
             try database.run("INSERT INTO pause (began, ended) VALUES (?, NULL)", with: [time])
             return last != nil
         }
@@ -300,18 +301,16 @@ public final class ArchiveStore {
         }
     }
 
-    public func keep(days: Int?, except exclusions: [ArchiveExclusion] = [], now: Date = Date()) throws {
+    public func keep(days: Int?, except exclusions: [ArchiveExclusion] = []) throws {
         keepDays = days
         self.exclusions = exclusions
         purgedAt = 0
         purgedExclusions = []
-        try removeOld(now: now)
+        try removeExcludedChats()
     }
 
-    public func removeOld(now: Date = Date()) throws {
-        let atOnce = Result { try removeExcludedChats { $0.excludedAt == ArchiveExclusion.atOnce } }
-        try purgeIfDue(Self.seconds(now))
-        try atOnce.get()
+    public func removeExcludedChats() throws {
+        try removeExcludedChats { $0.excludedAt == ArchiveExclusion.atOnce }
     }
 
     public func removeExcludedChats(serverTime: Int64) throws {
@@ -384,25 +383,31 @@ public final class ArchiveStore {
         try FileManager.default.removeItem(at: directory)
     }
 
-    private func purgeIfDue(_ time: Int64) throws {
-        guard let keepDays, time - purgedAt >= Self.day else { return }
-        let limit = time - Int64(keepDays) * Self.day
+    public func removeOld(serverTime: Int64) throws {
+        guard let keepDays, serverTime - purgedAt >= Self.day else { return }
+        let limit = serverTime - Int64(keepDays) * Self.day
+        let setAside = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix(Self.unreadablePrefix) }
         try transaction {
-            try database.run("DELETE FROM message_version WHERE saved_at < ?", with: [limit])
-            try database.run("DELETE FROM deletion WHERE noticed_at < ?", with: [limit])
-            try database.run("DELETE FROM pause WHERE ended < ?", with: [limit])
-            try database.run("DELETE FROM warning WHERE shown_at < ?", with: [limit])
-            try database.run("DELETE FROM reminder WHERE done_at < ?1 OR due_at < ?1", with: [limit])
+            for table in Self.agedTables {
+                try database.run("UPDATE \(table) SET counted_from = ? WHERE counted_from IS NULL", with: [serverTime])
+            }
+            for name in setAside {
+                try database.run("INSERT OR IGNORE INTO set_aside (name, counted_from) VALUES (?, ?)", with: [name, serverTime])
+            }
+            try database.run("DELETE FROM message_version WHERE counted_from < ?", with: [limit])
+            try database.run("DELETE FROM deletion WHERE NOT EXISTS (SELECT 1 FROM message_version v WHERE v.account = deletion.account AND v.chat = deletion.chat AND v.message = deletion.message)", with: [])
+            try database.run("DELETE FROM pause WHERE ended IS NOT NULL AND counted_from < ?", with: [limit])
+            try database.run("DELETE FROM warning WHERE counted_from < ?", with: [limit])
+            try database.run("DELETE FROM reminder WHERE counted_from + CASE WHEN done_at IS NULL THEN max(due_at - created_at, 0) ELSE 0 END < ?", with: [limit])
             try database.run("DELETE FROM photo WHERE version NOT IN (SELECT id FROM message_version)", with: [])
         }
         removeLostPhotoFiles()
-        for name in try FileManager.default.contentsOfDirectory(atPath: directory.path) where name.hasPrefix(Self.unreadablePrefix) {
-            if let setAsideAt = Int64(name.dropFirst(Self.unreadablePrefix.count).prefix { $0.isNumber }), setAsideAt < limit {
-                try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
-            }
+        let old = Set(try database.run("SELECT name FROM set_aside WHERE counted_from < ?", with: [limit]).compactMap { $0[0] as? String })
+        for name in setAside where old.contains(name) && (try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))) != nil {
+            try database.run("DELETE FROM set_aside WHERE name = ?", with: [name])
         }
         try emptyJournal()
-        purgedAt = time
+        purgedAt = serverTime
     }
 
     private func count(_ sql: String) throws -> Int {
@@ -483,6 +488,7 @@ public final class ArchiveStore {
                 PRIMARY KEY (version, place)
             ) WITHOUT ROWID
             """,
+            "CREATE TABLE IF NOT EXISTS set_aside (name TEXT PRIMARY KEY, counted_from INTEGER NOT NULL) WITHOUT ROWID",
             "PRAGMA user_version = 1",
         ] + warningTables + reminderTables {
             try database.run(sql, with: [])
@@ -493,6 +499,9 @@ public final class ArchiveStore {
         let known = Set(try database.run("SELECT name FROM pragma_table_info('reminder')", with: []).compactMap { $0[0] as? String })
         for column in reminderColumns where !known.contains(String(column.prefix { $0 != " " })) {
             try database.run("ALTER TABLE reminder ADD COLUMN \(column)", with: [])
+        }
+        for table in agedTables where try database.run("SELECT 1 FROM pragma_table_info('\(table)') WHERE name = 'counted_from'", with: []).isEmpty {
+            try database.run("ALTER TABLE \(table) ADD COLUMN counted_from INTEGER", with: [])
         }
         guard try database.run("PRAGMA quick_check(1)", with: []).first?.first as? String == "ok" else {
             throw NSError(domain: "ArchiveStore", code: unreadableCodes[0])

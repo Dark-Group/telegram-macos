@@ -110,7 +110,7 @@ final class ArchiveRecorder {
     private let chatsWithRecords = Atomic<Set<Int64>?>(value: nil)
     private let questions = Atomic<[Question: Promise<Bool>]>(value: [:])
     private let savingOfOpenChats = Atomic<[Question: Saving]>(value: [:])
-    private let serverClock = Atomic<(time: Double, noticedAt: Double)?>(value: nil)
+    private let serverClock = Atomic<ServerClock>(value: ServerClock())
 
     private(set) lazy var risks = AssistantRisks(sources: .init(rules: replaced.get() |> mapToSignal { _ in self.state() } |> map(\.preferences.rules) |> distinctUntilChanged, quiet: { account, chat in
         combineLatest(self.answered.get(), self.replaced.get()) |> mapToSignal { _ in self.read { try $0.quietRules(account: account, chat: chat) } } |> map { $0 ?? [] }
@@ -183,33 +183,63 @@ final class ArchiveRecorder {
     private func noteRunning() {
         guard let store else { return }
         if !AssistantSettings().isEnabled {
-            try? store.removeOld()
+            try? store.removeExcludedChats()
         } else if (try? store.noteRunning()) == true {
             note(added)
+        }
+        removeOld()
+    }
+
+    private func removeOld() {
+        guard let store, let serverTime else { return }
+        do {
+            try store.removeOld(serverTime: serverTime)
+        } catch {
+            os_log("Old records were not deleted, error %d", type: .error, (error as NSError).code)
         }
     }
 
     private static var secondsSinceStart: Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000 }
 
     private var serverTime: Int64? {
-        return serverClock.with { $0 }.map { Int64($0.time + Self.secondsSinceStart - $0.noticedAt) }
+        return serverClock.with { $0.time(at: Self.secondsSinceStart) }
     }
 
     private func watchServerTime(_ context: SharedAccountContext) {
         let account = context.activeAccounts |> map { $0.primary } |> distinctUntilChanged { $0 === $1 }
-        let time = account |> mapToSignal { account -> Signal<(time: Double, noticedAt: Double), NoError> in
+        let readings = account |> mapToSignal { account -> Signal<(time: Double, moment: Double), NoError> in
             guard let account else { return .complete() }
-            return account.networkState |> filter { if case .online = $0 { return true } else { return false } } |> map { _ in (account.network.globalTime, Self.secondsSinceStart) }
+            return account.networkState |> map { if case .online = $0 { return true } else { return false } } |> distinctUntilChanged |> mapToSignal { isOnline in
+                guard isOnline else { return .complete() }
+                return Signal { subscriber in
+                    let read = { subscriber.putNext((account.network.globalTime, Self.secondsSinceStart)) }
+                    read()
+                    let timer = SwiftSignalKit.Timer(timeout: ServerClock.secondsBetweenReadings, repeat: true, completion: read, queue: self.worker)
+                    timer.start()
+                    return ActionDisposable { timer.invalidate() }
+                }
+            }
         }
         #if DEBUG
         if ApiEnvironment.isolatedTestProfile != nil, let time = ProcessInfo.processInfo.environment["MESSENGER_SERVER_TIME"].flatMap(Double.init) {
-            _ = serverClock.swap((time, Self.secondsSinceStart))
+            let moment = Self.secondsSinceStart
+            for earlier in [ServerClock.secondsBetweenReadings, 0] { noteServerTime(time - earlier, at: moment - earlier) }
         }
         #endif
-        _ = (time |> filter { $0.time.isFinite && $0.time > 0 } |> take(1) |> inOrder(on: worker)).start(next: { time in
-            _ = self.serverClock.swap(time)
+        _ = (readings |> inOrder(on: worker) |> map { self.noteServerTime($0.time, at: $0.moment) } |> filter { $0 } |> take(1)).start(next: { _ in
+            os_log("The time of the servers is confirmed, the clock of the Mac differs by %d s", Int(Date().timeIntervalSince1970) - Int(self.serverTime ?? 0))
+            self.removeOld()
             self.renewExclusions()
         })
+    }
+
+    @discardableResult
+    private func noteServerTime(_ time: Double, at moment: Double) -> Bool {
+        return serverClock.modify { clock in
+            var clock = clock
+            clock.read(time, at: moment)
+            return clock
+        }.isConfirmed
     }
 
     private func renewExclusions() {
@@ -305,7 +335,7 @@ final class ArchiveRecorder {
         return answers |> take(1) |> timeout(30, queue: worker, alternate: .single(nil))
     }
 
-    private func rules(_ account: Account, _ chats: Set<PeerId>) -> Signal<[PeerId: ArchiveChatRules], NoError> {
+    func rules(_ account: Account, _ chats: Set<PeerId>) -> Signal<[PeerId: ArchiveChatRules], NoError> {
         return read(account, chats) |> mapToSignal { rules in
             let asked = rules.filter { !$0.value.isKnown }.keys.compactMap { self.ask(account, $0) }
             if asked.isEmpty { return .single(rules) }
@@ -380,7 +410,7 @@ final class ArchiveRecorder {
             ("Долг верну в пятницу, как договаривались.", nil),
             ("The report is due tomorrow", "The report is due today"),
         ]
-        let now = Date()
+        let now = serverTime.map { Date(timeIntervalSince1970: Double($0)) } ?? Date()
         for index in 0 ..< count {
             let (chat, name) = people[Int(index) % (index % 3 == 0 ? people.count : 4)]
             let (before, after) = texts[Int(index) % texts.count]
@@ -646,8 +676,9 @@ extension ArchiveRecorder {
         do {
             try store.keep(days: Int(settings.keepDays), except: settings.exclusions ?? [])
         } catch {
-            os_log("Old records were not deleted, error %d", type: .error, (error as NSError).code)
+            os_log("Excluded chats were not deleted, error %d", type: .error, (error as NSError).code)
         }
+        removeOld()
         _ = chatsWithRecords.swap(try? store.chats())
     }
 
@@ -861,10 +892,13 @@ extension ArchiveRecorder {
         }
     }
 
-    func warnings(_ account: Account, _ chat: PeerId) -> Signal<[ShownWarning], NoError> {
+    func isChecked(_ account: Account, _ chat: PeerId) -> Signal<Bool, NoError> {
         let access = self.access(account, chat)
-        let isAllowed = combineLatest(isShown(account, chat, access), access) |> map { $0 && $1.isKnown && !$1.deletesMessages } |> distinctUntilChanged
-        return risks.warnings(account.postbox, account: account.peerId, chat: chat, events: events(account, chat), isAllowed: isAllowed)
+        return combineLatest(isShown(account, chat, access), access) |> map { $0 && $1.isKnown && !$1.deletesMessages } |> distinctUntilChanged
+    }
+
+    func warnings(_ account: Account, _ chat: PeerId) -> Signal<[ShownWarning], NoError> {
+        return risks.warnings(account.postbox, account: account.peerId, chat: chat, events: events(account, chat), isAllowed: isChecked(account, chat))
     }
 
     private func rows(_ account: Account, _ chat: PeerId) -> Signal<ChatAssistantHooks.Merge?, NoError> {
