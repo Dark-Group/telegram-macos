@@ -36,6 +36,10 @@ final class FaceSessionTests: XCTestCase {
         return FaceSession(.quick, limits: FaceLimits(), action: .left)
     }
 
+    private func unlock() -> FaceSession {
+        return FaceSession(.unlock, limits: FaceLimits(), action: .left)
+    }
+
     private func show(_ session: inout FaceSession, _ times: Int, _ sample: () -> FaceSample) {
         for _ in 0 ..< times where session.verdict == nil { session.see(sample()) }
     }
@@ -249,5 +253,162 @@ final class FaceSessionTests: XCTestCase {
         var quick = quick()
         show(&quick, 100) { calm(likeness: 0.45) }
         XCTAssertEqual(quick.verdict, .stranger)
+    }
+
+    func testAnUnlockNeedsALongerLookThanTheBlurAndNoMovement() {
+        var session = unlock()
+        show(&session, 20) { calm() }
+        XCTAssertNil(session.verdict)
+        XCTAssertNil(session.prompt)
+        show(&session, 3) { calm() }
+        XCTAssertEqual(session.verdict, .accepted)
+        XCTAssertLessThan(time, 1)
+        time = 0
+        session = unlock()
+        show(&session, 30) { moving(.right) }
+        XCTAssertEqual(session.verdict, .accepted)
+    }
+
+    func testAnUnlockRefusesPicturesAndPhonesAtOnce() {
+        for (live, screen) in [(0.1, 0.02), (0.95, 0.4)] {
+            time = 0
+            var session = unlock()
+            show(&session, 400) { calm(live: live, screen: screen) }
+            XCTAssertEqual(session.verdict, .lookedFake)
+            XCTAssertLessThan(time, 1)
+        }
+    }
+
+    func testAnUnlockEndsEarlyOnlyForAFaceThatIsSurelyAnother() {
+        var session = unlock()
+        show(&session, 400) { calm(likeness: 0.2) }
+        XCTAssertEqual(session.verdict, .stranger)
+        XCTAssertLessThan(time, 2)
+        time = 0
+        session = unlock()
+        show(&session, 400) { calm(likeness: 0.45) }
+        XCTAssertEqual(session.verdict, .stranger)
+        XCTAssertGreaterThan(time, 10)
+        XCTAssertEqual(FaceSighting(.stranger, likeness: session.likeness, sawFace: true), .unclear)
+    }
+
+    func testAnUnlockGoesOnWhileTheFaceIsNotSeenOrNotClear() {
+        var session = unlock()
+        show(&session, 100) {
+            time += 0.04
+            var sample = FaceSample(time: time, faces: 0)
+            sample.brightness = 100
+            return sample
+        }
+        show(&session, 50) { calm(likeness: 0.4) }
+        XCTAssertNil(session.verdict)
+        show(&session, 30) { calm() }
+        XCTAssertEqual(session.verdict, .accepted)
+    }
+
+    func testAnotherFaceInTheMiddleOfAnUnlockStartsItAgain() {
+        var session = unlock()
+        show(&session, 15) { calm() }
+        show(&session, 3) { calm(likeness: 0.1) }
+        XCTAssertNil(session.verdict)
+        XCTAssertFalse(session.isLive)
+        show(&session, 15) { calm() }
+        XCTAssertNil(session.verdict)
+        show(&session, 10) { calm() }
+        XCTAssertEqual(session.verdict, .accepted)
+        time = 0
+        session = unlock()
+        show(&session, 15) { calm() }
+        show(&session, 400) { calm(likeness: 0.1) }
+        XCTAssertEqual(session.verdict, .stranger)
+    }
+
+    func testALiveFaceThatIsSwappedForAPictureProvesNothing() {
+        let own: [() -> FaceSample] = [
+            { self.calm(likeness: 0.35) },
+            { self.calm(likeness: 0.1) },
+            { self.calm(likeness: 0.48) },
+            {
+                var far = self.calm(likeness: 0.7)
+                far.height = 0.15
+                return far
+            },
+        ]
+        for (index, face) in own.enumerated() {
+            for frames in [5, 10, 15, 25, 60] {
+                for (live, screen) in [(0.05, 0.6), (0.05, 0.02), (0.6, 0.6)] {
+                    time = 0
+                    var session = unlock()
+                    show(&session, frames, face)
+                    if session.verdict == .stranger { continue }
+                    XCTAssertNil(session.verdict)
+                    show(&session, 400) { calm(live: live, screen: screen) }
+                    XCTAssertEqual(session.verdict, .lookedFake, "\(index) \(frames) \(live) \(screen)")
+                }
+            }
+        }
+    }
+
+    func testAPictureAndALiveFaceInTurnsAreNeverTheUser() {
+        for likeness in [0.1, 0.35, 0.45, 0.49] {
+            for (pictures, faces) in [(3, 12), (5, 5), (2, 2), (1, 3), (8, 2)] {
+                time = 0
+                var session = unlock()
+                var count = 0
+                show(&session, 400) {
+                    count += 1
+                    return count % (pictures + faces) < pictures ? calm(live: 0.05, screen: 0.6) : calm(likeness: likeness)
+                }
+                XCTAssertNotEqual(session.verdict, .accepted, "\(likeness) \(pictures) \(faces)")
+            }
+        }
+    }
+
+    func testTheUserWhoLooksDownAtTheSensorFirstIsStillAccepted() {
+        for frames in [5, 11, 17, 19, 30, 38, 39] {
+            time = 0
+            var session = unlock()
+            show(&session, frames) { calm(likeness: 0.2) }
+            show(&session, 30) { calm(likeness: 0.75) }
+            XCTAssertEqual(session.verdict, .accepted, "\(frames)")
+            XCTAssertLessThan(time, Double(frames) * 0.04 + 1)
+        }
+    }
+
+    func testTheUserAtTheEdgeOfTheLimitIsAcceptedALittleLater() {
+        var session = unlock()
+        var count = 0
+        show(&session, 60) {
+            count += 1
+            return calm(likeness: count % 4 == 0 ? 0.42 : 0.56)
+        }
+        XCTAssertEqual(session.verdict, .accepted)
+        XCTAssertLessThan(time, 1.2)
+    }
+
+    func testTheUserIsNoFakeWhileThePhoneWasNotLookedForOftenEnough() {
+        var session = unlock()
+        show(&session, 40) {
+            var sample = calm(likeness: 0.55)
+            if sample.screen != nil { sample.likeness = 0.45 }
+            return sample
+        }
+        XCTAssertNil(session.verdict)
+        show(&session, 12) { calm(likeness: 0.55) }
+        XCTAssertEqual(session.verdict, .accepted)
+    }
+
+    func testAnUnlockInTheDarkOrWithoutAnybodyEndsAfterTenSeconds() {
+        for (faces, brightness, expected) in [(1, 10.0, FaceVerdict.tooDark), (0, 100, .nobody), (2, 100, .nobody)] {
+            time = 0
+            var session = unlock()
+            show(&session, 400) {
+                var sample = calm()
+                (sample.faces, sample.brightness) = (faces, brightness)
+                return sample
+            }
+            XCTAssertEqual(session.verdict, expected)
+            XCTAssertEqual(time, 10, accuracy: 0.2)
+        }
     }
 }
