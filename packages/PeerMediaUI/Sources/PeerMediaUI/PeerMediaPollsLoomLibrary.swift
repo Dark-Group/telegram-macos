@@ -5,6 +5,7 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import HiddenChatHooks // ASSISTANT-HOOK
 import Postbox
 import SwiftSignalKit
 import TGUIKit
@@ -132,9 +133,10 @@ private final class PeerMediaPolls {
         disposables.add((peer |> deliverOnMainQueue).start(next: { [weak self] peer in
             self?.rows.updateMainPeer(peer?._asPeer())
         }))
-        disposables.add((history |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self, case let .HistoryView(view, _, _, initialData) = result,
-                  !view.isLoading || !view.entries.isEmpty else { return }
+        disposables.add((combineLatest(history, FeatureHiddenChatsHooks.context(for: context.account).closed) |> deliverOnMainQueue).start(next: { [weak self] result, closed in // ASSISTANT-HOOK
+            guard let self, case let .HistoryView(shown, _, _, initialData) = result, // ASSISTANT-HOOK
+                  !shown.isLoading || !shown.entries.isEmpty else { return } // ASSISTANT-HOOK
+            let view = FeatureHiddenChatsHooks.historyCovered(shown, closed) // ASSISTANT-HOOK
             let anchor = self.waitingForPage ? self.visibleAnchor(.newer) : nil
             self.waitingForPage = false
             self.currentPage = Page(view: view, initialData: initialData)

@@ -104,7 +104,10 @@ public enum FeatureHiddenChatsHooks {
     public static var currentProvider: (Account) -> FeatureHiddenChatsVisibility = { _ in .unfiltered }
     public static var visibilityProvider: (Account) -> Signal<FeatureHiddenChatsVisibility, NoError> = { _ in .single(.unfiltered) }
     public static var closedProvider: (Account) -> Signal<Set<PeerId>, NoError> = { _ in .single([]) } // ASSISTANT-HOOK
+    public static var isClosed: (Account, PeerId) -> Bool = { _, _ in false } // ASSISTANT-HOOK
     public static var covered: (Message) -> Message = { $0 } // ASSISTANT-HOOK
+    public static var quotesCovered: (Message, Set<PeerId>) -> Message = { message, _ in message } // ASSISTANT-HOOK
+    public static var historyCovered: (MessageHistoryView, Set<PeerId>) -> MessageHistoryView = { view, _ in view } // ASSISTANT-HOOK
     public static var holds: (_ context: AnyObject, _ chat: PeerId, _ retry: @escaping () -> Void) -> Bool = { _, _, _ in false } // ASSISTANT-HOOK
     public static var strangerPeerTransform: (Peer) -> Peer = { $0 }
     public static var releaseFromMainProvider: (Account, PeerId) -> Signal<Never, NoError> = { _, _ in .complete() }
@@ -113,6 +116,16 @@ public enum FeatureHiddenChatsHooks {
 
     public static func context(for account: Account) -> FeatureHiddenChatsContext {
         return FeatureHiddenChatsContext(account: account)
+    }
+
+    public static func afterCheck<T>(_ context: AnyObject, _ account: Account, _ chat: PeerId, empty: T, _ signal: Signal<T, NoError>) -> Signal<T, NoError> { // ASSISTANT-HOOK
+        let shown = combineLatest(signal, self.context(for: account).closed) |> map { $1.contains(chat) ? empty : $0 }
+        return Signal { subscriber in
+            let disposable = MetaDisposable()
+            let start = { disposable.set(shown.start(next: subscriber.putNext, completed: subscriber.putCompletion)) }
+            if !holds(context, chat, start) { start() }
+            return disposable
+        } |> runOn(.mainQueue())
     }
 
     public static func strangerPeer(_ peer: Peer) -> Peer {

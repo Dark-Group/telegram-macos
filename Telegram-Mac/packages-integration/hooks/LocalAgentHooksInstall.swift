@@ -5,6 +5,7 @@ import Localization
 import TGUIKit
 import TelegramCallsCore
 import GroupCallScreenUI
+import HiddenChats
 import Postbox
 import TelegramCore
 import InputView
@@ -95,6 +96,7 @@ private func localAgentResetInfo(_ info: String) -> NSAttributedString {
 }
 
 func installLocalAgentHooks() {
+    ProgramAccess.install() // ASSISTANT-HOOK
     #if STABLE || APP_STORE
     DictatorInstaller.updatesSource = "dictator_release"
     #endif
@@ -261,6 +263,7 @@ func installLocalAgentHooks() {
     }
     #if !APP_STORE
     hooks.newsAccess = { context in
+        if HiddenChatsContext.context(for: context.account).keepsChannelsFromPrograms { return .unavailable } // ASSISTANT-HOOK
         switch newsFeedAvailability(appConfiguration: context.appConfiguration, isPremium: context.isPremium) {
         case .available:
             return .available
@@ -655,6 +658,12 @@ func installLocalAgentHooks() {
             let window = context.window
             let restore = includeAssistant ? {} : (floatingAssistant?.hideForCapture() ?? {})
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                guard assistantSecureNames([]).isEmpty else { // ASSISTANT-HOOK
+                    restore()
+                    subscriber.putNext(nil)
+                    subscriber.putCompletion()
+                    return
+                }
                 let captured = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution])
                 let image = captured ?? window.contentView.flatMap { view -> CGImage? in
                     guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
@@ -710,6 +719,7 @@ func installLocalAgentHooks() {
         guard let context = context as? AccountContext, let controller = context.sharedContext.getAudioPlayer(), controller.account.id == context.account.id else {
             return nil
         }
+        if ProgramAccess.hides(controller) { return nil } // ASSISTANT-HOOK
         switch command {
         case .play:
             _ = controller.play()
@@ -1201,6 +1211,7 @@ func installLocalAgentHooks() {
         if let peerId, peerId.namespace == Namespaces.Peer.SecretChat || (peerId.namespace == Namespaces.Peer.CloudUser && peerId.id._internalGetInt64Value() == 777000) {
             return
         }
+        if peerId.map({ ProgramAccess.hides($0) }) ?? LockedChats.isOpen { return } // ASSISTANT-HOOK
         guard AIAssistantService.shared.hasAppHooks else {
             return
         }
@@ -1236,7 +1247,7 @@ func installLocalAgentHooks() {
             return nil
         }
         let peerId = message.id.peerId
-        if peerId.namespace == Namespaces.Peer.SecretChat || (peerId.namespace == Namespaces.Peer.CloudUser && peerId.id._internalGetInt64Value() == 777000) {
+        if ProgramAccess.hides(message.id.peerId, context.account) || peerId.namespace == Namespaces.Peer.SecretChat || (peerId.namespace == Namespaces.Peer.CloudUser && peerId.id._internalGetInt64Value() == 777000) { // ASSISTANT-HOOK
             return nil
         }
         var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1253,7 +1264,7 @@ func installLocalAgentHooks() {
 }
 
 func agentTextTransform(_ peerId: PeerId, _ event: LocalAgentAppHook.Event, _ text: String) -> Signal<String, NoError>? {
-    guard peerId.namespace != Namespaces.Peer.SecretChat, !(peerId.namespace == Namespaces.Peer.CloudUser && peerId.id._internalGetInt64Value() == 777000) else {
+    guard !ProgramAccess.hides(peerId), peerId.namespace != Namespaces.Peer.SecretChat, !(peerId.namespace == Namespaces.Peer.CloudUser && peerId.id._internalGetInt64Value() == 777000) else { // ASSISTANT-HOOK
         return nil
     }
     let chat = peerId.toInt64()
@@ -1274,6 +1285,7 @@ private func currentAgentScreen(_ context: AccountContext) -> LocalAgentScreenSt
     let controller: ViewController = modal ?? (isEmptyChatPane(navigation.controller) ? context.bindings.mainViewController : navigation)
     let screen = controller.agentScreen
     let contextNames = agentContextNames(controller, navigation: navigation, modal: modal)
+    if !assistantSecureNames([]).isEmpty { return LocalAgentScreenState(kind: "other", title: nil, peerId: nil, visibleMessageIds: [], visibleText: [], isModal: modal != nil, contextNames: contextNames) } // ASSISTANT-HOOK
     return LocalAgentScreenState(kind: screen.kind, title: screen.title, peerId: screen.peerId.map { PeerId($0) }, visibleMessageIds: screen.visibleMessages.map { MessageId(peerId: PeerId($0.peerId), namespace: $0.namespace, id: $0.id) }, visibleText: screen.visibleText, isModal: modal != nil, contextNames: contextNames)
 }
 
@@ -1343,7 +1355,8 @@ private func agentUIRoots(_ context: AccountContext) -> LocalAgentUIRoots {
     }
     let sheets = window.sheets.filter(\.isVisible)
     let words = [L.modal.send, L.chat.inputDelete, L.chatList.contextDelete, L.chatList.contextClearHistory, L.chat.contextClearHistory, L.chatList.contextLeaveGroup, L.peerInfo.blockUser, L.peerInfo.report, L.confirm.delete].filter { !$0.isEmpty }
-    return LocalAgentUIRoots(windows: [window] + sheets + menus, dialog: modals.last?.view, excluded: excluded, screen: path, title: screen.title ?? screen.kind.replacingOccurrences(of: "_", with: " "), locked: AIFloatingAssistant.isLocked, words: words)
+    let isSecure = !assistantSecureNames([]).isEmpty // ASSISTANT-HOOK
+    return LocalAgentUIRoots(windows: [window] + sheets + menus, dialog: modals.last?.view, excluded: excluded, screen: path, title: (isSecure ? nil : screen.title) ?? screen.kind.replacingOccurrences(of: "_", with: " "), locked: AIFloatingAssistant.isLocked, words: words) // ASSISTANT-HOOK
 }
 
 private var floatingAssistant: AIFloatingAssistant?
@@ -1461,7 +1474,7 @@ private func attachAgentBackgroundAccounts(current: AccountContext) {
             let window = current.window
             _ = (account.postbox.transaction { transaction -> AccountContextInitialData in
                 return AccountContextInitialData.read(transaction, peerId: account.peerId)
-            } |> deliverOnMainQueue).startStandalone(next: { initialData in
+            } |> deliverOnMainQueue |> ProgramAccess.afterListIsKnown(account)).startStandalone(next: { initialData in // ASSISTANT-HOOK
                 guard agentPendingBackgroundAccounts[id] == account.id else {
                     return
                 }
@@ -1503,7 +1516,7 @@ private func observeChatUsage(context: AccountContext) {
         |> map { $0?.peerId }
         |> distinctUntilChanged
         |> mapToSignal { peerId -> Signal<Peer?, NoError> in
-            guard let peerId, peerId != AIAssistantChatContents.peerId, peerId.namespace != Namespaces.Peer.SecretChat else {
+            guard let peerId, peerId != AIAssistantChatContents.peerId, peerId.namespace != Namespaces.Peer.SecretChat, !ProgramAccess.hides(peerId, engine.account) else { // ASSISTANT-HOOK
                 return .single(nil)
             }
             return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { $0?._asPeer() }
@@ -2056,7 +2069,7 @@ private weak var aiAssistantGroupCall: GroupCallContext?
 private var aiAssistantGroupCallTitle: String?
 
 private func postAIAssistantCallEnded(peerId: PeerId?, title: String, payload: [String: Any]) {
-    guard let peerId, AIAssistantService.shared.hasAppHooks else {
+    guard let peerId, !ProgramAccess.hides(peerId), AIAssistantService.shared.hasAppHooks else { // ASSISTANT-HOOK
         return
     }
     let chat = peerId.toInt64()
@@ -2086,7 +2099,7 @@ func observeAIAssistantCall(_ session: PCallSession) {
         }
         switch state.state {
         case .active:
-            if let context = appDelegate?.accountContext(for: accountId) {
+            if let context = appDelegate?.accountContext(for: accountId), !ProgramAccess.hides(peerId, context.account) { // ASSISTANT-HOOK
                 AIAssistantCallListener.callBecameActive(context: context, key: key, title: session?.peer?.displayTitle ?? L.localAgent.hooksInstallContact, isGroup: false)
             }
             AIAssistantCallListener.setMicEnabled(!state.isMuted, key: key)
@@ -2156,7 +2169,7 @@ func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
         aiAssistantSpeakerObservers.removeValue(forKey: previous)?.dispose()
         aiAssistantGroupCallKey = nil
     }
-    guard let value, let key, aiAssistantCallObservers[key] == nil else {
+    guard let value, let key, aiAssistantCallObservers[key] == nil, value.call.peerId.map({ !ProgramAccess.hides($0, value.call.account) }) ?? true else { // ASSISTANT-HOOK
         return
     }
     aiAssistantGroupCallKey = key
@@ -2506,10 +2519,10 @@ func installAIAssistantHooks() {
             return nil
         }
         let controller = context.bindings.rootNavigation().controller
-        if let chat = controller as? ChatController, chat.mode.customChatContents == nil, let peer = chat.chatInteraction.peer {
+        if let chat = controller as? ChatController, chat.mode.customChatContents == nil, let peer = chat.chatInteraction.peer, !ProgramAccess.hides(peer.id, context.account) { // ASSISTANT-HOOK
             return (peer, peer.displayTitle, L.localAgent.hooksInstallChat)
         }
-        if let info = controller as? PeerInfoController {
+        if let info = controller as? PeerInfoController, !ProgramAccess.hides(info.peerId, context.account) { // ASSISTANT-HOOK
             return (info.peer, info.peer.displayTitle, L.localAgent.hooksInstallProfile)
         }
         return nil
@@ -2566,7 +2579,7 @@ func installAIAssistantHooks() {
     }
     AIFloatingAssistant.windowTargets = [aiAssistantGroupCallTarget, aiAssistantMiniAppTarget, aiAssistantModalTarget]
     AssistantContextResolver.windowProviders = [{ window, point in
-        guard let context = appDelegate?.activeContext(for: nil), context.window === window, !AIFloatingAssistant.isLocked else {
+        guard let context = appDelegate?.activeContext(for: nil), context.window === window, !AIFloatingAssistant.isLocked, !LockedChats.isOpen else { // ASSISTANT-HOOK
             return nil
         }
         let controller = context.bindings.rootNavigation().controller
@@ -2602,7 +2615,7 @@ func installAIAssistantHooks() {
         return nil
     }]
     AIFloatingAssistant.selectedMessages = { context in
-        guard let context = context as? AccountContext, let chat = context.bindings.rootNavigation().controller as? ChatController, chat.mode.customChatContents == nil, let peer = chat.chatInteraction.peer, let selected = chat.chatInteraction.presentation.selectionState?.selectedIds, !selected.isEmpty else {
+        guard let context = context as? AccountContext, let chat = context.bindings.rootNavigation().controller as? ChatController, chat.mode.customChatContents == nil, let peer = chat.chatInteraction.peer, !ProgramAccess.hides(peer.id, context.account), let selected = chat.chatInteraction.presentation.selectionState?.selectedIds, !selected.isEmpty else { // ASSISTANT-HOOK
             return nil
         }
         return (peer, selected.sorted(), { [weak chat] in
@@ -2610,7 +2623,7 @@ func installAIAssistantHooks() {
         })
     }
     AIFloatingAssistant.messageTarget = { context, point in
-        guard let context = context as? AccountContext, let chat = context.bindings.rootNavigation().controller as? ChatController, let peer = chat.chatInteraction.peer, let target = chat.floatingMessageTarget(atWindowPoint: point) else {
+        guard let context = context as? AccountContext, let chat = context.bindings.rootNavigation().controller as? ChatController, let peer = chat.chatInteraction.peer, let target = chat.floatingMessageTarget(atWindowPoint: point), !ProgramAccess.hides(target.message.id.peerId, context.account) else { // ASSISTANT-HOOK
             return nil
         }
         return AIFloatingMessageTarget(message: target.message, rect: target.rect, view: target.view, overlay: target.overlay, cornerRadius: target.cornerRadius, behind: target.behind, makeShape: target.makeShape, shape: target.shape, quote: AIFloatingMessageTarget.quote(target.message, chat: peer))
@@ -2621,8 +2634,10 @@ func installAIAssistantHooks() {
         }
         switch target.item {
         case let .peer(peer):
+            if ProgramAccess.hides(peer.id) { return nil } // ASSISTANT-HOOK
             return AIFloatingPeerDropMatch(item: .peer(peer), rect: target.rect, cornerRadius: target.cornerRadius)
         case let .message(message, chat):
+            if ProgramAccess.hides(message.id.peerId) { return nil } // ASSISTANT-HOOK
             return AIFloatingPeerDropMatch(item: .message(message, chat: chat), rect: target.rect, cornerRadius: target.cornerRadius)
         }
     }
@@ -2743,6 +2758,7 @@ func installAIAssistantHooks() {
         let chats = AIAssistantChats.shared(context: context)
         switch content {
         case let .messages(ids):
+            guard !ids.contains(where: { ProgramAccess.hides($0.peerId, context.account) }) else { return showModalText(for: context.window, text: L.assistant.lockedPrograms) } // ASSISTANT-HOOK
             chats.share(messages: ids, to: id, comment: comment)
         case let .text(text):
             chats.share(text: text, to: id, comment: comment)
@@ -2988,7 +3004,7 @@ enum LocalAgentWidgetHooks {
         AppActions.register(.localAgentLiveWidgets) { _, _ in
             var seen = Set<MessageId>()
             return HTMLWidgetStore.shared.allStates().compactMap { item -> [String: Any]? in
-                guard seen.insert(item.messageId).inserted, item.messageId.peerId.namespace != Namespaces.Peer.SecretChat else {
+                guard seen.insert(item.messageId).inserted, !ProgramAccess.hides(item.messageId.peerId), item.messageId.peerId.namespace != Namespaces.Peer.SecretChat else { // ASSISTANT-HOOK
                     return nil
                 }
                 let assistant = item.messageId.peerId == AIAssistantChatContents.peerId
@@ -3438,7 +3454,7 @@ enum LoomAgentRedo {
 
 func installLoomAgentScreens() {
     LoomScreenResolver.lockedScreen = { id in
-        LocalAgentActionDispatcher.isLockedScreen(id)
+        LocalAgentActionDispatcher.isLockedScreen(id) || id.hasPrefix("assistant.") // ASSISTANT-HOOK
     }
     LoomAgentScreens.installSources()
     LoomDeveloperHooks.screenTool = { name, params, completion in

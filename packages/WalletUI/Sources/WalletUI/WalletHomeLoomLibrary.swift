@@ -637,8 +637,10 @@ final class WalletHomeLoomSession {
     }
 
     private func openTransaction(_ transaction: WalletContext.Transaction, morphSource: (() -> NSView?)?) {
+        if walletTransactionComment(transaction.comment) != nil, let chat = transaction.peer.peer?.id, FeatureHiddenChatsHooks.holds(context, chat, { [weak self] in self?.openTransaction(transaction, morphSource: morphSource) }) { return } // ASSISTANT-HOOK
         revealsSentTransfer = true
-        let shown = walletTransactionHidingPeer(transaction, visibility: state.hiddenChats)
+        let isCovered = transaction.peer.peer.map { FeatureHiddenChatsHooks.isClosed(context.account, $0.id) } ?? false // ASSISTANT-HOOK
+        let shown = walletTransactionHidingPeer(transaction, visibility: state.hiddenChats, isCovered: isCovered) // ASSISTANT-HOOK
         if let controller = makeWalletTransactionController(context: context, environment: environment, walletContext: walletContext, subject: .transaction(shown), transferAnimation: transferAnimation, source: staking.source) {
             showModal(with: controller, for: context.window, morphSource: morphSource)
         }

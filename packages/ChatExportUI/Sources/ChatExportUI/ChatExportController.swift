@@ -2,6 +2,7 @@ import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import Postbox
+import HiddenChatHooks // ASSISTANT-HOOK
 import TelegramCore
 import Localization
 import TelegramTheme
@@ -278,7 +279,17 @@ private final class ChatExportHeaderView: NavigationHeaderView {
 
 // MARK: - Start / banner presentation
 
+private func afterCheck(_ context: any AccountContextProtocol, of chat: PeerId?, _ start: @escaping () -> Void) { // ASSISTANT-HOOK
+    _ = (FeatureHiddenChatsHooks.context(for: context.account).closed |> take(1) |> deliverOnMainQueue).startStandalone(next: { closed in
+        if !closed.contains(where: { (chat == nil || chat == $0) && FeatureHiddenChatsHooks.holds(context, $0, start) }) { start() }
+    })
+}
+
 public func startChatExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
+    afterCheck(context, of: peerId.isReplies ? nil : peerId) { startCheckedExport(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings) } // ASSISTANT-HOOK
+}
+
+private func startCheckedExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) { // ASSISTANT-HOOK
     if presentRunningExport() {
         return
     }
@@ -612,6 +623,11 @@ private final class FullExportHeaderView: NavigationHeaderView {
 // MARK: - Start / banner presentation
 
 public func beginFullExport(context: any AccountContextProtocol, settings: FullExportSettings, closeSettings: @escaping () -> Void) {
+    guard !settings.sections.isDisjoint(with: .chats) else { return beginCheckedExport(context: context, settings: settings, closeSettings: closeSettings) } // ASSISTANT-HOOK
+    afterCheck(context, of: nil) { beginCheckedExport(context: context, settings: settings, closeSettings: closeSettings) } // ASSISTANT-HOOK
+}
+
+private func beginCheckedExport(context: any AccountContextProtocol, settings: FullExportSettings, closeSettings: @escaping () -> Void) { // ASSISTANT-HOOK
     if runningExport.session != nil {
         closeSettings()
         _ = presentRunningExport()

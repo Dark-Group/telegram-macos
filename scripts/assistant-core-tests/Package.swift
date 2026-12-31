@@ -28,9 +28,13 @@ let package = Package(
             name: "HiddenSpaceUI",
             dependencies: ["HiddenChats", "HiddenSpace"],
             path: "HiddenSpaceUI"),
+        .target(
+            name: "LocalAgent",
+            dependencies: ["HiddenChats", "Postbox", "TelegramCore"],
+            path: "LocalAgent"),
         .testTarget(
             name: "AssistantCoreTests",
-            dependencies: ["AssistantKit", "ProtectedChats", "HiddenChats", "HiddenSpaceUI", "HiddenSpace", "TelegramCore", "Postbox", .product(name: "SwiftSignalKit", package: "SSignalKit"), "MtProtoKit", "TelegramApi", "EncryptionProvider"],
+            dependencies: ["LocalAgent", "AssistantKit", "ProtectedChats", "HiddenChats", "HiddenSpaceUI", "HiddenSpace", "TelegramCore", "Postbox", .product(name: "SwiftSignalKit", package: "SSignalKit"), "MtProtoKit", "TelegramApi", "EncryptionProvider"],
             path: "Tests",
             swiftSettings: [.define("TELEGRAM_NEWS_FEED_API"), .define("TELEGRAM_BOT_PROFILE_WIDGET_API")]
         ),

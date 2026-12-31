@@ -62,7 +62,7 @@ func addAssistantMenus() {
 
 func assistantSecureNames(_ controllers: [ViewController]) -> [String] {
     let screens = controllers.compactMap { ($0 as? LoomScreenController ?? ($0 as? LoomModalController)?.screen)?.screenId } + LoomScreenController.visible.compactMap(\.screenId)
-    return screens.contains(where: AssistantLoomScreens.isProtected) ? ["Assistant.SecureScreen"] : []
+    return LockedChats.isOpen || screens.contains(where: AssistantLoomScreens.isProtected) ? ["Assistant.SecureScreen"] : []
 }
 
 final class ArchiveRecorder {

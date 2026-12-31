@@ -675,7 +675,8 @@ private final class ShareModalSession {
             let lower = query.lowercased()
             return items.filter { ($0.threadData?.info.title ?? $0.renderedPeer.chatOrMonoforumMainPeer?._asPeer().displayTitle ?? "").lowercased().contains(lower) }
         } |> deliverOnMainQueue
-        let disposable = origin.preservingPresentation(signal).start(next: { [weak self] items in
+        let checked = FeatureHiddenChatsHooks.afterCheck(context, context.account, peerId, empty: [], signal) |> deliverOnMainQueue // ASSISTANT-HOOK
+        let disposable = origin.preservingPresentation(checked).start(next: { [weak self] items in // ASSISTANT-HOOK
             guard let self else { return }
             var peerUpdates: [Peer] = []
             let rows: [Value] = items.compactMap { item in

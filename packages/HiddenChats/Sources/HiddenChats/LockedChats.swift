@@ -28,20 +28,34 @@ public final class LockedChats {
 
     private let promise = Promise<[PeerId: Set<PeerId>]>()
     private let loaded = Atomic<[PeerId: Set<PeerId>]?>(value: nil)
+    private let outPromise = Promise<Set<PeerId>>()
+    private let outNow = Atomic<Set<PeerId>>(value: [])
+    private let chosenNow = Atomic<Set<PeerId>>(value: [])
+    private let nearPromise = Promise<Set<PeerId>>()
+    private let nearNow = Atomic<Set<PeerId>>(value: [])
 
-    init(userId: PeerId, postbox: Postbox, links: @escaping (Set<PeerId>) -> Signal<[PeerId: Set<PeerId>], NoError>) {
+    init(userId: PeerId, postbox: Postbox, links: @escaping (Set<PeerId>) -> Signal<[PeerId: Set<PeerId>], NoError>, near: @escaping (Set<PeerId>) -> Signal<Set<PeerId>, NoError> = { _ in .single([]) }) {
+        let outNow = outNow, nearNow = nearNow
+        defer {
+            let settings = HiddenChatsStorage.accountManager.map { $0.sharedData(keys: [Self.settingsKey]) |> map { $0.entries[Self.settingsKey]?.get(ProtectedChatsSettings.self) } }
+            outPromise.set((settings ?? .single(nil)) |> map { settings in
+                Set((settings.flatMap { $0.isOn ? $0.chats(of: userId.toInt64()) : nil } ?? []).map { PeerId($0) })
+            } |> distinctUntilChanged |> beforeNext { _ = outNow.swap($0) })
+            nearPromise.set(combineLatest(promise.get(), outPromise.get()) |> map { $1.union($0.keys) } |> distinctUntilChanged |> mapToSignal(near) |> beforeNext { _ = nearNow.swap($0) })
+        }
         guard let accountManager = HiddenChatsStorage.accountManager else {
             _ = loaded.swap([:])
             promise.set(.single([:]))
             return
         }
-        let loaded = loaded
+        let loaded = loaded, chosenNow = chosenNow
         promise.set(combineLatest(accountManager.sharedData(keys: [Self.settingsKey]), Self.hasPasscode(accountManager))
         |> map { view, hasPasscode -> Set<PeerId> in
             guard hasPasscode, let settings = view.entries[Self.settingsKey]?.get(ProtectedChatsSettings.self), settings.isOn else { return [] }
             return Set(settings.locked(of: userId.toInt64()).map { PeerId($0) })
         }
         |> distinctUntilChanged
+        |> beforeNext { _ = chosenNow.swap($0) }
         |> mapToSignal { chats -> Signal<[PeerId: Set<PeerId>], NoError> in
             guard !chats.isEmpty else { return .single([:]) }
             let key: PostboxViewKey = .associatedPeerIds(peerIds: chats)
@@ -56,6 +70,22 @@ public final class LockedChats {
 
     public var value: Signal<Set<PeerId>, NoError> {
         return promise.get() |> map { Set($0.values.joined()) } |> distinctUntilChanged
+    }
+
+    var out: Signal<Set<PeerId>, NoError> {
+        return outPromise.get()
+    }
+
+    var currentOut: Set<PeerId> {
+        return outNow.with { $0 }
+    }
+
+    var forPrograms: Signal<Set<PeerId>, NoError> {
+        return combineLatest(value, outPromise.get(), nearPromise.get()) |> map { $0.union($1).union($2) } |> distinctUntilChanged
+    }
+
+    var currentForPrograms: Set<PeerId> {
+        return current.union(chosenNow.with { $0 }).union(currentOut).union(nearNow.with { $0 })
     }
 
     public var closed: Signal<Set<PeerId>, NoError> {

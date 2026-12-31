@@ -1107,6 +1107,7 @@ public struct FullExportSections: OptionSet {
     public static let stories = FullExportSections(rawValue: 1 << 9)
     public static let otherData = FullExportSections(rawValue: 1 << 10)
 
+    static let chats: FullExportSections = [.personalChats, .botChats, .privateGroups, .privateChannels, .publicGroups, .publicChannels] // ASSISTANT-HOOK
     public static let defaultSections: FullExportSections = [.personalInfo, .contacts, .stories, .personalChats, .privateGroups]
     public init(rawValue: Int32) {
         self.rawValue = rawValue
@@ -1997,7 +1998,8 @@ private final class FullExportRun {
             }
         }
         var result: [FrequentContact] = []
-        for (peer, category, rating) in raw {
+        let hidden = FeatureHiddenChatsHooks.context(for: context.account).current.hiddenPeerIds // ASSISTANT-HOOK
+        for (peer, category, rating) in raw where !hidden.contains(peer.id) || !FeatureHiddenChatsHooks.isClosed(context.account, peer.id) { // ASSISTANT-HOOK
             let name = peer.displayTitle
             let photoSrc = copyCachedAvatar(peer, fileName: "frequent_\(UInt64(bitPattern: peer.id.toInt64())).jpg")
             result.append(FrequentContact(name: name, category: category, rating: rating, colorIndex: colorIndexFor(peer.id), initials: initialsFor(name), photoSrc: photoSrc))

@@ -526,6 +526,8 @@ enum PeerMediaGiftsLoomLibrary {
 
         func openGift(giftKey: String, call: LoomCall) {
             guard !hasPresentedGiftModal, let option = currentGiftsByKey[giftKey], let toPeer = state.peer else { return }
+            if option.text != nil, let sender = option.fromPeer, FeatureHiddenChatsHooks.holds(context, sender.id, { [weak self] in self?.openGift(giftKey: giftKey, call: call) }) { return } // ASSISTANT-HOOK
+            let isCovered = option.fromPeer.map { FeatureHiddenChatsHooks.isClosed(context.account, $0.id) } ?? false // ASSISTANT-HOOK
             let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
             let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
             let view = call.origin as? LoomView
@@ -563,8 +565,8 @@ enum PeerMediaGiftsLoomLibrary {
             let purpose: Star_TransactionPurpose = .starGift(
                 gift: option.gift,
                 convertStars: option.convertStars ?? 0,
-                text: option.text,
-                entities: option.entities,
+                text: isCovered ? nil : option.text, // ASSISTANT-HOOK
+                entities: isCovered ? nil : option.entities, // ASSISTANT-HOOK
                 nameHidden: option.fromPeer != nil,
                 savedToProfile: option.savedToProfile,
                 converted: option.convertStars == nil,
@@ -597,8 +599,8 @@ enum PeerMediaGiftsLoomLibrary {
                     purpose: .starGift(
                         gift: option.gift,
                         convertStars: option.convertStars,
-                        text: option.text,
-                        entities: option.entities,
+                        text: isCovered ? nil : option.text, // ASSISTANT-HOOK
+                        entities: isCovered ? nil : option.entities, // ASSISTANT-HOOK
                         nameHidden: option.nameHidden,
                         savedToProfile: option.savedToProfile,
                         converted: false,

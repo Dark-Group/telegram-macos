@@ -20,7 +20,6 @@ state size = 100
 state sizes = []
 state format = 0
 state encrypted = true
-state submitting = false
 
 func accountSections() = [
     ["id": "personal", "title": "ExportData.PersonalInfo", "mask": 1],
@@ -79,13 +78,10 @@ on toggleSection(id) {
 }
 
 on primary() {
-    if !submitting {
-        if folder == nil || folder.path == "" {
-            ui.shake("folder")
-        } else {
-            submitting = true
-            fullExport.start(selectedSections(), map(selectedMedia(), "id"), size, folder.path, format, encrypted)
-        }
+    if folder == nil || folder.path == "" {
+        ui.shake("folder")
+    } else {
+        fullExport.start(selectedSections(), map(selectedMedia(), "id"), size, folder.path, format, encrypted)
     }
 }
 

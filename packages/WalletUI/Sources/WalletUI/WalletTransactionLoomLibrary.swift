@@ -13,6 +13,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
+import HiddenChatHooks // ASSISTANT-HOOK
 import WalletContext
 
 struct WalletTransactionOpenActions: Equatable {
@@ -779,7 +780,8 @@ final class WalletTransactionLoomFlow {
                 if updatedTransaction.comment != transaction.comment || updatedTransaction.commentEncrypted != transaction.commentEncrypted {
                     current.decryptedComment = nil
                 }
-                current.transaction = updatedTransaction
+                let isCovered = updatedTransaction.peer.peer.map { FeatureHiddenChatsHooks.isClosed(context.account, $0.id) } ?? false // ASSISTANT-HOOK
+                current.transaction = isCovered ? walletTransactionHidingPeer(updatedTransaction, visibility: FeatureHiddenChatsHooks.context(for: context.account).current, isCovered: true) : updatedTransaction // ASSISTANT-HOOK
             }
             return current
         }

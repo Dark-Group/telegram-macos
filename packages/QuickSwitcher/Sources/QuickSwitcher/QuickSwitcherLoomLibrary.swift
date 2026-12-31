@@ -45,7 +45,7 @@ enum QuickSwitcherLoomLibrary {
             peers = { accountEntries(context: context, query: $0) }
         }
         let topics: (PeerId) -> Signal<[Topic], NoError> = { peerId in
-            forumTopics(context: context, peerId: peerId)
+            FeatureHiddenChatsHooks.afterCheck(context, context.account, peerId, empty: [], showModalProgress(signal: forumTopics(context: context, peerId: peerId), for: context.window)) // ASSISTANT-HOOK
         }
         return make(context: context, peers: peers, topics: topics)
     }
@@ -75,7 +75,7 @@ enum QuickSwitcherLoomLibrary {
                 return {}
             }
             let account = context.account
-            let disposable = (showModalProgress(signal: topics(PeerId(raw)), for: context.window) |> deliverOnMainQueue).start(next: { [weak origin = call.origin as? NSView] topics in
+            let disposable = (topics(PeerId(raw)) |> deliverOnMainQueue).start(next: { [weak origin = call.origin as? NSView] topics in // ASSISTANT-HOOK
                 let stickers = origin.flatMap { LoomStickerFiles.owner(of: $0) }
                 update(.record(["peer": .string(value), "generation": .int(generation), "ready": .bool(true), "items": .list(topics.map { topicRecord($0, account: account, images: images, stickers: stickers) })]))
             })

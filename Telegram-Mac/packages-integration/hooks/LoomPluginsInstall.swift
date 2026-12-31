@@ -622,7 +622,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         self.themeProvider = themeProvider
         runtime = LoomPluginRuntime(registry: registry, backend: { [weak context] in
             guard let context else { return nil }
-            return context.loomTelegramReadBackend(visibility: visibility.visibility)
+            return context.loomTelegramReadBackend(visibility: visibility.visibilityForPrograms) // ASSISTANT-HOOK
         }, writeBackend: { [weak context] in
             guard let context else { return nil }
             return LoomTelegramEngineWriteBackend(engine: context.engine)
@@ -630,7 +630,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             guard let id = TelegramReadPeerID(peer.id), visibility.isLoaded, !visibility.current.isPrivate,
                   id.namespace != Namespaces.Peer.SecretChat._internalGetInt32Value() else { return false }
             let peerId = PeerId(namespace: ._internalFromInt32Value(id.namespace), id: ._internalFromInt64Value(id.id))
-            return visibility.current.isVisible(peerId)
+            return visibility.current.isVisible(peerId) && !visibility.isKeptFromPrograms(peerId) // ASSISTANT-HOOK
         })
         runtime.appLibraries = { telegramLoomLibraries }
         runtime.composerBackend = { [weak context] in
@@ -858,7 +858,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             application?.refreshLoomPluginSurfaces()
         }
         runtime.setAvailable(false)
-        privacyDisposable.set((visibility.visibility |> deliverOnMainQueue).start(next: { [weak self, weak application] current in
+        privacyDisposable.set((visibility.visibilityForPrograms |> deliverOnMainQueue).start(next: { [weak self, weak application] current in // ASSISTANT-HOOK
             self?.updateAvailability()
             self?.runtime.privacyDidChange(visibility: TelegramReadVisibility(
                 hiddenPeerIds: Set(current.hiddenPeerIds.map(telegramReadPeerKey)), isPrivate: current.isPrivate

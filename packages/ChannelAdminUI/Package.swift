@@ -12,6 +12,7 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
+    ("HiddenChatHooks", "../HiddenChatHooks"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
     ("AvatarUI", "../AvatarUI"),
     ("ShortPeerRow", "../ShortPeerRow"),

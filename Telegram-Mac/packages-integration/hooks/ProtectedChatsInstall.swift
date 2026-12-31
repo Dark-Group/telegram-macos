@@ -9,6 +9,7 @@ import HiddenChats
 import InAppSettings
 import InputDataUI
 import InstantPageUI
+import LocalAgent
 import LocalAnimations
 import Localization
 import LoomNative
@@ -22,7 +23,13 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 import TGUIKit
+import WebAppUI
 import WidgetUI
+#if DEBUG
+import LoomCore
+@testable import LocalAgent
+@testable import LoomTelegramAPI
+#endif
 
 final class ProtectedChatsDoor {
     enum Level: CaseIterable {
@@ -657,6 +664,41 @@ extension ProtectedChatsDoor {
     }
 }
 
+enum ProgramAccess {
+    static func install() {
+        AssistantPrograms.hides = { HiddenChatsContext.context(for: $0).isKeptFromPrograms($1) }
+        MiniAppAgentBridge.keepsNewPages = { LockedChats.isOpen }
+    }
+
+    static func hides(_ chat: PeerId, _ account: Account? = nil) -> Bool {
+        let contexts = account.map { [HiddenChatsContext.context(for: $0)] } ?? HiddenChatsContext.all()
+        return contexts.contains { $0.isKeptFromPrograms(chat) }
+    }
+
+    static func hides(_ player: APController) -> Bool {
+        switch player.currentSong?.entry {
+        case let .song(message): return hides(message.id.peerId, player.account)
+        case .savedMusic, nil: return false
+        default: return LockedChats.isOpen
+        }
+    }
+
+    static func afterListIsKnown<T>(_ account: Account) -> (Signal<T, NoError>) -> Signal<T, NoError> {
+        let list = HiddenChatsContext.context(for: account).visibilityForPrograms |> take(1)
+        return { signal in combineLatest(signal, list) |> map { $0.0 } |> deliverOnMainQueue }
+    }
+
+    static func whenListIsKnown(_ account: Account, _ action: @escaping () -> Void) {
+        _ = (Signal<Void, NoError>.single(()) |> afterListIsKnown(account)).startStandalone(next: action)
+    }
+
+    static func startAgents(_ context: AccountContext) {
+        whenListIsKnown(context.account) { [weak context] in
+            if let context, context.isCurrent { LocalAgentActionService.shared.start(context: context) }
+        }
+    }
+}
+
 #if DEBUG
 extension ProtectedChatsDoor {
     private func listenToTests() {
@@ -687,6 +729,7 @@ extension ProtectedChatsDoor {
             case "v": LoomScreens.open(AssistantLoomScreens.archive, context: context, state: ["chat": .string("")], presentation: .push)
             case "n": Self.notifications(context.account).forEach { NSLog("Protected test: notification %@", $0) }
             case "m": Self.addGroups(context.account)
+            case "x": Self.askPrograms(context, chat ?? OfflineAccountSeed.friendId)
             case "a": _ = updatePasscodeSettings(context.sharedContext.accountManager, { $0.withUpdatedTimeout(nil) }).start()
             case "i": break
             default: return event
@@ -696,6 +739,98 @@ extension ProtectedChatsDoor {
             let stack = "\(String(describing: type(of: shown))) of \(context.bindings.rootNavigation().stackCount)"
             NSLog("Protected test: header %@ level [%@] inside %d session %d minutes %d hidden %d locked %d page %d shown [%@] windows %@", "\(items.header.map(\.title))", items.level?.title ?? "-", self.isInside ? 1 : 0, self.session.isOpen ? 1 : 0, self.store?.current?.minutes ?? 0, HiddenChatsContext.context(for: context.account).current.hiddenPeerIds.count, HiddenChatsContext.context(for: context.account).locked.current.count, self.pages.object(forKey: shown) == nil ? 0 : 1, stack, "\(windows)")
             return nil
+        }
+    }
+
+    private static func askPrograms(_ context: AccountContext, _ chat: PeerId) {
+        _ = (context.account.postbox.transaction { transaction -> [String] in
+            let texts = { (chat: PeerId) -> [String] in
+                var texts = [String]()
+                transaction.withAllMessages(peerId: chat, namespace: Namespaces.Message.Cloud) { message in
+                    texts.append(message.text)
+                    return true
+                }
+                return texts
+            }
+            let others = Set(([context.peerId] + LockedRowsCheck.chats.map(\.id)).filter { $0 != chat }.flatMap(texts))
+            return texts(chat).filter { $0.count > 5 && !others.contains($0) }
+        } |> deliverOnMainQueue).start(next: { secrets in
+            let isKept = HiddenChatsContext.context(for: context.account).isKeptFromPrograms(chat)
+            NSLog("Protected test: programs asked about %@ kept %d texts %d", "\(chat.toInt64())", isKept ? 1 : 0, secrets.count)
+            askTools(context, chat, secrets, isKept)
+            askPlugins(context, chat, secrets)
+        })
+    }
+
+    private static func askTools(_ context: AccountContext, _ chat: PeerId, _ secrets: [String], _ isKept: Bool) {
+        let dispatcher = LocalAgentActionDispatcher(environment: TelegramAgentEnvironment(context: context), permissions: { LocalAgentPermissions(fullAccess: true) })
+        let chatKeys = ["chat", "user", "bot", "from", "to", "person", "source", "of"], tools = LocalAgentCatalog.tools
+        let leftOut = ["ui_", "loom_", "addon_", "app_settings", "save_shortcut", "shortcut_screen", "reveal_download"]
+        let answers = Atomic<[String: String]>(value: [:]), group = DispatchGroup(), queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 24
+        for tool in tools where !leftOut.contains(where: tool.name.hasPrefix) {
+            let isAboutChat = tool.parameters.contains(where: chatKeys.contains)
+            for isAsked in [true, false] where tool.rule == .allow || (isKept && isAsked && isAboutChat) {
+                var params: [String: Any] = ["_quiet": true]
+                for name in tool.parameters where isAsked || !chatKeys.contains(name) {
+                    switch name {
+                    case "to": params[name] = "me"
+                    case _ where chatKeys.contains(name): params[name] = String(chat.toInt64())
+                    case "message_id": params[name] = 1
+                    case "message_ids": params[name] = [1]
+                    case "query": params[name] = String((secrets.first ?? "test").prefix(7))
+                    case "limit": params[name] = 20
+                    case "text" where tool.rule == .confirm: params[name] = "asked by the test"
+                    default: break
+                    }
+                }
+                group.enter()
+                queue.addOperation {
+                    let result = dispatcher.perform(action: tool.name, params: params)
+                    _ = answers.modify { var answers = $0; answers[tool.name + (isAsked ? "" : " without a chat")] = "\(result)"; return answers }
+                    group.leave()
+                }
+            }
+        }
+        group.notify(queue: .main) {
+            let answers = answers.with { $0 }, failed = answers.values.filter { $0.hasPrefix("failure") }.count
+            let leaks = answers.filter { answer in secrets.contains { answer.value.contains($0) } }.keys.sorted()
+            for name in ["screenshot", "current_screen", "player_state", "unread_chats"] { NSLog("Protected test: tool %@ %@", name, String((answers[name] ?? "-").prefix(300))) }
+            NSLog("Protected test: tools %d answers %d refused %d with a text %d %@", tools.count, answers.count, failed, leaks.count, "\(leaks)")
+        }
+    }
+
+    private static func askPlugins(_ context: AccountContext, _ chat: PeerId, _ secrets: [String]) {
+        let backend = context.loomTelegramReadBackend(visibility: HiddenChatsContext.context(for: context.account).visibilityForPrograms)
+        let peer = TelegramReadPeerID(namespace: chat.namespace._internalGetInt32Value(), id: chat.id._internalGetInt64Value()), message = TelegramReadMessageID(peer: peer, namespace: Namespaces.Message.Cloud, id: 1)
+        let answers = Atomic<[String: String]>(value: [:]), reads = DisposableSet()
+        var started = 0
+        for source in TelegramReadSource.allCases {
+            let values = source.parameters.prefix { !$0.omittable || $0.kind == .peerId }.map { parameter -> Value in
+                switch parameter.kind {
+                case .peerId: return .string(peer.string)
+                case .peerIds: return .list([.string(peer.string)])
+                case .messageId: return .string(message.string)
+                case .messageIds, .nonemptyMessageIds: return .list([.string(message.string)])
+                case .string: return .string(String((secrets.first ?? "test").prefix(7)))
+                case .int64: return .string("1")
+                case .int32, .integer, .count: return .int(20)
+                case let kind: return kind.choices.first.map(Value.string) ?? .null
+                }
+            }
+            for values in [values, []] {
+                guard let arguments = TelegramReadArguments(source.parameters, values) else { continue }
+                started += 1
+                let stop = backend.start(source, arguments: arguments, emit: { value in
+                    _ = answers.modify { var answers = $0; answers[source.rawValue, default: ""] += "\(value)"; return answers }
+                }, complete: {})
+                reads.add(ActionDisposable(action: stop))
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+            reads.dispose()
+            let answers = answers.with { $0 }, leaks = answers.filter { answer in secrets.contains { answer.value.contains($0) } }.keys.sorted()
+            NSLog("Protected test: plugin reads %d of %d sources, answered %d, with a text %d %@", started, TelegramReadSource.allCases.count, answers.count, leaks.count, "\(leaks)")
         }
     }
 
@@ -719,6 +854,18 @@ extension ProtectedChatsDoor {
         }
     }
 
+    private static func addTopics(_ chat: PeerId, _ time: Int32, _ sender: PeerId, _ transaction: Transaction) {
+        for (thread, title) in [(Int64(1), "General"), (Int64(2), "Secret Topic")] {
+            let topic = MessageHistoryThreadData(creationDate: time, isOwnedByMe: false, author: sender, info: EngineMessageHistoryThread.Info(title: title, icon: nil, iconColor: 0x6FB9F0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 0, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+            guard let data = CodableEntry(topic) else { continue }
+            transaction.setMessageHistoryThreadInfo(peerId: chat, threadId: thread, info: StoredMessageHistoryThreadInfo(data: data, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
+            transaction.addMessages([StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: Int32(thread) + 10), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: time, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: sender, text: "only in \(title)", attributes: [], media: [])], location: .UpperHistoryBlock)
+        }
+        if let data = CodableEntry([String: Int32]()) {
+            transaction.setPeerThreadCombinedState(peerId: chat, state: StoredPeerThreadCombinedState(data: data, validIndexBoundary: .init(timestamp: 0, threadId: 0, messageId: 1)))
+        }
+    }
+
     private static func addGroups(_ account: Account) {
         let time = Int32(Date().timeIntervalSince1970), sender = OfflineAccountSeed.friendId
         _ = account.postbox.transaction { transaction in
@@ -728,6 +875,7 @@ extension ProtectedChatsDoor {
                 transaction.addMessages([StoreMessage(id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: time - Int32(index), flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: sender, text: "meet me at nine", attributes: [], media: [])], location: .UpperHistoryBlock)
                 transaction.removeHole(peerId: chat.id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
             }
+            for chat in LockedRowsCheck.chats where (chat as? TelegramChannel)?.flags.contains(.isForum) == true { addTopics(chat.id, time, sender, transaction) }
             for group in [PeerGroupId.root, Namespaces.PeerGroup.archive] {
                 for hole in transaction.allChatListHoles(groupId: group) { transaction.replaceChatListHole(groupId: group, index: hole.index, hole: nil) }
             }

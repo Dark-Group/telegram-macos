@@ -22,7 +22,7 @@ func installLoomTelegramReadHooks() {
 
 extension AccountContext {
     func telegramReadLibraries(grants: Set<TelegramReadPermission> = []) -> LoomLibraries {
-        let visibility = HiddenChatsContext.context(for: account).visibility
+        let visibility = HiddenChatsContext.context(for: account).visibilityForPrograms // ASSISTANT-HOOK
         let backend = loomTelegramReadBackend(visibility: visibility)
         return TelegramReadLibrary.make(backend: backend, grants: grants)
     }

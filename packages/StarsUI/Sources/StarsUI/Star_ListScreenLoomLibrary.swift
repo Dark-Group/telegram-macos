@@ -652,8 +652,8 @@ public enum Star_ListScreenLoomLibrary {
             let visibility = FeatureHiddenChatsHooks.context(for: context.account).visibility
             let transactionRecords = transactions.state |> map(\.transactions) |> distinctUntilChanged
             var transactionRevision = 0
-            let projectedTransactions = combineLatest(queue: .mainQueue(), transactionRecords, visibility) |> map { records, visibility in
-                let mappedTransactions: [Star_Transaction] = records
+            let projectedTransactions = combineLatest(queue: .mainQueue(), transactionRecords, visibility, FeatureHiddenChatsHooks.context(for: context.account).closed) |> map { records, visibility, closed in // ASSISTANT-HOOK
+                let mappedTransactions: [Star_Transaction] = records.map { $0.covered(closed) } // ASSISTANT-HOOK
                     .filter { value in
                         if case let .peer(peer) = value.peer {
                             return visibility.allowsActivity(from: peer.id)

@@ -23,12 +23,14 @@ private func performAgentAction(_ action: String, params: [String: Any]) async t
         throw AgentIntentError(message: L.agent.scriptingLogInToTelegramFirst)
     }
     return try await withCheckedThrowingContinuation { continuation in
-        LocalAgentScripting.perform(context: context, action: action, params: params) { result in
-            switch result {
-            case let .success(value):
-                continuation.resume(returning: value)
-            case let .failure(error):
-                continuation.resume(throwing: AgentIntentError(message: error.text))
+        ProgramAccess.whenListIsKnown(context.account) { // ASSISTANT-HOOK
+            LocalAgentScripting.perform(context: context, action: action, params: params) { result in
+                switch result {
+                case let .success(value):
+                    continuation.resume(returning: value)
+                case let .failure(error):
+                    continuation.resume(throwing: AgentIntentError(message: error.text))
+                }
             }
         }
     }
