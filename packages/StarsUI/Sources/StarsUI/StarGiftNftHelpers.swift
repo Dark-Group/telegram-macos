@@ -1,5 +1,6 @@
 import Cocoa
 import Foundation
+import HiddenChatHooks // ASSISTANT-HOOK
 import TGUIKit
 import UniqueGiftBackground
 import TelegramCore
@@ -71,6 +72,7 @@ public func makeGiftOriginalInfoString(_ gift: StarGift.UniqueGift, peerMap: [Pe
     for attr in gift.attributes {
         switch attr {
         case let .originalInfo(senderPeerId, recipientPeerId, date, text, entities):
+            let text = senderPeerId.map { FeatureHiddenChatsHooks.isClosed(context.account, $0) } == true ? nil : text // ASSISTANT-HOOK
             let senderName = senderPeerId.flatMap { peerMap[$0]?._asPeer().displayTitle }
             let recipientName = peerMap[recipientPeerId]?._asPeer().displayTitle ?? ""
             let dateString = stringForMediumDate(timestamp: date)

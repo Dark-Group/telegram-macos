@@ -1,4 +1,5 @@
 #if DEBUG
+import ApiCredentials // ASSISTANT-HOOK
 import Cocoa
 import TGUIKit
 import HiddenChats
@@ -150,6 +151,7 @@ enum DevInspector {
     }
 
     private static func hiddenChatOnScreen() -> Bool {
+        if ApiEnvironment.isolatedTestProfile == nil, !assistantSecureNames([]).isEmpty { return true } // ASSISTANT-HOOK
         guard let context else { return false }
         let visibility = HiddenChatsContext.context(for: context.account).current
         if let peerId = context.globalLocationId?.peerId, !visibility.isVisible(peerId) {

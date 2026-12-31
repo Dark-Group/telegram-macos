@@ -113,6 +113,12 @@ Accepted by the user on 2026-12-30 with the plan for protected chats (P1, part A
 | K46 | An answer in "Replies" belongs to the chat it was written in: it is covered in the row of "Replies" and missing in that chat while its source is closed |
 | K47 | A message can be scheduled for a locked chat without the check. It is then not compared with the cards and sums of that chat, because the question would show them |
 | K48 | Stories of a locked person open only after the same check, from every way in: the bar above the list, the ring of a photo, a link, a notification, a profile, a story found by its hashtag. They are not marked as seen before the check, are left out when somebody swipes from person to person, and the viewer closes with the chats. Chosen by the user on 2026-12-31 |
+| K49 | Programs never get messages of a protected chat, also not while the user has it open: agents and Telegram's AI assistant, Siri and Shortcuts, plugins, pictures of the screen. Whoever opens a chat reads it themself; a program would read it in the same minutes and could send it to a model on the internet. Default of part D, told to the user, who can turn it around |
+| K50 | For a program a locked chat does not exist: it gets the same answer as for a chat it does not know. So an agent, Siri or a Shortcut can't open it or write to it either. Its name can still stand in lists of people that Telegram's tools make without asking (contacts, storage by chat, readers of a message, authors of stories, the current call), and it counts in the number of unread messages |
+| K51 | K49 and K50 hold for both levels. The phrase spaces of Telegram stay as Telegram made them |
+| K52 | The assistant also gets nothing when the user drops it on a message, selects messages for it, shares them with it or runs a shortcut on them. Sharing says why. Copying, forwarding to another chat and saving a file remain possible, as copies the user makes |
+| K53 | An export asks for the check before it begins: of a locked chat, of "Replies", and of the whole account as soon as chats are chosen and there is a locked one. Without the check nothing is exported. Once begun it goes on when the chats close |
+| K54 | The storage page, News, topics of a forum in the quick switcher and when forwarding, quotes in the polls of a profile and in the log of the admins, and the picture of paid media in the Stars list follow K42: missing or covered while closed. A gift with a text and a wallet transfer with a comment ask first. From a person out of the list they are shown without the text, because a check would tell that there is something |
 
 Proposed with the plan and shown to the user, who can still change them:
 
@@ -580,3 +586,33 @@ Known limits:
 - If the check ends while the story next to the shown one belongs to a locked person, the viewer closes too.
 - Within five seconds after the time is over the chats may still be open: the clock looks every five seconds, as in part A. A click on a chat asks at once.
 - Input in the search or the viewer doesn't count as use (K38): results of locked chats go away when the time is over, also while somebody scrolls through them.
+
+## No way around, for programs (P1, part D), 2026-12-31
+
+| Decision | Why |
+|---|---|
+| `HiddenChatsContext.context(for:)` looks at the module that asks (`#fileID`). The module `LocalAgent` gets an answer in which protected chats are hidden like the chats of a phrase space | Telegram's agent code lies in a submodule that can't be changed, and 351 tools ask this one function. The compiler writes the name of the module, no program can choose it |
+| Agents start only when the list of locked chats is known. So do Shortcuts and the accounts in the background | The old answer is a set of chats and can't say "I don't know yet". At launch the agent code looks for new messages at once |
+| Plugins get the same set through Telegram's own filter for Hidden Chats, which looks at every record of every read and event | One place instead of 216 reads |
+| "Replies" is hidden from programs as long as anything is protected | Its messages come from other chats, and the tools don't look at their source |
+| While the protected chats are open the whole window is a protected screen: no snapshot, no picture, no text, no title. The archive window now also stops the picture, which it did not since S4 | A search result, a quote or a photo is on the screen as well as the chat. Telegram's tool for the picture never asked for protected screens |
+| A web page, a mini app or Instant View that is opened while the protected chats are open is never shown to an agent, also not after they close | Nobody knows from which chat a page was opened |
+| News is off for agents as long as a channel is protected | The tools read the feed without asking about chats; Telegram offers only this one switch |
+| Two lists of Telegram's core (gifts of a profile, stories found by a hashtag) leave out protected people when an agent asks. Three more places in `scripts/assistant-core.patch` | These tools ask the core directly and look at no other filter |
+| Calls with a protected person are neither recorded nor written down for the assistant | The recording begins by itself for every call once it is switched on |
+| What the assistant is dropped on, shared or told is asked for the account it happens in. Only the few events that carry no account look at every account | A chat that is locked in one account is an ordinary chat in another |
+| The old group of a locked supergroup is locked as well, for people too. For programs the channel behind locked direct messages is hidden | Both hold the same messages under another number |
+| `FeatureHiddenChatsHooks.closed` now means both levels | Community, stories and the lists of this part are then covered for chats out of the list as well |
+
+Known limits:
+- Copies stay readable for programs too: forwarded messages, Saved Messages, a file or a text the user puts into the assistant by hand.
+- What the assistant got before a chat was locked stays in its history, and events that already wait for Dictator (at most 48 hours) are still delivered.
+- A program with permission of macOS to read other apps or to record the screen sees an open chat. Dictator has such a tool of its own (`inspect_mac_apps`); Messenger can't stop it.
+- The recorder of the assistant hears everything Messenger plays, so a voice message of a protected chat that is played during a recorded call with somebody else is written down.
+- An agent still sees names, times, length and outcome of calls in the list of recent calls, names in the lists of K50, and the title of a paid subscription to a protected bot.
+- After a cancelled check in the share sheet, typing in the search field above the topics of a locked forum asks again.
+- A story of a person out of the list that is opened by a link closes at once, without a word.
+- The list of protected pages forgets a browser tab that Messenger throws out of memory and loads again later.
+- If only one kind of chat is exported, the check comes also when the locked chat is of another kind.
+- The page of a gift or a transfer that was opened with the check stays when the chats close.
+- The inspector of the Debug build (off by default) gives no picture and no tree while the protected chats are open, except in a test profile.

@@ -1,3 +1,4 @@
+import HiddenChatHooks // ASSISTANT-HOOK
 import Cocoa
 import InputDataUI
 import InputView
@@ -64,18 +65,18 @@ public func profileGiftQuickLookController(
         context: context,
         gift: gift.gift,
         source: .quickLook(peer, unique),
-        purpose: profileGiftQuickLookPurpose(gift, unique: unique),
+        purpose: profileGiftQuickLookPurpose(gift, unique: unique, isCovered: gift.fromPeer.map { FeatureHiddenChatsHooks.isClosed(context.account, $0.id) } ?? false), // ASSISTANT-HOOK
         giftsContext: giftsContext,
         pinnedInfo: gift.reference.flatMap { .init(pinnedInfo: gift.pinnedToTop, reference: $0) }
     )
 }
 
-func profileGiftQuickLookPurpose(_ gift: ProfileGiftsContext.State.StarGift, unique: StarGift.UniqueGift) -> Star_TransactionPurpose {
+func profileGiftQuickLookPurpose(_ gift: ProfileGiftsContext.State.StarGift, unique: StarGift.UniqueGift, isCovered: Bool = false) -> Star_TransactionPurpose { // ASSISTANT-HOOK
     .starGift(
         gift: gift.gift,
         convertStars: gift.convertStars,
-        text: gift.text,
-        entities: gift.entities,
+        text: isCovered ? nil : gift.text, // ASSISTANT-HOOK
+        entities: isCovered ? nil : gift.entities, // ASSISTANT-HOOK
         nameHidden: gift.nameHidden,
         savedToProfile: gift.savedToProfile,
         converted: false,

@@ -10,7 +10,12 @@ public final class HiddenChatsContext {
     private static let chatsFilePrefix = "chats-"
     private static let chatsLabel = "hidden chats"
 
-    public static func context(for account: Account) -> HiddenChatsContext {
+    public static func context(for account: Account, asker: String = #fileID) -> HiddenChatsContext { // ASSISTANT-HOOK
+        let context = self.context(of: account)
+        return asker.hasPrefix(self.programModule) ? HiddenChatsContext(forProgramsOf: context) : context
+    }
+
+    private static func context(of account: Account) -> HiddenChatsContext { // ASSISTANT-HOOK
         HiddenChatsContext.lock.lock()
         defer { HiddenChatsContext.lock.unlock() }
         if let existing = HiddenChatsContext.contexts[account.id], existing.postbox === account.postbox {
@@ -122,7 +127,7 @@ public final class HiddenChatsContext {
         }
     }
 
-    private static func linkedPeers(account: Account?, peerIds: Set<PeerId>) -> Signal<[PeerId: Set<PeerId>], NoError> {
+    static func linkedPeers(account: Account?, peerIds: Set<PeerId>) -> Signal<[PeerId: Set<PeerId>], NoError> {
         guard let account = account else {
             return .single([:])
         }
@@ -176,6 +181,16 @@ public final class HiddenChatsContext {
 
     public let visibility: Signal<HiddenChatsVisibility, NoError>
     public let locked: LockedChats // ASSISTANT-HOOK
+    private let original: HiddenChatsContext? // ASSISTANT-HOOK
+
+    private init(forProgramsOf context: HiddenChatsContext) { // ASSISTANT-HOOK
+        self.accountId = context.accountId
+        self.userId = context.userId
+        self.postbox = context.postbox
+        self.visibility = context.visibilityForPrograms
+        self.locked = context.locked
+        self.original = context
+    }
 
     private init(accountId: AccountRecordId, userId: PeerId, postbox: Postbox, account: Account) {
         self.accountId = accountId
@@ -191,7 +206,8 @@ public final class HiddenChatsContext {
         }
         HiddenChatsEntry.shared.registerSlotFiles([HiddenChatsContext.chatsFilePrefix + "u" + String(userId.toInt64()), HiddenChatsContext.prefsFilePrefix + "u" + String(userId.toInt64())])
         let weakAccount = WeakAccountBox(account)
-        self.locked = LockedChats(userId: userId, postbox: postbox, links: { HiddenChatsContext.linkedPeers(account: weakAccount.value, peerIds: $0) }) // ASSISTANT-HOOK
+        self.locked = LockedChats(userId: userId, postbox: postbox, links: { HiddenChatsContext.lockedLinks(weakAccount.value, $0) }, near: { HiddenChatsContext.nearChats(weakAccount.value, $0) }) // ASSISTANT-HOOK
+        self.original = nil // ASSISTANT-HOOK
         self.associatedPromise.set(combineLatest(settings, self.privatePromise.get())
         |> map { settings, privateState -> Set<PeerId> in
             return Set(settings.peerIds).union(privateState?.peerIds ?? [])
@@ -244,6 +260,7 @@ public final class HiddenChatsContext {
     }
 
     public var current: HiddenChatsVisibility {
+        if let original { return original.currentForPrograms } // ASSISTANT-HOOK
         let hidden = self.hiddenValue.with { $0 } ?? []
         let privateSpace = self.privateValue.with { $0 }
         let associated = self.associatedValue.with { $0 }

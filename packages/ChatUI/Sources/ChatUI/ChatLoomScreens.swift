@@ -238,8 +238,11 @@ public enum ChatLoomScreens {
         FeatureHiddenChatsHooks.visibilityProvider = { account in
             HiddenChatsContext.context(for: account).visibility |> map(Self.featureHiddenChatsVisibility)
         }
-        FeatureHiddenChatsHooks.closedProvider = { HiddenChatsContext.context(for: $0).locked.closed } // ASSISTANT-HOOK
+        FeatureHiddenChatsHooks.closedProvider = { HiddenChatsContext.context(for: $0).closed } // ASSISTANT-HOOK
+        FeatureHiddenChatsHooks.isClosed = { HiddenChatsContext.context(for: $0).isClosed($1) } // ASSISTANT-HOOK
         FeatureHiddenChatsHooks.covered = LockedChats.covered // ASSISTANT-HOOK
+        FeatureHiddenChatsHooks.quotesCovered = LockedChats.coverQuotes // ASSISTANT-HOOK
+        FeatureHiddenChatsHooks.historyCovered = { LockedChats.cover($0, $1) } // ASSISTANT-HOOK
         FeatureHiddenChatsHooks.holds = { LockedChats.holds($0, $1, false, $2) } // ASSISTANT-HOOK
         FeatureHiddenChatsHooks.strangerPeerTransform = { peer in
             hiddenChatsStrangerPeer(peer)

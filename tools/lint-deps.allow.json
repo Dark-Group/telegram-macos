@@ -30,6 +30,7 @@
   "BusinessUI -> PeerAvatarHooks": "Uses the shared peer avatar source or its image names.",
   "CallsUI -> HiddenChatHooks": "Applies hidden chat visibility and activity restrictions.",
   "ChannelAdminUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
+  "ChannelAdminUI -> HiddenChatHooks": "Covers quotes from locked chats in the log of the admins.",
   "ChannelSettingsUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "ChannelSettingsUI -> HiddenChatHooks": "Applies hidden chat visibility and activity restrictions.",
   "ChatActivityDrawing -> ChatActivityGeometry": "Rasterizes the same activity frames used by the chat header and peer rows.",

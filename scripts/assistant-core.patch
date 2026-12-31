@@ -32,10 +32,10 @@ index 8ea5bc2..3006f22 100644
          self.namespaces = base.namespaces
 diff --git a/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift b/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift
 new file mode 100644
-index 0000000..4b40989
+index 0000000..648866e
 --- /dev/null
 +++ b/submodules/TelegramCore/Sources/State/AssistantMessageHook.swift
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,122 @@
 +import Postbox
 +import SwiftSignalKit
 +
@@ -144,6 +144,20 @@ index 0000000..4b40989
 +        self.observer?(transaction, nil, .edited(updated), [message])
 +    }
 +}
++
++public enum AssistantPrograms { // ASSISTANT-HOOK
++    private static let current = Atomic<(Account, PeerId) -> Bool>(value: { _, _ in false })
++
++    public static var hides: (Account, PeerId) -> Bool {
++        get { current.with { $0 } }
++        set { _ = current.swap(newValue) }
++    }
++
++    static func hiding(_ account: Account, for asker: String) -> ((EnginePeer?) -> Bool)? {
++        guard asker.hasPrefix("LocalAgent/") else { return nil }
++        return { peer in peer.map { self.hides(account, $0.id) } ?? false }
++    }
++}
 diff --git a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
 index 40a0f73..37f3f17 100644
 --- a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
@@ -217,6 +231,76 @@ index aac27e4..72777be 100644
          public static let allWelcomeMessages: Set<Int32> = Set([Namespaces.Message.WelcomeMessageCloud, Namespaces.Message.WelcomeMessageLocal])
          public static let allNonRegular: Set<Int32> = Set([Namespaces.Message.ScheduledCloud, Namespaces.Message.ScheduledLocal, Namespaces.Message.QuickReplyCloud, Namespaces.Message.QuickReplyLocal, Namespaces.Message.WelcomeMessageCloud, Namespaces.Message.WelcomeMessageLocal, Namespaces.Message.EphemeralAnchored])
          public static let allLocal: [Int32] = [
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/StoryListContext.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/StoryListContext.swift
+index d8153ec..ee9c7dc 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/StoryListContext.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/StoryListContext.swift
+@@ -2831,15 +2831,22 @@ public final class SearchStoryListContext: StoryListContext {
+     
+ 
+     public var state: Signal<State, NoError> {
++        let hides = self.hides // ASSISTANT-HOOK
+         return impl.signalWith { impl, subscriber in
+-            return impl.state.start(next: subscriber.putNext)
++            return impl.state.start(next: { value in // ASSISTANT-HOOK
++                var value = value // ASSISTANT-HOOK
++                if let hides { value.items.removeAll { hides($0.peer) } } // ASSISTANT-HOOK
++                subscriber.putNext(value) // ASSISTANT-HOOK
++            })
+         }
+     }
+     
+     private let queue: Queue
+     private let impl: QueueLocalObject<Impl>
++    private let hides: ((EnginePeer?) -> Bool)? // ASSISTANT-HOOK
+     
+-    public init(account: Account, source: Source) {
++    public init(account: Account, source: Source, asker: String = #fileID) { // ASSISTANT-HOOK
++        self.hides = AssistantPrograms.hiding(account, for: asker) // ASSISTANT-HOOK
+         let queue = Queue.mainQueue()
+         self.queue = queue
+         self.impl = QueueLocalObject(queue: queue, generate: {
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift b/submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift
+index a25248e..b4503b4 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift
+@@ -3442,11 +3442,14 @@ public final class ProfileGiftsContext {
+     private let impl: QueueLocalObject<ProfileGiftsContextImpl>
+     
+     public var state: Signal<ProfileGiftsContext.State, NoError> {
++        let hides = self.hides // ASSISTANT-HOOK
+         return Signal { subscriber in
+             let disposable = MetaDisposable()
+             
+             self.impl.with { impl in
+                 disposable.set(impl.state.start(next: { value in
++                    var value = value // ASSISTANT-HOOK
++                    if let hides { value.gifts.removeAll { hides($0.fromPeer) } } // ASSISTANT-HOOK
+                     subscriber.putNext(value)
+                 }))
+             }
+@@ -3457,6 +3460,7 @@ public final class ProfileGiftsContext {
+     
+     public let peerId: EnginePeer.Id
+     public let collectionId: Int32?
++    private let hides: ((EnginePeer?) -> Bool)? // ASSISTANT-HOOK
+     
+     public init(
+         account: Account,
+@@ -3464,10 +3468,12 @@ public final class ProfileGiftsContext {
+         collectionId: Int32? = nil,
+         sorting: ProfileGiftsContext.Sorting = .date,
+         filter: ProfileGiftsContext.Filters = .All,
+-        limit: Int32 = 36
++        limit: Int32 = 36,
++        asker: String = #fileID // ASSISTANT-HOOK
+     ) {
+         self.peerId = peerId
+         self.collectionId = collectionId
++        self.hides = AssistantPrograms.hiding(account, for: asker) // ASSISTANT-HOOK
+         
+         let queue = self.queue
+         self.impl = QueueLocalObject(queue: queue, generate: {
 diff --git a/submodules/TelegramCore/Sources/Utils/StoredMessageFromSearchPeer.swift b/submodules/TelegramCore/Sources/Utils/StoredMessageFromSearchPeer.swift
 index 08a093e..750295a 100644
 --- a/submodules/TelegramCore/Sources/Utils/StoredMessageFromSearchPeer.swift

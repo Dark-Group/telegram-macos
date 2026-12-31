@@ -43,16 +43,18 @@ extension AddedFeedContext: NewsAddedFeedSource {}
 private final class VisibleAddedFeedSource: NewsAddedFeedSource {
     private let feed: AddedFeedContext
     private let visibility: Signal<HiddenChatsVisibility, NoError>
+    private let closed: Signal<Set<PeerId>, NoError> // ASSISTANT-HOOK
 
-    init(feed: AddedFeedContext, visibility: Signal<HiddenChatsVisibility, NoError>) {
+    init(feed: AddedFeedContext, visibility: Signal<HiddenChatsVisibility, NoError>, closed: Signal<Set<PeerId>, NoError>) { // ASSISTANT-HOOK
         self.feed = feed
         self.visibility = visibility
+        self.closed = closed // ASSISTANT-HOOK
     }
 
     var state: Signal<AddedFeedContext.State, NoError> {
-        return combineLatest(self.feed.state, self.visibility) |> map { state, visibility in
+        return combineLatest(self.feed.state, self.visibility, self.closed) |> map { state, visibility, closed in // ASSISTANT-HOOK
             var state = state
-            state.entries = state.entries.filter { visibility.isVisible($0.peerId) }
+            state.entries = state.entries.filter { visibility.isVisible($0.peerId) && !closed.contains($0.peerId) } // ASSISTANT-HOOK
             return state
         }
     }
@@ -88,6 +90,32 @@ private final class VisibleAddedFeedSource: NewsAddedFeedSource {
     func updateSources(_ sources: EngineFeedSourcesSettings) {
         self.feed.updateSources(sources)
     }
+}
+
+private final class OpenForYouFeedSource: NewsForYouFeedSource { // ASSISTANT-HOOK
+    private let feed: ForYouFeedContext
+    private let closed: Signal<Set<PeerId>, NoError>
+
+    init(_ feed: ForYouFeedContext, closed: Signal<Set<PeerId>, NoError>) {
+        self.feed = feed
+        self.closed = closed
+    }
+
+    var state: Signal<ForYouFeedContext.State, NoError> {
+        return combineLatest(feed.state, closed) |> map { state, closed in
+            var state = state
+            state.items.removeAll { item in
+                if case let .post(entry) = item { return closed.contains(entry.peerId) }
+                return false
+            }
+            return state
+        }
+    }
+
+    func loadMore() { feed.loadMore() }
+    func refresh() { feed.refresh() }
+    func removeChannel(_ peerId: EnginePeer.Id) { feed.removeChannel(peerId) }
+    func restoreChannel(_ peerId: EnginePeer.Id) { feed.restoreChannel(peerId) }
 }
 
 protocol NewsFeedService: AnyObject {
@@ -133,11 +161,11 @@ private final class EngineNewsFeedService: NewsFeedService {
     }
 
     func makeForYouFeed() -> any NewsForYouFeedSource {
-        return self.context.engine.feed.forYouFeedContext(requestsHeld: false)
+        return OpenForYouFeedSource(self.context.engine.feed.forYouFeedContext(requestsHeld: false), closed: HiddenChatsContext.context(for: self.context.account).closed) // ASSISTANT-HOOK
     }
 
     func makeAddedFeed() -> any NewsAddedFeedSource {
-        return VisibleAddedFeedSource(feed: self.context.engine.feed.addedFeedContext(filterId: 0, requestsHeld: false), visibility: HiddenChatsContext.context(for: self.context.account).visibility)
+        return VisibleAddedFeedSource(feed: self.context.engine.feed.addedFeedContext(filterId: 0, requestsHeld: false), visibility: HiddenChatsContext.context(for: self.context.account).visibility, closed: HiddenChatsContext.context(for: self.context.account).closed) // ASSISTANT-HOOK
     }
 
     func resolveMessages(ids: [MessageId]) -> Signal<NewsResolvedMessages, NoError> {
@@ -151,7 +179,7 @@ private final class EngineNewsFeedService: NewsFeedService {
     }
 
     func search(query: String, limit: Int32) -> Signal<[EngineFeedEntry]?, NoError> {
-        return self.context.engine.feed.searchForYouPosts(query: query, limit: limit)
+        return combineLatest(self.context.engine.feed.searchForYouPosts(query: query, limit: limit), HiddenChatsContext.context(for: self.context.account).closed) |> map { posts, closed in posts?.filter { !closed.contains($0.peerId) } } // ASSISTANT-HOOK
     }
 
     func interestCategories() -> Signal<EngineInterestCategories?, NoError> {

@@ -198,10 +198,11 @@ private final class StorageUsageSession<Context: AccountContextProtocol> {
             }
         }
 
-        let signal = combineLatest(queue: prepareQueue, cacheSettings, exceptions, statsPromise.get(), appearanceSignal, FeatureHiddenChatsHooks.context(for: context.account).visibility)
-        disposables.add(signal.start(next: { cacheSettings, exceptions, allStats, appearance, visibility in
+        let signal = combineLatest(queue: prepareQueue, cacheSettings, exceptions, statsPromise.get(), appearanceSignal, FeatureHiddenChatsHooks.context(for: context.account).visibility, FeatureHiddenChatsHooks.context(for: context.account).closed) // ASSISTANT-HOOK
+        disposables.add(signal.start(next: { cacheSettings, exceptions, allStats, appearance, visibility, closed in // ASSISTANT-HOOK
             _ = updateState { current in
                 var current = current
+                current.closed = closed // ASSISTANT-HOOK
                 current.visibility = visibility
                 current.cacheSettings = cacheSettings
                 current.accountSpecificCacheSettings = exceptions.filter { visibility.isVisible($0.peer.peer.id) }

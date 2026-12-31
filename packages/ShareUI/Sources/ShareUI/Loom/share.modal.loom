@@ -49,7 +49,7 @@ state highlighted = ""
 state foldersData = ["ready": false, "folders": [], "defaultId": 0] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
 state paneMotion = "forward"
-state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(query, searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
+state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(query, searchFocused && count(destinations) == 0, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
 
 func showCaption() = multipleSelection && !blockCaptionView
 func inDestination() = count(destinations) > 0

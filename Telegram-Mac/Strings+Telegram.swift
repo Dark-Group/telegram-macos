@@ -70,6 +70,7 @@ enum L {
         static var lockedFirstInfo: String { Localization.translate(key: "Assistant.Locked.FirstInfo", hash: 0xb33ad701d74d134f) }
         static var lockedFirstOK: String { Localization.translate(key: "Assistant.Locked.FirstOK", hash: 0x2eb0b898dccb2092) }
         static var lockedFirstTitle: String { Localization.translate(key: "Assistant.Locked.FirstTitle", hash: 0x8b5b51db3b854bb8) }
+        static var lockedPrograms: String { Localization.translate(key: "Assistant.Locked.Programs", hash: 0x3f707b241a4e6cb5) }
         static var lockedTitle: String { Localization.translate(key: "Assistant.Locked.Title", hash: 0x568ee5fafa71aa27) }
         static var protectedCheckLock: String { Localization.translate(key: "Assistant.Protected.CheckLock", hash: 0xd0aa9941afcfceb8) }
         static var protectedCheckTakeOut: String { Localization.translate(key: "Assistant.Protected.CheckTakeOut", hash: 0xc637b8a0aa79c094) }

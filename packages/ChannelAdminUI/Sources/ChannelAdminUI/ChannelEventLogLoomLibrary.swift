@@ -8,6 +8,7 @@ import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
+import HiddenChatHooks // ASSISTANT-HOOK
 import Postbox
 import ShortPeerRow
 import SwiftSignalKit
@@ -106,10 +107,12 @@ enum ChannelEventLogLoomLibrary {
                 call.send("playAudio", [])
             }
             var presentation: TelegramPresentationTheme?
-            let disposable = (combineLatest(eventLog.get(), state.reveals.get(), appearanceSignal) |> deliverOnMainQueue).start(next: { result, reveals, appearance in
-                let invalidate = presentation !== appearance.presentation
+            var coveredChats: Set<PeerId> = [] // ASSISTANT-HOOK
+            let disposable = (combineLatest(eventLog.get(), state.reveals.get(), appearanceSignal, FeatureHiddenChatsHooks.context(for: context.account).closed) |> deliverOnMainQueue).start(next: { result, reveals, appearance, closed in // ASSISTANT-HOOK
+                let invalidate = presentation !== appearance.presentation || coveredChats != closed // ASSISTANT-HOOK
                 presentation = appearance.presentation
-                let rows = makeRows(result.0, reveals: reveals, isGroup: isGroup, interaction: interaction, query: state.query, compact: state.history != nil)
+                coveredChats = closed // ASSISTANT-HOOK
+                let rows = makeRows(result.0, reveals: reveals, isGroup: isGroup, interaction: interaction, query: state.query, compact: state.history != nil, closed: closed) // ASSISTANT-HOOK
                 let ids: [Value]
                 let olderCursor = result.1 && result.3 ? result.0.first.map { Int($0.stableId) } : nil
                 state.olderCursor = olderCursor
@@ -294,7 +297,7 @@ enum ChannelEventLogLoomLibrary {
         "\(id.peerId.toInt64()):\(id.namespace):\(id.id)"
     }
 
-    static func makeRows(_ entries: [ChannelAdminEventLogEntry], reveals: Reveals, isGroup: Bool, interaction: ChatEventLogInteractionHandle, query: String, compact: Bool) -> [ChatEventLogRow] {
+    static func makeRows(_ entries: [ChannelAdminEventLogEntry], reveals: Reveals, isGroup: Bool, interaction: ChatEventLogInteractionHandle, query: String, compact: Bool, closed: Set<PeerId> = []) -> [ChatEventLogRow] { // ASSISTANT-HOOK
         var groups: [[ChannelAdminEventLogEntry]] = []
         var deleting: [ChannelAdminEventLogEntry] = []
         for entry in entries.reversed() {
@@ -332,7 +335,7 @@ enum ChannelEventLogLoomLibrary {
                 return compact ? item.compactItem(size) : item
             }))
             for current in group.reversed() {
-                guard let message = displayMessage(current, deletionID: deletionID, count: group.count, expanded: expanded) else { continue }
+                guard let message = displayMessage(current, deletionID: deletionID, count: group.count, expanded: expanded).map({ FeatureHiddenChatsHooks.quotesCovered($0, closed) }) else { continue } // ASSISTANT-HOOK
                 let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: query, isMessage: true), eventLog: current.event, isRevealed: reveals.media.contains(messageKey(message.id)))
                 let history = ChatHistoryEntry.MessageEntry(message, MessageIndex(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, additional, AutoplayMediaPreferences.defaultSettings))
                 let collapsedCount = deletionID != nil && !expanded ? group.count - 1 : 0

@@ -36,6 +36,7 @@ enum StorageUsageMediaListLoomLibrary {
 
         func eligible(_ message: Message, in state: StorageUsageUIState) -> Bool {
             !state.cleared && !state.ignoreMsgIds.contains(message.id) && state.visibility.isVisible(message.id.peerId)
+                && !state.closed.contains(message.id.peerId) // ASSISTANT-HOOK
                 && state._messages[message.id] != nil && state.msgSizes[message.id] != nil
         }
 

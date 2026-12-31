@@ -2,9 +2,9 @@
 
 Updated: 2026-12-31
 
-**Now:** P1, part C (no way around the lock for a person at the open Messenger) is built on the branch `p1c-no-way-around`. What is tested, what is not, and where a locked chat can still be read: see "P1, part C".
+**Now:** P1, part D (no way around for programs, and the rare places that were left) is built on the branch `p1d-programs`. With it the stage P1 is complete except for what "P1, part D" names as not tested and "Where a locked chat can still be read" names as left.
 
-P1, part B (locked chats that stay in the list with their messages covered) is merged with [pull request 16](https://github.com/Dark-Group/telegram-macos/pull/16). P1, part A (chats out of the list that open with the check of the lock) is merged with [pull request 15](https://github.com/Dark-Group/telegram-macos/pull/15). Neither is installed in the user's own Messenger: to part A the user said "not yet", part B is to be installed only together with part C. Part D (no way around for programs) is not begun.
+P1, part C (no way around the lock for a person at the open Messenger) is merged with [pull request 17](https://github.com/Dark-Group/telegram-macos/pull/17), part B (locked chats that stay in the list) with [pull request 16](https://github.com/Dark-Group/telegram-macos/pull/16), part A (chats out of the list) with [pull request 15](https://github.com/Dark-Group/telegram-macos/pull/15). None of the four parts is installed in the user's own Messenger; that waits for its own yes.
 
 S6c ("Keep For" counted with the time of Telegram's servers) is merged with [pull request 13](https://github.com/Dark-Group/telegram-macos/pull/13), its installation is described in [pull request 14](https://github.com/Dark-Group/telegram-macos/pull/14), also merged. Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app and its data. The time of the servers was confirmed there five minutes after the launch, and the first clean-up ran without an error.
 
@@ -21,6 +21,57 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
 **Next:** one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## P1, part D: what is tested
+
+Programs never get anything of a message of a protected chat, also not while the user has it open: agents and Telegram's AI assistant, Siri and Shortcuts, plugins, pictures of the screen. The export asks for the check first. The storage page, News and the small places found in part C are covered while the chats are closed.
+
+| Test | Result |
+|---|---|
+| `scripts/assistant-core-tests`, five new tests with Telegram's real types: a module with the name of the agents' module asks the same question as Telegram's tools (closed, open, closed again, without a passcode, switched off); a phrase space stays as it was; nothing is answered before the list is known; the old group of a supergroup and the channel behind locked direct messages; the two lists of the core | 96 of 96 on the new sync path, 95 and one skipped on the old one |
+| `LockedChatReadsTests` in `packages/LoomTelegramAPI`: all 216 reads and all kinds of events of the plugins, asked about a locked and an open chat, with and without arguments | 2 of 2: the text of the locked chat never comes through, the other one does |
+| `swift test --package-path packages/ProtectedChats` | 14 of 14 |
+| Telegram's own tests of `HiddenChats`, `CommunityUI`, `ChatExportUI`, `QuickSwitcher` and `WebAppUI` | 8 of 8, 2 of 2, 15 of 15, 1 of 1, 52 of 52 |
+| Debug build; `tools/tgcheck --changed --flavour all` (the app and every touched package, all kinds of builds); `lint-deps`; `l10n lint` | passed |
+| Independent review of the code, two passes | First: 10 findings, 8 fixed, 2 of them partly and named in the known limits. The worst: the sign for loading in the quick switcher never went away, for every forum, also with the feature off; the old group of a chat out of the list was open to agents; a call of a protected group could be written down; the text on a gift and the comment of a transfer from a person out of the list. Second, over the fixes: 5 findings, all fixed: the comment of a transfer came back when the wallet loaded, a second way to the text on a gift (the photo of a profile), topics that stayed after closing, the old group of a linked discussion group, a gap of milliseconds while a chat changes its level. These last fixes were built, typechecked and tested in the core, but not reviewed again |
+
+Three surveys of the code by independent readers came before the work: every one of the 351 tools of the agents, every event and every way from the app to the assistant. What they found and what was done is in the decisions K49 to K54 and in the known limits.
+
+By hand in the app, test profile `p1e` with an offline account and made-up chats, 2026-12-31:
+
+| Row | Result |
+|---|---|
+| Agents, a private chat: 351 tools, the reading ones asked with and without the chat, those that change something only about the locked chat | without the lock the texts are found by `read_messages`, `get_messages` and `message_context`; closed: 0 of 389 answers; open on the screen: 0 of 389 |
+| Agents, a forum with two topics | without the lock `list_topics` gives them away; closed: 0 of 389; open: 0 of 389 |
+| Plugins, all 216 reads | without the lock 12 reads (private chat) and 4 (forum) hold a text; closed and open: 0 |
+| Picture of the window for an agent | works while the chats are closed, refused while they are open; "current screen" then says only "protected" |
+| Export of the account | passed: the check comes first, Cancel leaves no file, after the check the export asks the server and waits (offline). Found and fixed: after Cancel the button "Export" was dead until the window was opened anew |
+| Quick switcher, a forum that is not locked | passed: the topics come at once, no sign for loading stays |
+| Quick switcher, a locked forum | passed: check first, Cancel shows nothing, topics after the check, gone on closing |
+| Restart with a locked chat, the question before the first lock with the new text | passed |
+
+Left out of the tools on purpose: those that press on the screen (`ui_*`), our own screens (`loom_*`), add-ons, `app_settings`, `save_shortcut`, `shortcut_screen`, `reveal_download`. After the fix of the export `ChatExportUI` was tested again, 15 of 15.
+
+Not tested:
+
+| Row | Why |
+|---|---|
+| Dictator, a real plugin, Telegram's AI assistant, Siri | none is connected on purpose. The tools and reads are asked directly |
+| The list of media on the storage page, the export of one chat from its menu, the topics when forwarding | the offline account has no saved media; the other two by reading the code only, they use the same functions as the rows above |
+| Real News, gifts, Stars, wallet, polls of a profile, the log of the admins | need a network and an account |
+| Telegram's own tests of `DataUsageUI`, `NewsUI`, `ShareUI`, `ChannelAdminUI`, `StarsUI`, `PeerMediaUI`, `WalletUI` | they can't be started outside the app project: a package they need (`RingBuffer` in the core) has no manifest in this checkout. Not changed by us |
+| Touch ID, the face, the blur, sleep; the Russian texts on the screen; a second account | as in part B |
+
+### Where a locked chat can still be read
+
+- On purpose: forwarded copies, Saved Messages, a text or a file that the user puts into the assistant by hand; names, times and length in the list of recent calls.
+- What the assistant or a plugin got before the chat was locked, and events that already wait for Dictator.
+- Another program with permission of macOS to record the screen or to read other apps, while the chat is open. Dictator has such a tool of its own.
+- A voice message that is played while the assistant records a call with somebody else.
+- For an agent: the title of a paid subscription to a locked bot.
+- The direct messages of a channel are a chat of their own and have to be locked on their own (part B). A web page or a mini app that was opened from a locked chat stays open for the person; an agent never sees it.
+
+How to run it: as for part C, with one more key. Shift+Cmd+X asks the tools of the agents and every read of the plugins about the chat on the screen, or about "Alice Cooper", and writes to the log how many answers held a text that is only in that chat, the names of those tools, and what the picture of the window answered. It takes about 70 seconds, because tools without a network wait. Without the lock the same key shows that the texts are found. M now gives the forum two topics. Start with `open --stderr <file>` to read the log, and with `-g` to keep the window in the background: only the passcode needs it in front.
 
 ## P1, part C: what is tested
 
@@ -62,12 +113,7 @@ Not tested:
 | The separate window in Lockdown Mode | by reading the code only |
 | Touch ID, the face, the blur, sleep; the Russian texts on the screen; a second account | as in part B |
 
-### Where a locked chat can still be read
-
-- Until part D: agents and Telegram's AI assistant, Siri and Shortcuts, pictures of the screen for an agent, Loom plugins, the export of chats, the media list of the storage page, News.
-- Found in part C, small, not planned so far: the text on a gift in the user's own profile, the small picture of paid media in the list of Stars purchases, the titles of the topics of a locked forum in the quick switcher and when forwarding, a quote in the list of polls of a profile and in the log of the admins (the last two likely, not tried).
-- The direct messages of a channel are a chat of their own and have to be locked on their own (part B). A window of a mini app that was opened from a locked bot stays open.
-- On purpose: forwarded copies, Saved Messages, names and times in the list of recent calls.
+Where a locked chat can still be read: see "P1, part D".
 
 How to run it: as for part B, with these keys in addition. Shift+Cmd+Q puts three quotes from "Alice Cooper" into the chat with "Alice" (after M), V opens the archive, C the calendar; R also checks the rows of the search. `TG_OFFLINE_SEED_STORIES=1` adds twenty people with stories, `MESSENGER_ARCHIVE_SEED` and `MESSENGER_DEAL_SEED` as in S4 and S6. J makes a gap below the new message, so older messages of that chat stay on "loading".
 
@@ -621,13 +667,13 @@ Found while P1 was analysed, by reading the code. They matter to whoever uses th
 3. The window of a community shows the last message of a hidden chat: `packages/CommunityUI` has a filter for locked chats since P1, part C, but none for hidden ones.
 4. A notification from the chat "Replies" can show the text of a discussion in a hidden channel (`NotificationListener.swift`).
 5. "Now Playing" of macOS shows the sender of a voice message while it plays.
-6. News "For You", the window for gifts (birthdays), frequent contacts in the full export and some tools for agents do not look at hidden chats.
+6. News "For You", the window for gifts (birthdays), frequent contacts in the full export and some tools for agents (news, player, text on a gift, stories found by a hashtag, recent calls, pictures of the screen, open pages, calls that are written down) do not look at hidden chats.
 7. Hiding a pinned chat unpins it on the phone too.
 8. "Join" in a channel or group that was found by its name brings a hidden chat back into the list without a question. Closed for our protected chats, open for the phrase spaces.
 9. **Fixed in P1, part A:** a hidden chat that was opened inside the separate window of another chat stayed there after the space was closed, and a voice message went on after a change of the account.
 10. The pages that ask for the current passcode (change it, turn it off) don't count wrong tries.
 
-3 to 7 apply to our protected chats as well.
+4, 5 and 7 apply to our protected chats as well, and so does the window for gifts in 6 (names of people with a birthday). The rest of 3 and 6 is closed for them since P1, part D, and open for the phrase spaces.
 
 ## Known limits
 - `LoomTelegramUITests` does not compile in Telegram's own code (`RevealThinkingTests.swift` uses `TextBox.revealPath`, which the pinned Loom does not have), so `swift test` in `packages/LoomTelegram` fails. The lock tests were run from a temporary package that contains only them. `tools/tests/passcode-integration/run.py` is outdated too: it looks for code that `AppDelegate.swift` no longer has.

@@ -79,7 +79,7 @@ extension LockedChats {
         return isChanged ? shown : nil
     }
 
-    private static func coverQuotes(_ message: Message, _ closed: Set<PeerId>) -> Message {
+    public static func coverQuotes(_ message: Message, _ closed: Set<PeerId>) -> Message {
         let reply = message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first { closed.contains($0.messageId.peerId) }
         let quote = message.attributes.lazy.compactMap { $0 as? QuotedReplyMessageAttribute }.first { reply != nil || $0.peerId.map(closed.contains) == true }
         guard reply != nil || quote != nil else { return message }

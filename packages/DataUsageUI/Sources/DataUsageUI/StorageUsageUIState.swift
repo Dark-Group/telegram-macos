@@ -109,6 +109,7 @@ public struct StorageUsageUIState : Equatable {
     var ignorePeerIds:Set<PeerId> = Set()
     var ignoreMsgIds:Set<EngineMessage.Id> = Set()
     var visibility: FeatureHiddenChatsVisibility = .unfiltered
+    var closed: Set<PeerId> = [] // ASSISTANT-HOOK
 
     var collection: StorageUsageCollection = .peers
     
@@ -125,7 +126,7 @@ public struct StorageUsageUIState : Equatable {
     var messages: [EngineMessage.Id: EngineMessage] {
         get {
             _messages.filter {
-                !ignoreMsgIds.contains($0.key) && visibility.isVisible($0.key.peerId)
+                !ignoreMsgIds.contains($0.key) && visibility.isVisible($0.key.peerId) && !closed.contains($0.key.peerId) // ASSISTANT-HOOK
             }
         }
         set {

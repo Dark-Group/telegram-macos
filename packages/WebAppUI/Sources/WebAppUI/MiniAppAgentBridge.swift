@@ -47,30 +47,34 @@ extension MiniAppAgentPage {
 public enum MiniAppAgentBridge {
     private final class Entry {
         weak var page: MiniAppAgentPage?
-        init(_ page: MiniAppAgentPage) {
+        let isKept: Bool // ASSISTANT-HOOK
+        init(_ page: MiniAppAgentPage, isKept: Bool) { // ASSISTANT-HOOK
             self.page = page
+            self.isKept = isKept // ASSISTANT-HOOK
         }
     }
 
+    public static var keepsNewPages: () -> Bool = { false } // ASSISTANT-HOOK
     private static var entries: [Int: Entry] = [:]
     private static var nextId = 1
 
     static func register(_ page: MiniAppAgentPage) {
         assert(Thread.isMainThread)
+        let isKept = keepsNewPages() || entries.values.contains { $0.page === page && $0.isKept } // ASSISTANT-HOOK
         entries = entries.filter { $0.value.page != nil && $0.value.page !== page }
-        entries[nextId] = Entry(page)
+        entries[nextId] = Entry(page, isKept: isKept) // ASSISTANT-HOOK
         nextId += 1
     }
 
     private static func page(_ id: Int) -> MiniAppAgentPage? {
-        return entries[id]?.page
+        return entries[id].flatMap { $0.isKept ? nil : $0.page } // ASSISTANT-HOOK
     }
 
     public static func list() -> [MiniAppAgentInfo] {
         assert(Thread.isMainThread)
         entries = entries.filter { $0.value.page != nil }
-        return entries.sorted { $0.key < $1.key }.compactMap { id, entry in
-            entry.page.map { $0.agentInfo(id: id) }
+        return entries.sorted { $0.key < $1.key }.compactMap { id, _ in
+            page(id).map { $0.agentInfo(id: id) } // ASSISTANT-HOOK
         }
     }
 
@@ -87,8 +91,8 @@ public enum MiniAppAgentBridge {
     public static func shown(in window: NSWindow) -> (info: MiniAppAgentInfo, view: NSView)? {
         assert(Thread.isMainThread)
         entries = entries.filter { $0.value.page != nil }
-        for (id, entry) in entries.sorted(by: { $0.key > $1.key }) {
-            guard let page = entry.page, let view = page.agentView, view.window === window, !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else {
+        for (id, _) in entries.sorted(by: { $0.key > $1.key }) { // ASSISTANT-HOOK
+            guard let page = page(id), let view = page.agentView, view.window === window, !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { // ASSISTANT-HOOK
                 continue
             }
             return (page.agentInfo(id: id), view)

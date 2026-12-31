@@ -1,4 +1,5 @@
 @testable import HiddenChats
+import LocalAgent
 import Postbox
 import ProtectedChats
 import SwiftSignalKit
@@ -158,6 +159,122 @@ final class LockedChatsTests: StateSyncTestCase {
         fixture.eventually { ready.current == [self.alice] }
         XCTAssertTrue(waiting.isClosed(bob))
         XCTAssertFalse(ready.isClosed(bob))
+    }
+
+    func testProgramsNeverSeeALockedChatNotEvenWhileItIsOpen() {
+        setPasscode(true)
+        LockedChats.isOpen = false
+        defer { LockedChats.isOpen = false }
+        let store = makeStore(), account = makeAccount(owner), context = HiddenChatsContext.context(for: account)
+        let replies = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1_271_266_957))
+        XCTAssertTrue(agentCanSee(alice, account))
+        XCTAssertTrue(agentCanSee(replies, account))
+        XCTAssertFalse(context.keepsChannelsFromPrograms)
+        let seen = fixture.observe(context.visibilityForPrograms)
+        store.setLocked([alice], of: owner)
+        seen.wait { $0.last?.hiddenPeerIds.contains(self.alice) == true }
+        for isOpen in [false, true, false] {
+            LockedChats.isOpen = isOpen
+            XCTAssertFalse(agentCanSee(alice, account))
+            XCTAssertFalse(agentCanSee(replies, account))
+            XCTAssertTrue(agentCanSee(bob, account))
+            XCTAssertTrue(context.isKeptFromPrograms(alice))
+            XCTAssertFalse(context.isKeptFromPrograms(bob))
+        }
+        XCTAssertTrue(context.current.isVisible(alice))
+        XCTAssertFalse(context.current.hiddenPeerIds.contains(replies))
+        setPasscode(false)
+        seen.wait { $0.last?.hiddenPeerIds.isEmpty == true }
+        XCTAssertTrue(agentCanSee(alice, account))
+        XCTAssertTrue(agentCanSee(replies, account))
+        setPasscode(true)
+        seen.wait { $0.last?.hiddenPeerIds.contains(self.alice) == true }
+        store.change { $0.isOn = false }
+        seen.wait { $0.last?.hiddenPeerIds.isEmpty == true }
+        XCTAssertTrue(agentCanSee(alice, account))
+    }
+
+    func testProgramsDoNotSeeOurChatsOutOfTheListAndAPhraseSpaceStaysAsItWas() {
+        let store = makeStore(), account = makeAccount(owner), context = HiddenChatsContext.context(for: account)
+        let replies = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(708_513))
+        fixture.wait(HiddenChatsStorage.update(postbox: fixture.postbox, userId: owner, { $0.adding([self.bob]) }) |> map { _ in } |> then(.single(())))
+        fixture.eventually { context.current.hiddenPeerIds == [self.bob] }
+        XCTAssertFalse(agentCanSee(bob, account))
+        XCTAssertTrue(agentCanSee(replies, account))
+        XCTAssertFalse(context.isKeptFromPrograms(bob))
+        let closed = fixture.observe(context.closed)
+        closed.wait { $0.last == [] }
+        HiddenChatsEntry.shared.protectedPeerIds = { $0 == self.owner ? [self.alice] : [] }
+        store.set([alice], of: owner)
+        closed.wait { $0.last == [self.alice] }
+        XCTAssertTrue(context.isKeptFromPrograms(alice))
+        XCTAssertFalse(agentCanSee(alice, account))
+        XCTAssertFalse(agentCanSee(replies, account))
+        XCTAssertTrue(context.isClosed(alice))
+        XCTAssertFalse(context.isClosed(bob))
+    }
+
+    func testBeforeTheListIsKnownNothingOfAChatGoesToAProgram() {
+        setPasscode(true)
+        let store = makeStore()
+        store.setLocked([alice], of: owner)
+        let unknown = LockedChats(userId: owner, postbox: fixture.postbox, links: { _ in .never() })
+        let known = LockedChats(userId: owner, postbox: fixture.postbox, links: { _ in .single([:]) }, near: { _ in .never() })
+        let answers = fixture.observe(unknown.forPrograms), late = fixture.observe(known.forPrograms)
+        fixture.eventually { known.current == [self.alice] }
+        XCTAssertEqual(answers.values.count, 0)
+        XCTAssertEqual(late.values.count, 0)
+        XCTAssertTrue(unknown.contains(bob))
+    }
+
+    func testAnOldGroupAndTheChannelOfLockedDirectMessagesAreKeptFromPrograms() {
+        setPasscode(true)
+        let old = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(20)), new = StateSyncFixture.channelPeerId(21)
+        fixture.seedChannel(StateSyncFixture.makeChannel(id: new, accessHash: 1, title: "New", isBroadcast: false), state: nil)
+        fixture.seedChat(peerId: new)
+        fixture.wait(fixture.postbox.transaction { transaction in
+            transaction.updatePeerCachedData(peerIds: [new]) { _, current in
+                (current as? CachedChannelData ?? CachedChannelData()).withUpdatedMigrationReference(ChannelMigrationReference(maxMessageId: MessageId(peerId: old, namespace: Namespaces.Message.Cloud, id: 9)))
+            }
+        })
+        let store = makeStore(), account = makeAccount(owner), context = HiddenChatsContext.context(for: account)
+        store.setLocked([new], of: owner)
+        withExtendedLifetime(account) { fixture.eventually { context.locked.current == [new, old] } }
+        XCTAssertFalse(agentCanSee(old, account))
+        XCTAssertTrue(context.keepsChannelsFromPrograms)
+        store.set([new], of: owner)
+        fixture.eventually { context.locked.current.isEmpty && context.current.hiddenPeerIds == [new] }
+        withExtendedLifetime(account) { fixture.eventually { !agentCanSee(old, account) } }
+        XCTAssertFalse(agentCanSee(new, account))
+        XCTAssertTrue(context.isKeptFromPrograms(old))
+        XCTAssertTrue(context.isClosed(new))
+        store.setLocked([new], of: owner)
+        fixture.eventually { context.locked.current == [new, old] }
+        let channel = StateSyncFixture.channelPeerId(30)
+        fixture.seedChannel(StateSyncFixture.makeChannel(id: channel, accessHash: 1, title: "News", isBroadcast: true), state: nil)
+        fixture.seedChat(peerId: channel)
+        fixture.wait(fixture.postbox.transaction { transaction in
+            transaction.updatePeerCachedData(peerIds: [channel]) { _, current in (current as? CachedChannelData ?? CachedChannelData()).withUpdatedLinkedDiscussionPeerId(.known(new)) }
+        })
+        store.setLocked([channel], of: owner)
+        withExtendedLifetime(account) { fixture.eventually { context.locked.current == [channel, new] && !agentCanSee(old, account) } }
+        let near = LockedChats(userId: owner, postbox: fixture.postbox, links: { _ in .single([:]) }, near: { $0 == [channel] ? .single([self.bob]) : .single([]) })
+        fixture.eventually { near.currentForPrograms == [channel, self.bob] }
+        XCTAssertEqual(near.current, [channel])
+    }
+
+    func testGiftsAndStoriesOfAKeptPersonAreMissingOnlyForPrograms() {
+        AssistantPrograms.hides = { $1 == self.alice }
+        defer { AssistantPrograms.hides = { _, _ in false } }
+        let account = makeAccount(owner), sender = EnginePeer(StateSyncFixture.makeUser(id: alice, firstName: "Alice")), other = EnginePeer(StateSyncFixture.makeUser(id: bob, firstName: "Bob"))
+        let program = AssistantPrograms.hiding(account, for: "LocalAgent/GiftsActions.swift")
+        XCTAssertEqual([sender, other, nil].map { program?($0) }, [true, false, false])
+        XCTAssertNil(AssistantPrograms.hiding(account, for: "StarsUI/PeerMediaGiftsLoomLibrary.swift"))
+        let filters = { (list: Any) in Mirror(reflecting: list).children.first { $0.label == "hides" }.map { Mirror(reflecting: $0.value).children.count } }
+        XCTAssertEqual(filters(agentGifts(account)), 1)
+        XCTAssertEqual(filters(ProfileGiftsContext(account: account, peerId: owner)), 0)
+        XCTAssertEqual(filters(SearchStoryListContext(account: account, source: .hashtag(nil, "x"))), 0)
+        XCTAssertEqual(filters(SearchStoryListContext(account: account, source: .hashtag(nil, "x"), asker: "LocalAgent/A.swift")), 1)
     }
 
     private func view(_ messages: [Message]) -> MessageHistoryView {
