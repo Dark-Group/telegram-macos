@@ -1220,6 +1220,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
         let listInset = chatListOnRight ? 0 : max(0, controlsInset - leadingFolderWidth - leftController.insets.left)
         leftController.chatList.setFolderSidebarWindowControlsInset(hasFolders ? listInset : nil)
         let pushedPageInset = state == .minimisize ? 0 : listInset
+        leftController.listNavigations.dropFirst().forEach { $0.navigationBarLeftPosition = pushedPageInset } // ASSISTANT-HOOK
         if leftController.navigation.navigationBarLeftPosition != pushedPageInset {
             leftController.navigation.navigationBarLeftPosition = pushedPageInset
             leftController.navigation.enumerateControllers { page, _ in

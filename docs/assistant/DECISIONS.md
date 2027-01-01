@@ -649,3 +649,32 @@ Known limits:
 - A group or channel the user has left stays on the page until it is removed there. Dropping it by itself could lose the choice when the state of a chat is wrong for a moment.
 - Between looking at a topic and reading it there are milliseconds in which a new mention could be read with it. For chats without topics there is no such gap.
 - An older build of ours ignores the lists and keeps them.
+
+## The archive in a tab, with its own lock (U2), 2027-01-01
+
+"The archive" is Telegram's folder of archived chats here, not our archive of deleted messages. In the code and the texts it is called `ArchivedChats`.
+
+| Decision | Why |
+|---|---|
+| The tab is put in beside Telegram's list of tabs (`MainTab`), like the tabs of plugins, always right after "Chats" | A new kind of tab in Telegram's list changes the stored order, a document and four tests of Telegram. The price: if the user moves the tab, it is back after "Chats" with the next start |
+| The archive has a navigation column of its own, and `effectiveNavigation` answers with it while the tab is shown | A forum opens as a second column. It would have opened in the tab "Chats", out of sight |
+| The row stays in the narrowest window | There are no tabs, and without the row nobody could reach the archive |
+| The number is grey and counts chats, not messages, without silent ones | As in the row it replaces |
+| The switch for the tab is on the page "Quiet Chats", the one for the lock on "Protected Chats" | Each where its feature is. U3 may move the first one |
+| "Protect the Archive" is a second source of the locked chats of P1. Nothing else was built for rows, search, notifications, quotes, export, agents and plugins | All of them ask `LockedChats` |
+| A chat that leaves the archive stays locked and is written into the list of locked chats. Until it is written, the lock remembers it | Otherwise anybody at the open Messenger could read an archived chat by swiping it to "Unarchive". And the server moves a chat that is not muted back to the list with every new message |
+| It is written there only when it is in the chat list again. Until then the lock is kept in memory | After a long absence Telegram removes all archived chats and puts them back page by page. Every one of them would have got a lock of its own |
+| Chats that are hidden with a phrase, or out of the list, are left out of the lock, the list and the number | They have a door of their own, and a name or a number on a normal page would give them away |
+| The names in the archive are behind the check too: the tab shows a page with "Open", the row names nobody | The user wants the archive locked, not only its messages |
+| Whatever is open on the archive page (search, a forum) is closed before the page is covered | The search lies above the page and would have stayed on top of the lock |
+| Linked chats of archived chats come from the database, never from the server | P1 asks the server for every locked channel. With hundreds of archived channels that would be hundreds of requests at every start |
+| When chats get locked because they enter the archive, only viewers that show one of them close | Telegram can archive strangers by itself. Every new stranger would have closed the photo on the screen |
+
+Known limits:
+- The name of an archived chat can still be found with the search, as with every locked chat (K34 to K41).
+- The discussion group of an archived channel is locked only if this Mac knows that they belong together, so usually after the channel was opened once. It is read again whenever the protected chats open or close.
+- Return does not open the locked page in the tab, unlike the page of a locked chat (K36): the key belongs to the message field next to it.
+- If "News" is switched on later, it stands between "Chats" and the archive until the next start.
+- With more than 1,000 archived chats a change below the first 1,000 is noticed with the next change above.
+- The lock of a chat that left the archive has to be taken off by hand. Whoever wants chats to stay turns on "Always Keep Archived" in Telegram's archive settings.
+- An older build of ours doesn't know the switch: archived chats are open there, and its first change of the settings removes it.

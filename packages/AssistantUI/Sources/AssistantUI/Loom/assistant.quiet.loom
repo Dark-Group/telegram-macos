@@ -3,7 +3,7 @@ meta ready = "data"
 
 import quietChats
 
-state data = ["ready": false, "isOn": false, "reads": [], "silent": []] from quietChats.state()
+state data = ["ready": false, "isOn": false, "reads": [], "silent": [], "archiveTab": false] from quietChats.state()
 
 component Chats(title, info, chats, level) {
     SectionGap()
@@ -31,5 +31,8 @@ SettingsScreen {
             Chats(title: l10n("Assistant.Quiet.Reads"), info: l10n("Assistant.Quiet.Reads.Info"), chats: data.reads, level: "reads")
             Chats(title: l10n("Assistant.Quiet.Silent"), info: l10n("Assistant.Quiet.Silent.Info"), chats: data.silent, level: "silent")
         }
+        SectionGap()
+        Card { SwitchRow(title: l10n("Assistant.ArchivedChats.Tab"), on: data.archiveTab, id: "archiveTab", controlled: true).onTap { quietChats.change(data.archiveTab ? "listArchive" : "tabArchive") } }
+        Footer(text: l10n("Assistant.ArchivedChats.Tab.Info"), tight: true)
     }
 }

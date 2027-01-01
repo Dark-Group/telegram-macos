@@ -41,7 +41,8 @@ final class QuietChatsTests: XCTestCase {
     }
 
     func testStoredAndReadAgain() throws {
-        let settings = settings()
+        var settings = settings()
+        settings.showsArchiveTab = true
         XCTAssertEqual(try JSONDecoder().decode(QuietChatsSettings.self, from: JSONEncoder().encode(settings)), settings)
         XCTAssertEqual(try JSONDecoder().decode(QuietChatsSettings.self, from: Data("{}".utf8)), QuietChatsSettings())
     }

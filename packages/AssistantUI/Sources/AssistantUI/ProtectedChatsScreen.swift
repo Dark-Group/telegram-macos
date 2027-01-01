@@ -23,8 +23,10 @@ public struct ProtectedChatsState: Equatable {
     public var hasPasscode: Bool
     public var chats: [Chat]?
     public var locked: [Chat]?
+    public var protectsArchive: Bool
+    public var archived: Int
 
-    public init(isOn: Bool, minutes: Int, times: [Int], count: Int, hasPasscode: Bool, chats: [Chat]?, locked: [Chat]?) {
+    public init(isOn: Bool, minutes: Int, times: [Int], count: Int, hasPasscode: Bool, chats: [Chat]?, locked: [Chat]?, protectsArchive: Bool, archived: Int) {
         self.isOn = isOn
         self.minutes = minutes
         self.times = times
@@ -32,6 +34,8 @@ public struct ProtectedChatsState: Equatable {
         self.hasPasscode = hasPasscode
         self.chats = chats
         self.locked = locked
+        self.protectsArchive = protectsArchive
+        self.archived = archived
     }
 
     var record: Value {
@@ -44,6 +48,8 @@ public struct ProtectedChatsState: Equatable {
             "hasPasscode": .bool(hasPasscode),
             "chats": Self.rows(chats),
             "locked": Self.rows(locked),
+            "archive": .bool(protectsArchive),
+            "archived": .int(archived),
         ])
     }
 
@@ -59,6 +65,7 @@ public enum ProtectedChatsChange: Equatable {
     case show
     case lock
     case takeOut(PeerId)
+    case protectArchive(Bool)
 
     init?(_ name: String, _ value: Value?) {
         switch name {
@@ -66,6 +73,8 @@ public enum ProtectedChatsChange: Equatable {
         case "off": self = .turnOff
         case "show": self = .show
         case "lock": self = .lock
+        case "archiveOn": self = .protectArchive(true)
+        case "archiveOff": self = .protectArchive(false)
         case "minutes":
             guard let minutes = value?.asInt else { return nil }
             self = .minutes(minutes)
@@ -96,14 +105,25 @@ public final class LockedChatPage {
     public var staysUntilReplaced: Bool
     public var action: () -> Void
     let name: Signal<String, NoError>
+    let isArchive: Bool
     private let open: (LockedChatPage) -> Void
 
     public init(chat: PeerId, name: Signal<String, NoError>, staysUntilReplaced: Bool, action: @escaping () -> Void, open: @escaping (LockedChatPage) -> Void) {
         self.chat = chat
         self.name = name
+        self.isArchive = false
         self.staysUntilReplaced = staysUntilReplaced
         self.action = action
         self.open = open
+    }
+
+    public init(archive name: String, open: @escaping () -> Void) {
+        self.chat = PeerId(0)
+        self.name = .single(name)
+        self.isArchive = true
+        self.staysUntilReplaced = false
+        self.action = {}
+        self.open = { _ in open() }
     }
 
     static func register() {
@@ -111,7 +131,7 @@ public final class LockedChatPage {
             guard let page = arguments.native("page", as: LockedChatPage.self) else { return nil }
             let libraries = LoomLibraries([LoomTelegramLibraries.protectedChats])
             libraries.implementSource("protectedChats.chat") { _, _, update in
-                let disposable = (page.name |> deliverOnMainQueue).start(next: { update(.record(["name": .string($0)])) })
+                let disposable = (page.name |> deliverOnMainQueue).start(next: { update(.record(["name": .string($0), "archive": .bool(page.isArchive)])) })
                 return { disposable.dispose() }
             }
             libraries.implementAction("protectedChats.open") { _, _ in page.open(page) }

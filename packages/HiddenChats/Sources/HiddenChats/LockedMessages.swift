@@ -11,6 +11,11 @@ extension LockedChats {
         return [message.id.peerId, source].compactMap { $0 }.first(where: chats.contains)
     }
 
+    public static func chats(of message: Message) -> Set<PeerId> {
+        let source = message.id.peerId.isReplies ? message.sourceReference?.messageId.peerId : nil
+        return Set([message.id.peerId, source].compactMap { $0 })
+    }
+
     public static func holds(_ message: Message, _ chats: Set<PeerId>) -> Bool {
         return owner(of: message, chats) != nil
     }

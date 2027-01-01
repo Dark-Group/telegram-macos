@@ -36,14 +36,24 @@ public final class MainTabBarMenus {
         badgeDisposables.values.forEach { $0.dispose() }
     }
 
-    public func setBadgeCount(_ count: Signal<Int, NoError>, for controller: ViewController) {
+    private(set) var quietBadges = Set<ObjectIdentifier>() // ASSISTANT-HOOK
+
+    public func setBadgeCount(_ count: Signal<Int, NoError>, for controller: ViewController, isQuiet: Bool = false) { // ASSISTANT-HOOK
         let id = ObjectIdentifier(controller)
+        if isQuiet { quietBadges.insert(id) } // ASSISTANT-HOOK
         badgeDisposables[id]?.dispose()
         badgeDisposables[id] = (count |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self else { return }
             self.badgeCounts[id] = value
             self.badgesChanged?()
         })
+    }
+
+    public func removeBadge(for controller: ViewController) { // ASSISTANT-HOOK
+        let id = ObjectIdentifier(controller)
+        badgeDisposables.removeValue(forKey: id)?.dispose()
+        badgeCounts[id] = nil
+        quietBadges.remove(id)
     }
 
     public func show(_ menu: ContextMenu, event: NSEvent, anchor: NSView, context: (any AccountContextProtocol)? = nil, unread: [AccountRecordId: Int32] = [:]) -> Bool {
@@ -448,6 +458,7 @@ final class MainTabBarModel {
         let unread = badge(tab)
         fields["unreadCount"] = .int(unread.count)
         fields["globalBadge"] = .bool(unread.global)
+        if menus?.quietBadges.contains(ObjectIdentifier(tab.controller)) == true { fields["quietBadge"] = .bool(true) } // ASSISTANT-HOOK
         return .record(fields)
     }
 
@@ -473,6 +484,8 @@ final class MainTabBarModel {
             "globalInk": .string(MainTabBarModel.hex(theme.tabBar.badgeTextColor)),
             "localFill": .string(MainTabBarModel.hex(theme.colors.redUI)),
             "localInk": .string(MainTabBarModel.hex(.white)),
+            "quietFill": .string(MainTabBarModel.hex(theme.chatList.badgeMutedBackgroundColor)), // ASSISTANT-HOOK
+            "quietInk": .string(MainTabBarModel.hex(theme.chatList.badgeMutedTextColor)), // ASSISTANT-HOOK
         ])
         screen.handle("tabs", [
             .list(items),

@@ -2,7 +2,7 @@
 
 Updated: 2027-01-01
 
-**Now:** U1 (quiet chats) is built on the branch `u1-quiet-chats`, see "U1: what is tested". Not installed. U2 (the archive in a tab, with its own lock) follows on its own branch; the plan for both is approved.
+**Now:** U1 (quiet chats) is open as [pull request 19](https://github.com/Dark-Group/telegram-macos/pull/19). U2 (the archive in a tab, with its own lock) is built on the branch `u2-archive-tab`, which starts from U1, see "U2: what is tested". Neither is installed; that waits for its own yes.
 
 P1, part D (no way around for programs, and the rare places that were left) is merged with [pull request 18](https://github.com/Dark-Group/telegram-macos/pull/18). With it the stage P1 is complete except for what "P1, part D" names as not tested and "Where a locked chat can still be read" names as left.
 
@@ -23,6 +23,45 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
 **Next:** one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## U2: what is tested
+
+Telegram's archive can leave the chat list and get a tab of its own (Settings > Privacy and Security > Quiet Chats, "Archive in a Tab"), and all archived chats can be locked at once (Protected Chats, "Protect the Archive"). Both off at first and independent of each other.
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/ProtectedChats`, with the rule for chats that leave the archive | 27 of 27 |
+| `LockedArchiveTests` in `scripts/assistant-core-tests`, with Telegram's real database: every archived chat, a new one, one that leaves (locked at every moment in between), one that comes back, one that only disappears, without a passcode, both switches, linked chats without a request to the server, programs, chats out of the list and of a phrase space, the page, the row, the number of the tab | 14 of 14 |
+| The whole suite of `scripts/assistant-core-tests` | 137 of 137 on the new sync path; 136 and 1 skipped on the old one |
+| Screen tests of the pages, with those of P1 and Telegram's own of the tab bar (temporary package) | 27 of 27 |
+| Debug build; `tools/tgcheck --changed --flavour all`; `lint-deps`; `l10n lint` | passed |
+| Independent review of the code | 12 findings, all fixed except one on purpose (Return in the tab). No way to a text of a closed chat was found. The worst: the invisible archive list took over the arrow keys of the tab "Chats"; an open search stayed on top of the locked page; names of chats hidden with a phrase could have appeared on the settings page. The fixes were tested, but not reviewed again |
+
+By hand in the app, test profile with an offline account and made-up chats, 2027-01-01, one column and a wide window:
+
+| Row | Result |
+|---|---|
+| The tab: number, page without a back button, no row in the list; off again | passed |
+| Turning the protection on without a passcode | passed: asks for a passcode first, then the question |
+| The locked tab: Cancel, wrong passcode, right passcode, "Lock" | passed |
+| A chat opened from the archive, then "Lock", Escape, back | passed: the page takes its place, then the locked archive |
+| Restart | passed: the tab is there, the archive is closed |
+| A group leaves the archive while the chats are closed | passed: it is in the list with dust and a lock; its menu takes the lock off after the check |
+| "Lock" while something is typed in the search of the archive | passed: nothing stays on top, "Open" works |
+| A forum inside the tab: its column, back, Escape, "Lock" | passed |
+| The lock without the tab: the row names nobody, a click asks, closing leaves the page | passed |
+| Turning the passcode off while only the archive is protected | passed: question and full check |
+| Turning the protection of the archive off | passed: asks for the check, then the row is Telegram's own |
+
+Not tested:
+
+| Row | Why |
+|---|---|
+| A chat that the server moves back to the list, several hundred archived chats, real hidden stories in the archive | need a network and an account. The first is tested with the database |
+| Touch ID, the face, the blur, sleep with the archive open | need the user. They end in the same function as "Lock" |
+| The narrowest window, menus and swipes with a real mouse, changing the theme while the archive is closed, a second account, the Russian texts on the screen | the inspector can't do it, or nobody looked |
+
+How to run it: as for U1, with these keys in addition. Shift+Cmd+D moves the made-up group into the archive or out of it, F the forum, L makes the window wide or small again.
 
 ## U1: what is tested
 
@@ -712,6 +751,8 @@ Found while P1 was analysed, by reading the code. They matter to whoever uses th
 8. "Join" in a channel or group that was found by its name brings a hidden chat back into the list without a question. Closed for our protected chats, open for the phrase spaces.
 9. **Fixed in P1, part A:** a hidden chat that was opened inside the separate window of another chat stayed there after the space was closed, and a voice message went on after a change of the account.
 10. The pages that ask for the current passcode (change it, turn it off) don't count wrong tries.
+
+Found while U2 was tested, in Telegram's own tab "Chats" as well: with a chat open in a wide window, Option+Down onto a group with topics shows the topics without header and without the column of chats. A click on a tab repairs it. Seen only in the offline test account; not ours, not fixed.
 
 4, 5 and 7 apply to our protected chats as well, and so does the window for gifts in 6 (names of people with a birthday). The rest of 3 and 6 is closed for them since P1, part D, and open for the phrase spaces.
 

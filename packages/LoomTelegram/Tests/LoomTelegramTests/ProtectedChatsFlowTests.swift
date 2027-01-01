@@ -128,9 +128,9 @@ final class ProtectedChatsFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["retry"])
     }
 
-    private func settings(isOn: Bool = true, count: Int = 2, hasPasscode: Bool = true, chats: [(String, String)]? = nil, locked: [(String, String)] = []) -> Value {
+    private func settings(isOn: Bool = true, count: Int = 2, hasPasscode: Bool = true, chats: [(String, String)]? = nil, locked: [(String, String)] = [], archive: Bool = false, archived: Int = 0) -> Value {
         let rows = { (chats: [(String, String)]) in Value.list(chats.map { .record(["id": .string($0.0), "name": .string($0.1)]) }) }
-        return .record(["ready": .bool(true), "isOn": .bool(isOn), "minutes": .int(5), "times": .list([.int(1), .int(5), .int(15)]), "count": .int(count), "hasPasscode": .bool(hasPasscode), "chats": chats.map(rows) ?? .null, "locked": chats == nil ? .null : rows(locked)])
+        return .record(["ready": .bool(true), "isOn": .bool(isOn), "minutes": .int(5), "times": .list([.int(1), .int(5), .int(15)]), "count": .int(count), "hasPasscode": .bool(hasPasscode), "chats": chats.map(rows) ?? .null, "locked": chats == nil ? .null : rows(locked), "archive": .bool(archive), "archived": .int(archived)])
     }
 
     private func page(_ state: Value) throws -> LoomRuntime {
@@ -166,6 +166,27 @@ final class ProtectedChatsFlowTests: XCTestCase {
         XCTAssertTrue(has(runtime, "lock"))
     }
 
+    func testTheArchiveHasASwitchOfItsOwn() throws {
+        let runtime = try page(settings(count: 0))
+        XCTAssertFalse(texts(runtime).contains("Assistant.ArchivedChats.Count"))
+        try tap(runtime, "archive")
+        push(runtime, settings(count: 0, archive: true, archived: 7))
+        XCTAssertTrue(texts(runtime).contains("Assistant.ArchivedChats.Count"))
+        XCTAssertFalse(has(runtime, "show"))
+        try tap(runtime, "archive")
+        XCTAssertEqual(calls, ["change archiveOn", "change archiveOff"])
+        push(runtime, settings(isOn: false, count: 0))
+        XCTAssertFalse(has(runtime, "archive"))
+    }
+
+    func testPageOfTheLockedArchive() throws {
+        let runtime = try open("AssistantUI/Sources/AssistantUI/Loom/assistant.locked.loom", ["protectedChats.chat": .record(["name": .string("Archived Chats"), "archive": .bool(true)])], actions: ["protectedChats.open"])
+        XCTAssertTrue(texts(runtime).contains("Assistant.ArchivedChats.Locked"))
+        XCTAssertFalse(texts(runtime).contains("Assistant.Locked.Title"))
+        try tap(runtime, "open")
+        XCTAssertEqual(calls, ["open"])
+    }
+
     func testPageOfALockedChatShowsTheNameAndOpensWithAClickOrReturn() throws {
         let runtime = try open("AssistantUI/Sources/AssistantUI/Loom/assistant.locked.loom", ["protectedChats.chat": .record(["name": .string("Alice")])], actions: ["protectedChats.open"])
         XCTAssertTrue(texts(runtime).contains("Alice"))
@@ -192,9 +213,17 @@ final class ProtectedChatsFlowTests: XCTestCase {
         XCTAssertTrue(has(runtime, "warning"))
     }
 
-    private func quiet(isOn: Bool = true, reads: [(String, String)] = [], silent: [(String, String)] = []) -> Value {
+    private func quiet(isOn: Bool = true, reads: [(String, String)] = [], silent: [(String, String)] = [], archiveTab: Bool = false) -> Value {
         let rows = { (chats: [(String, String)]) in Value.list(chats.map { .record(["id": .string($0.0), "name": .string($0.1)]) }) }
-        return .record(["ready": .bool(true), "isOn": .bool(isOn), "reads": rows(reads), "silent": rows(silent)])
+        return .record(["ready": .bool(true), "isOn": .bool(isOn), "reads": rows(reads), "silent": rows(silent), "archiveTab": .bool(archiveTab)])
+    }
+
+    func testTheArchiveTabHasASwitchThatNeedsNoQuietChats() throws {
+        let runtime = try open("AssistantUI/Sources/AssistantUI/Loom/assistant.quiet.loom", ["quietChats.state": quiet(isOn: false)], actions: ["quietChats.change"])
+        try tap(runtime, "archiveTab")
+        push(runtime, quiet(isOn: false, archiveTab: true))
+        try tap(runtime, "archiveTab")
+        XCTAssertEqual(calls, ["change tabArchive", "change listArchive"])
     }
 
     func testQuietChatsAreListedByLevelAndCanBePickedAndRemoved() throws {

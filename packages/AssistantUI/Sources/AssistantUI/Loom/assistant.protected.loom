@@ -4,7 +4,7 @@ meta ready = "data"
 import protectedChats
 import ui
 
-state data = ["ready": false, "isOn": false, "minutes": 5, "times": [], "count": 0, "hasPasscode": true, "chats": nil, "locked": nil] from protectedChats.state()
+state data = ["ready": false, "isOn": false, "minutes": 5, "times": [], "count": 0, "hasPasscode": true, "chats": nil, "locked": nil, "archive": false, "archived": 0] from protectedChats.state()
 
 func period(minutes) = l10n("Timer.Minutes_other", minutes)
 
@@ -40,6 +40,9 @@ SettingsScreen {
             Card { Row(id: "minutes") { RowTitle(text: l10n("Assistant.Protected.Close")); Spacer(); RowValue(text: period(data.minutes)) }
                 .onTap { ui.menu("minutesPicked", data.times.map(t => ["title": period(t), "id": t, "checked": t == data.minutes])) } }
             Footer(text: l10n("Assistant.Protected.Close.Info"), tight: true)
+            SectionGap()
+            Card { SwitchRow(title: l10n("Assistant.ArchivedChats.Protect"), on: data.archive, id: "archive", controlled: true).onTap { protectedChats.change(data.archive ? "archiveOff" : "archiveOn") } }
+            Footer(text: l10n("Assistant.ArchivedChats.Protect.Info") + (data.archive && data.archived > 0 ? " " + l10n("Assistant.ArchivedChats.Count", str(data.archived)) : ""), tight: true)
             SectionGap()
             if data.count == 0 {
                 Footer(text: l10n("Assistant.Protected.Empty"), tight: true)

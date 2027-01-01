@@ -1094,7 +1094,8 @@ public class PeerListContainerView : Control {
         }
 
         let hasSidebar = state.filterData.sidebar && !state.filterData.isEmpty
-        if !hideHeader, hasSidebar || state.mode.groupId == .archive || state.mode.isCommunity || displaysFullForumHeader || state.appear == .short, (state.searchState != .Focus || hasSidebar) {
+        let isArchiveTab = arguments.getController().map { $0.navigationController?.empty === $0 && state.mode.groupId == .archive } == true // ASSISTANT-HOOK
+        if !hideHeader, !isArchiveTab || state.appear == .short, hasSidebar || state.mode.groupId == .archive || state.mode.isCommunity || displaysFullForumHeader || state.appear == .short, (state.searchState != .Focus || hasSidebar) { // ASSISTANT-HOOK
             if backButton == nil, let control = ChatListLoomHeaderControl(context: arguments.context, frame: backRect(size: frame.size), presentsMenu: false) {
                 backButton = control
                 control.activate = { [weak arguments, weak self] in
@@ -3168,6 +3169,7 @@ open class PeersListController<Context: AccountContextProtocol>: TelegramGeneric
                 _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context, messageId: messageId, navigationStyle: selectionStyle) |> take(1)).start()
             }
         case let .groupId(groupId):
+            if LockedChats.holdsArchive(context, { [weak self] in self?.open(with: entryId) }) { return } // ASSISTANT-HOOK
             self.navigationController?.push(ChatListController(context, modal: false, mode: .folder(groupId)), !instantSelection)
         case let .forum(peerId):
             let current = navigationController?.controller as? ChatListController<Context>

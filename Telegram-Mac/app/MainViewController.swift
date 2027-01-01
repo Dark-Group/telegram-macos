@@ -177,6 +177,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.view.frame = bounds
         self.navigation.frame = bounds
         self.contacts.frame = bounds
+        archiveTab.resize(bounds) // ASSISTANT-HOOK
         layoutUpdateOverlay(context.layout, parentSize: size)
         layoutConnectingStatusView()
         updateChatListBottomOverlays()
@@ -571,6 +572,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             self.tabSlots.setVisible(.news, show)
             self.news.updateFeedAccess(show)
         }))
+        archiveTab.start() // ASSISTANT-HOOK
     }
     
     private func _showFastChatSettings(_ control: Control, unreadCount: Int32) {
@@ -592,7 +594,8 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         }
     }
 
-    private let tabMenus = MainTabBarMenus()
+    let tabMenus = MainTabBarMenus() // ASSISTANT-HOOK
+    private lazy var archiveTab = ArchiveTab(self) // ASSISTANT-HOOK
 
     private func showTabMenu(_ items: [ContextMenuItem], event: NSEvent, control: Control, unread: [AccountRecordId: Int32] = [:]) {
         let menu = ContextMenu(betterInside: true)
@@ -762,6 +765,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 }
             }
         }
+        archiveTab.updateTheme() // ASSISTANT-HOOK
         self.previousTheme = theme
         self.previousIconColor = theme.colors.accentIcon
         updateTabAccessibility()
@@ -779,6 +783,8 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 title = L.telegram.layoutRecentCallsViewController
             } else if tab.controller === news {
                 title = L.mainViewController.news
+            } else if tab.controller === archiveTab.navigation { // ASSISTANT-HOOK
+                title = L.peerList.titleArchive // ASSISTANT-HOOK
             } else if tab.controller === settings {
                 title = L.telegram.layoutAccountController
             } else if tab.controller === news {
@@ -1065,7 +1071,12 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     }
     
     var effectiveNavigation: NavigationViewController {
+        if archiveTab.isCurrent, let archive = archiveTab.navigation { return archive } // ASSISTANT-HOOK
         return self.navigation
+    }
+
+    var listNavigations: [NavigationViewController] { // ASSISTANT-HOOK
+        return [navigation] + [archiveTab.navigation].compactMap { $0 }
     }
     
     func showChatList() {
@@ -1078,7 +1089,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     
     func isCanMinimisize() -> Bool{
         let current = self.tabController.current
-        return current == navigation || current == news
+        return current == navigation || current == news || archiveTab.isCurrent // ASSISTANT-HOOK
     }
     
     override func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
