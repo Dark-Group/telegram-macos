@@ -266,6 +266,7 @@ extension LoomTelegramLibraries {
     public static let proxy = library("proxy")
     public static let qrStudio = library("qrStudio")
     public static let quickPreview = library("quickPreview")
+    public static let quietChats = library("quietChats") // ASSISTANT-HOOK
     public static let quickReplies = library("quickReplies")
     public static let quickSwitcher = library("quickSwitcher")
     public static let reactions = library("reactions")

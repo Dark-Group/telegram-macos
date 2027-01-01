@@ -1,0 +1,35 @@
+title "Assistant.Quiet.Title"
+meta ready = "data"
+
+import quietChats
+
+state data = ["ready": false, "isOn": false, "reads": [], "silent": []] from quietChats.state()
+
+component Chats(title, info, chats, level) {
+    SectionGap()
+    Header(text: title)
+    Card {
+        for chat in chats key chat.id {
+            Row(id: "chat-\(chat.id)") {
+                RowTitle(text: chat.name).lineLimit(1)
+                Spacer()
+                TextButton(title: l10n("Assistant.Quiet.Remove"), size: 13, color: "accent", padH: 8, height: 28, scale: 1.03).id("remove-\(chat.id)").onTap { quietChats.change("remove", chat.id) }
+            }
+            RowSeparator()
+        }
+        ActionRow(title: l10n("Assistant.Settings.PickChats"), id: "choose-\(level)").onTap { quietChats.change("choose", level) }
+    }
+    Footer(text: info, tight: true)
+}
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card { SwitchRow(title: l10n("Assistant.Quiet.Title"), on: data.isOn, id: "switch", controlled: true).onTap { quietChats.change(data.isOn ? "off" : "on") } }
+        Footer(text: l10n("Assistant.Quiet.Info"), tight: true)
+        if data.isOn {
+            Chats(title: l10n("Assistant.Quiet.Reads"), info: l10n("Assistant.Quiet.Reads.Info"), chats: data.reads, level: "reads")
+            Chats(title: l10n("Assistant.Quiet.Silent"), info: l10n("Assistant.Quiet.Silent.Info"), chats: data.silent, level: "silent")
+        }
+    }
+}

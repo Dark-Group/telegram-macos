@@ -391,7 +391,7 @@ public enum CommunityListLoomLibrary {
             guard !hidden.contains(link.peerId), let peer = snapshot.peers[link.peerId] else { return nil }
             return chatRecord(peer: peer, link: link, preview: snapshot.previews[link.peerId], context: context,
                               members: snapshot.memberCounts[link.peerId] ?? 0, canUnhide: visibility.privatePeerIds?.contains(link.peerId) == true,
-                              activities: snapshot.previews[link.peerId]?.messages.first.map(LockedChats.isCovered) == true ? [] : activities[link.peerId] ?? []) // ASSISTANT-HOOK
+                              activities: snapshot.previews[link.peerId]?.messages.first.map({ LockedChats.isCovered($0) || QuietChats.isHushed($0) }) == true ? [] : activities[link.peerId] ?? []) // ASSISTANT-HOOK
         }
         return .record([
             "title": community.map { .string($0.title) } ?? .null, "ready": .bool(true), "items": .list(chats),

@@ -24,12 +24,16 @@ extension LockedChats {
     }
 
     public static func covered(chat: PeerId, timestamp: Int32, peer: Peer?) -> Message {
+        return madeUp(chat: chat, timestamp: timestamp, peer: peer, namespace: coveredNamespace, text: coveredText, attributes: [TextEntitiesMessageAttribute(entities: [spoiler])])
+    }
+
+    static func madeUp(chat: PeerId, timestamp: Int32, peer: Peer?, namespace: MessageId.Namespace, text: String, attributes: [MessageAttribute] = []) -> Message {
         var peers = SimpleDictionary<PeerId, Peer>()
         if let peer { peers[chat] = peer }
         return Message(
             stableId: 0,
             stableVersion: 0,
-            id: MessageId(peerId: chat, namespace: coveredNamespace, id: 1),
+            id: MessageId(peerId: chat, namespace: namespace, id: 1),
             globallyUniqueId: nil,
             groupingKey: nil,
             groupInfo: nil,
@@ -42,8 +46,8 @@ extension LockedChats {
             customTags: [],
             forwardInfo: nil,
             author: nil,
-            text: coveredText,
-            attributes: [TextEntitiesMessageAttribute(entities: [spoiler])],
+            text: text,
+            attributes: attributes,
             media: [],
             peers: peers,
             associatedMessages: SimpleDictionary(),

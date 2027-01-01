@@ -120,6 +120,29 @@ enum L {
         static var protectedShow: String { Localization.translate(key: "Assistant.Protected.Show", hash: 0xd70eaeab3c8b6971) }
         static var protectedTakeOut: String { Localization.translate(key: "Assistant.Protected.TakeOut", hash: 0xb1aa98ddbbb666b3) }
         static var protectedTitle: String { Localization.translate(key: "Assistant.Protected.Title", hash: 0x5bcad0fb9f90fd9b) }
+        static var quietChat: String { Localization.translate(key: "Assistant.Quiet.Chat", hash: 0x352068e99fc6b436) }
+        static var quietDoneReads: String { Localization.translate(key: "Assistant.Quiet.Done.Reads", hash: 0xf861dea32a4f9ec0) }
+        static var quietDoneSilent: String { Localization.translate(key: "Assistant.Quiet.Done.Silent", hash: 0x3ca804b9326e439f) }
+        static var quietFirstReadsInfo: String { Localization.translate(key: "Assistant.Quiet.FirstReads.Info", hash: 0xc84ca16a22a4d3e4) }
+        static var quietFirstReadsTitle: String { Localization.translate(key: "Assistant.Quiet.FirstReads.Title", hash: 0x3f631699a178e32c) }
+        static var quietFirstSilentInfo: String { Localization.translate(key: "Assistant.Quiet.FirstSilent.Info", hash: 0x882de657daf20961) }
+        static var quietFirstSilentTitle: String { Localization.translate(key: "Assistant.Quiet.FirstSilent.Title", hash: 0x0e4b0a4e6329861f) }
+        static var quietInfo: String { Localization.translate(key: "Assistant.Quiet.Info", hash: 0x754dd521414c401f) }
+        static var quietLevelOff: String { Localization.translate(key: "Assistant.Quiet.Level.Off", hash: 0x010b741849e7404c) }
+        static var quietLevelReads: String { Localization.translate(key: "Assistant.Quiet.Level.Reads", hash: 0x8014216078dffb97) }
+        static var quietLevelSilent: String { Localization.translate(key: "Assistant.Quiet.Level.Silent", hash: 0x38450f9095433677) }
+        static var quietNew: String { Localization.translate(key: "Assistant.Quiet.New", hash: 0x57c0fe9f29bae205) }
+        static var quietOK: String { Localization.translate(key: "Assistant.Quiet.OK", hash: 0x2f1ccc2bc923f3a7) }
+        static var quietReadAll: String { Localization.translate(key: "Assistant.Quiet.ReadAll", hash: 0xe355a7dae263c4b3) }
+        static var quietReadAllDone: String { Localization.translate(key: "Assistant.Quiet.ReadAll.Done", hash: 0xebcfe6ba7485dffb) }
+        static func quietReadAllHeld(_ p1: String) -> String { Localization.translate(key: "Assistant.Quiet.ReadAll.Held", hash: 0x89fc6180aa44c211, [p1]) }
+        static var quietReads: String { Localization.translate(key: "Assistant.Quiet.Reads", hash: 0x8ad7beb02a414a5d) }
+        static var quietReadsInfo: String { Localization.translate(key: "Assistant.Quiet.Reads.Info", hash: 0x640f2fc4ed31fb96) }
+        static var quietRemove: String { Localization.translate(key: "Assistant.Quiet.Remove", hash: 0x0d16c0d5c4c7bbcd) }
+        static var quietSilent: String { Localization.translate(key: "Assistant.Quiet.Silent", hash: 0x9eb245c997d0e34b) }
+        static var quietSilentInfo: String { Localization.translate(key: "Assistant.Quiet.Silent.Info", hash: 0x41461f1697b05c0c) }
+        static func quietSmall(_ p1: String) -> String { Localization.translate(key: "Assistant.Quiet.Small", hash: 0xe747c04c691a399d, [p1]) }
+        static var quietTitle: String { Localization.translate(key: "Assistant.Quiet.Title", hash: 0xbcf7d0278625e4da) }
         static var reminderDone: String { Localization.translate(key: "Assistant.Reminder.Done", hash: 0x9feb8e23c3409509) }
         static func reminderFromMessage(_ p1: String) -> String { Localization.translate(key: "Assistant.Reminder.FromMessage", hash: 0x9dc3342ce6fd56fa, [p1]) }
         static var reminderInAnHour: String { Localization.translate(key: "Assistant.Reminder.InAnHour", hash: 0xd51acab31febe69c) }

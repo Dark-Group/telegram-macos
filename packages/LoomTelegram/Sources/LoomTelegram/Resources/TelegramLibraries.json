@@ -3046,6 +3046,14 @@
     ]
   },
   {
+    "name": "quietChats",
+    "summary": "Settings of the quiet chats: those that are marked as read by themselves and those that show nothing in the list. App-shipped screens only.",
+    "functions": [
+      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, isOn, reads (chats that read themselves) and silent (chats that show nothing): lists of id and name, without chats that are hidden now."},
+      {"name": "change","parameters": ["name", "value"],"optional": 1,"kind": "action","access": "app","summary": "on, off, choose (value: reads or silent; picks chats and asks before the first one) or remove (value: id of the chat)."}
+    ]
+  },
+  {
     "name": "protectedChats",
     "sensitive": "security",
     "summary": "Settings of the chats that open with the finger and the face, and the page in place of a locked chat. App-shipped screens only.",

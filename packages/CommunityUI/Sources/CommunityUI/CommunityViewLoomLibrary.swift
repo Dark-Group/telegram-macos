@@ -177,9 +177,9 @@ public enum CommunityViewLoomLibrary {
         ) |> map { viewData, counters, closed in // ASSISTANT-HOOK
             let (view, _, _) = viewData
             guard let last = view.entries.last?.message else { return Preview(messages: [], readCounters: counters) }
-            if closed.contains(peerId) { return Preview(messages: [FeatureHiddenChatsHooks.covered(last)], readCounters: counters) } // ASSISTANT-HOOK
-            let messages = last.groupingKey.map { key in view.entries.map(\.message).filter { $0.groupingKey == key } } ?? [last]
-            return Preview(messages: messages, readCounters: counters)
+            let messages = closed.contains(peerId) ? [FeatureHiddenChatsHooks.covered(last)] : last.groupingKey.map { key in view.entries.map(\.message).filter { $0.groupingKey == key } } ?? [last] // ASSISTANT-HOOK
+            let shown = FeatureHiddenChatsHooks.preview(context.account.peerId, peerId, messages, counters) // ASSISTANT-HOOK
+            return Preview(messages: shown.0, readCounters: shown.1) // ASSISTANT-HOOK
         }
     }
 

@@ -616,3 +616,36 @@ Known limits:
 - If only one kind of chat is exported, the check comes also when the locked chat is of another kind.
 - The page of a gift or a transfer that was opened with the check stays when the chats close.
 - The inspector of the Debug build (off by default) gives no picture and no tree while the protected chats are open, except in a test profile.
+
+## Quiet chats (U1), 2027-01-01
+
+The plan (`u1-u2-plan.md` in the shared notes) was approved by the user on 2027-01-01 with all three recommendations: small groups are allowed with a warning, the archive goes into a tab, a silent chat shows a grey dot and "New messages".
+
+| Decision | Why |
+|---|---|
+| Two levels for a chat: "Reads Itself" for groups, channels and bots, "Shows Nothing" for every chat | In a private chat the other person would see "read" for a message nobody has read, and Telegram's terms (1.4) forbid tampering with that status |
+| Reading goes up to the message before the first unseen mention or answer and stops there. A topic with one is left alone | The phone takes its notification away as soon as the read mark passes the message, so a mention would be lost there |
+| Telegram's "Mark as Read" is never used, also not for the one click | It marks all mentions as seen and reads only the first 20 topics of a forum |
+| If the counter of mentions is missing, not confirmed, or counts one whose place is not known, nothing is read. The core is asked to confirm it, with the function that the iOS app uses for chats on the screen | After a long absence the core keeps the old count and knows that it may be wrong. On the Mac nobody asked for a confirmation until now |
+| Noticed by the unread number, not by the message | One subscription for new messages, for the backlog after a start and for what came while the Mac slept |
+| A pass every 10 seconds at most, with 10 steps, and never the same message twice | A busy group costs one request per pass. If the server calls a chat unread again, it is not read in an endless loop |
+| The chat on the screen and chats marked as unread by hand are left alone | The line "unread messages" must not vanish while somebody reads, and a mark by hand is a wish |
+| A group is read only up to the newest message that is stored on this Mac, a channel up to the newest one of the server | A mention among messages that were never loaded would be passed unseen. After the server has confirmed the counter, the rest follows |
+| The one click goes through the same passes of 10, two seconds apart, and reads nothing that came after the click. It ends when the switch goes off | One way of reading, one rule. Otherwise hundreds of requests could go out at once with large forums |
+| The menu item and its answer say nothing about chats that are out of the list and closed, or about secret chats | The number alone would show that there is something |
+| A silent chat is covered only while something is unread in it. With a mention it keeps the sign "@" | After reading there is nothing left to hide |
+| For notifications a quiet chat of both levels counts as muted on this Mac | A banner that goes away after seconds is worse than none. Mentions come through, as with Telegram's mute |
+| The question before the first "Reads Itself", and the page, say that a request without a mention can be missed | The user named exactly these requests as the main problem (S7) |
+
+For the watch of S7: quiet chats stay visible for it. Nothing in U1 hides a message, only the row, the numbers and the banner. The watch needs a mark of its own, because a message can be read seconds after it came, and it can't live from `notificationMessages` alone: messages of muted chats never arrive there.
+
+Known limits:
+- It works only while Messenger runs on this Mac. After a long absence the groups follow when the server has confirmed their counters of mentions.
+- The phone can notify before the chat is read. Only Telegram's mute stops that.
+- In groups of up to about 100 people the others see who has read a message, and when.
+- A chat that reads itself opens at the newest message and has no line "unread messages".
+- A silent chat still moves to the top of the list and shows the time. Its story and the numbers inside an open forum are as in Telegram. The number of a community in the list counts its silent chats too.
+- If a mention is counted but nobody knows where it is, the chat waits until the user opens it.
+- A group or channel the user has left stays on the page until it is removed there. Dropping it by itself could lose the choice when the state of a chat is wrong for a moment.
+- Between looking at a topic and reading it there are milliseconds in which a new mention could be read with it. For chats without topics there is no such gap.
+- An older build of ours ignores the lists and keeps them.

@@ -106,6 +106,7 @@ public enum FeatureHiddenChatsHooks {
     public static var closedProvider: (Account) -> Signal<Set<PeerId>, NoError> = { _ in .single([]) } // ASSISTANT-HOOK
     public static var isClosed: (Account, PeerId) -> Bool = { _, _ in false } // ASSISTANT-HOOK
     public static var covered: (Message) -> Message = { $0 } // ASSISTANT-HOOK
+    public static var preview: (_ account: PeerId, _ chat: PeerId, _ messages: [Message], _ counters: EnginePeerReadCounters) -> ([Message], EnginePeerReadCounters) = { ($2, $3) } // ASSISTANT-HOOK
     public static var quotesCovered: (Message, Set<PeerId>) -> Message = { message, _ in message } // ASSISTANT-HOOK
     public static var historyCovered: (MessageHistoryView, Set<PeerId>) -> MessageHistoryView = { view, _ in view } // ASSISTANT-HOOK
     public static var holds: (_ context: AnyObject, _ chat: PeerId, _ retry: @escaping () -> Void) -> Bool = { _, _, _ in false } // ASSISTANT-HOOK
