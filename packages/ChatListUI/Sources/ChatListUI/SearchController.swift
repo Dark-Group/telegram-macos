@@ -957,7 +957,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     return Array(result.joined()).filter { seen.insert($0.peerId).inserted }
                 }
                 let localPeersWithUnread: Signal<([RenderedPeer], [PeerId: UnreadSearchBadge]), NoError> = uniqueLocalPeers |> mapToSignal { (peers: [RenderedPeer]) -> Signal<([RenderedPeer], [PeerId: UnreadSearchBadge]), NoError> in
-                    let badges: Signal<[PeerId: UnreadSearchBadge], NoError> = searchUnreadBadges(postbox: context.account.postbox, peers: peers.map { ($0.peerId, $0.peer) }, requiresMembership: false)
+                    let badges: Signal<[PeerId: UnreadSearchBadge], NoError> = searchUnreadBadges(postbox: context.account.postbox, peers: peers.filter { !QuietChats.isSilent($0.peerId, of: context.peerId) }.map { ($0.peerId, $0.peer) }, requiresMembership: false) // ASSISTANT-HOOK
                     return badges |> map { (unread: [PeerId: UnreadSearchBadge]) -> ([RenderedPeer], [PeerId: UnreadSearchBadge]) in
                         (peers, unread)
                     }
@@ -1059,7 +1059,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                 }
                                 let remoteWithUnread: Signal<([FoundPeer], [FoundPeer], [PeerId: UnreadSearchBadge], [AdPeer]), NoError> = dedupedRemote |> mapToSignal { peers -> Signal<([FoundPeer], [FoundPeer], [PeerId: UnreadSearchBadge], [AdPeer]), NoError> in
                                     let all = peers.0 + peers.1
-                                    let badges: Signal<[PeerId: UnreadSearchBadge], NoError> = searchUnreadBadges(postbox: context.account.postbox, peers: all.map { ($0.peer.id, $0.peer._asPeer()) }, requiresMembership: true)
+                                    let badges: Signal<[PeerId: UnreadSearchBadge], NoError> = searchUnreadBadges(postbox: context.account.postbox, peers: all.filter { !QuietChats.isSilent($0.peer.id, of: context.peerId) }.map { ($0.peer.id, $0.peer._asPeer()) }, requiresMembership: true) // ASSISTANT-HOOK
                                     return badges |> map { (peers.0, peers.1, $0, peers.2) }
                                 }
                                 let remoteMapped: Signal<([ChatListSearchEntry], [ChatListSearchEntry], Bool), NoError> = remoteWithUnread |> map { _local, _remote, unread, adPeers -> ([ChatListSearchEntry], [ChatListSearchEntry], Bool) in
@@ -1643,7 +1643,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                         for peerView in peerViews {
                             let isMuted = peerView.isMuted
                             let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
-                            if let unreadCount = unreadCount, unreadCount > 0 {
+                            if let unreadCount = unreadCount, unreadCount > 0, !QuietChats.isSilent(peerView.peerId, of: context.peerId) { // ASSISTANT-HOOK
                                 unread[peerView.peerId] = isMuted ? .muted(unreadCount) : .unmuted(unreadCount)
                             }
                         }
@@ -1683,7 +1683,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                         }
                                         let isMuted = peerView.isMuted
                                         let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
-                                        if let unreadCount = unreadCount, unreadCount > 0 {
+                                        if let unreadCount = unreadCount, unreadCount > 0, !QuietChats.isSilent(peerView.peerId, of: context.peerId) { // ASSISTANT-HOOK
                                             unread[peerView.peerId] = isMuted ? .muted(unreadCount) : .unmuted(unreadCount)
                                         }
 

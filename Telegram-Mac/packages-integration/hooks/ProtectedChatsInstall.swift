@@ -482,6 +482,10 @@ extension ProtectedChatsDoor {
         return contexts
     }
 
+    static func shownChats(_ account: Account) -> Set<PeerId> {
+        return Set(contexts().filter { $0.account === account }.compactMap { ($0.bindings.rootNavigation().controller as? ChatController)?.chatLocation.peerId })
+    }
+
     private static func navigations(_ context: AccountContext) -> [NavigationViewController] {
         return [context.bindings.rootNavigation()] + (context.isExternal ? [] : [context.bindings.mainViewController.effectiveNavigation])
     }
@@ -731,6 +735,10 @@ extension ProtectedChatsDoor {
             case "m": Self.addGroups(context.account)
             case "x": Self.askPrograms(context, chat ?? OfflineAccountSeed.friendId)
             case "a": _ = updatePasscodeSettings(context.sharedContext.accountManager, { $0.withUpdatedTimeout(nil) }).start()
+            case "6", "7", "8": chat.map { chat in QuietChats.change { $0.isOn = true; $0.set([chat.toInt64()], to: ["6": .readsItself, "7": .showsNothing][event.charactersIgnoringModifiers ?? ""], account: context.peerId.toInt64()) } }
+            case "9": QuietChatsScreen.headerItem(context)?.handler?()
+            case "s", "t": Self.receiveInGroups(context.account, isMention: event.charactersIgnoringModifiers?.lowercased() == "t")
+            case "w": Self.logQuietChats(context.account)
             case "i": break
             default: return event
             }
@@ -895,6 +903,35 @@ extension ProtectedChatsDoor {
                 StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: 10 + Int32(index)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: time + Int32(index), flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: chat, text: "answer \(index)", attributes: [reply], media: [])
             }, location: .UpperHistoryBlock)
             transaction.removeHole(peerId: chat, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+        }.start()
+    }
+
+    private static func receiveInGroups(_ account: Account, isMention: Bool) {
+        let time = Int32(Date().timeIntervalSince1970), id = time % 1_000_000 + 10_000
+        _ = account.postbox.transaction { transaction in
+            for chat in LockedRowsCheck.chats.map(\.id) {
+                let isForum = (transaction.getPeer(chat) as? TelegramChannel)?.flags.contains(.isForum) == true, topic: Int64? = isForum ? 2 : nil
+                for topic in Set([nil, topic]) {
+                    let key = MessageCounterKey(peerId: chat, threadId: topic, kind: .mention)
+                    if transaction.getMessageCounterStats(key) == nil { transaction.resetMessageCounter(key, holeUpperBound: 20, count: 0, confirmed: true, answerMessageIds: []) }
+                }
+                transaction.addMessages([StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: topic, timestamp: time, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: OfflineAccountSeed.friendId, text: isMention ? "you, look at this" : "check something in mobile", attributes: isMention ? [ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false)] : [], media: [])], location: .UpperHistoryBlock)
+                if isForum, var data = transaction.getMessageHistoryThreadInfo(peerId: chat, threadId: 2)?.data.get(MessageHistoryThreadData.self) {
+                    data.incomingUnreadCount += 1
+                    if let entry = CodableEntry(data) { transaction.setMessageHistoryThreadInfo(peerId: chat, threadId: 2, info: StoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: data.incomingUnreadCount, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0))) }
+                }
+                if transaction.getPeerReadStates(chat)?.isEmpty ?? true { transaction.resetIncomingReadStates([chat: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 1, maxOutgoingReadId: 1, maxKnownId: id, count: 1, markedUnread: false)]]) }
+            }
+        }.start(completed: { DispatchQueue.main.async { logQuietChats(account) } })
+    }
+
+    private static func logQuietChats(_ account: Account) {
+        _ = account.postbox.transaction { transaction in
+            for chat in LockedRowsCheck.chats.map(\.id) + [OfflineAccountSeed.friendId] {
+                let level = QuietChats.current.level(of: chat.toInt64(), account: account.peerId.toInt64()).map { "\($0)" } ?? "-", plan = QuietPlan(transaction, [chat])
+                let mentions = transaction.getMessageCounterStats(MessageCounterKey(peerId: chat, threadId: nil, kind: .mention))?.count ?? -1
+                NSLog("Protected test: quiet %@ %@ unread %d mentions %d steps %d held %d", transaction.getPeer(chat)?.debugDisplayTitle ?? "-", level, transaction.getCombinedPeerReadState(chat)?.count ?? 0, mentions, plan.steps.count, plan.held)
+            }
         }.start()
     }
 

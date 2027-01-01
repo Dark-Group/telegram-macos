@@ -284,7 +284,7 @@ public final class NotificationListener {
                             continue
                         }
                         let presentation = presentations[source.key(for: message)] ?? NotificationPresentation(muted: false, sound: .default, showPreview: true, hideSender: false)
-                        if presentation.muted {
+                        if presentation.muted || QuietChats.isQuiet(message.id.peerId, of: account.peerId) { // ASSISTANT-HOOK
                             if message.consumableMention == nil {
                                 continue
                             }

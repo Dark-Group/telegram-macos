@@ -1,10 +1,12 @@
 # State
 
-Updated: 2026-12-31
+Updated: 2027-01-01
 
-**Now:** P1, part D (no way around for programs, and the rare places that were left) is built on the branch `p1d-programs`. With it the stage P1 is complete except for what "P1, part D" names as not tested and "Where a locked chat can still be read" names as left.
+**Now:** U1 (quiet chats) is built on the branch `u1-quiet-chats`, see "U1: what is tested". Not installed. U2 (the archive in a tab, with its own lock) follows on its own branch; the plan for both is approved.
 
-P1, part C (no way around the lock for a person at the open Messenger) is merged with [pull request 17](https://github.com/Dark-Group/telegram-macos/pull/17), part B (locked chats that stay in the list) with [pull request 16](https://github.com/Dark-Group/telegram-macos/pull/16), part A (chats out of the list) with [pull request 15](https://github.com/Dark-Group/telegram-macos/pull/15). None of the four parts is installed in the user's own Messenger; that waits for its own yes.
+P1, part D (no way around for programs, and the rare places that were left) is merged with [pull request 18](https://github.com/Dark-Group/telegram-macos/pull/18). With it the stage P1 is complete except for what "P1, part D" names as not tested and "Where a locked chat can still be read" names as left.
+
+P1, part C (no way around the lock for a person at the open Messenger) is merged with [pull request 17](https://github.com/Dark-Group/telegram-macos/pull/17), part B (locked chats that stay in the list) with [pull request 16](https://github.com/Dark-Group/telegram-macos/pull/16), part A (chats out of the list) with [pull request 15](https://github.com/Dark-Group/telegram-macos/pull/15). All four parts were installed together in the user's own Messenger on 2026-12-31, after a checked copy of the app, its data and the face models (`2026-12-31-before-p1`). The time of the servers was confirmed there five minutes after the launch (in zsh ask for it with `/usr/bin/log show`, `log` alone is a command of the shell), and no error of the app was written. It starts and runs there; "everything works", said the user about five minutes later, without naming what was tried. The rows "not tested" of the four parts below stay open until they are seen in normal use.
 
 S6c ("Keep For" counted with the time of Telegram's servers) is merged with [pull request 13](https://github.com/Dark-Group/telegram-macos/pull/13), its installation is described in [pull request 14](https://github.com/Dark-Group/telegram-macos/pull/14), also merged. Installed in the user's own Messenger on 2026-12-30, after a checked copy of the app and its data. The time of the servers was confirmed there five minutes after the launch, and the first clean-up ran without an error.
 
@@ -21,6 +23,44 @@ L3 (lock with the face check, blur, presence): the lock, the blur and the phone 
 L1 (Touch ID without the Mac password) is closed: on 2026-12-29 Messenger opened with a finger alone after a restart of the Mac. S1 is merged; only its test with a second account is left, postponed by the user.
 
 **Next:** one week of normal use, in which L4 is tried as well. V1 waits for the other app. Two rows of S3 still wait for a second account. Whatever normal use shows about L3 is fixed first.
+
+## U1: what is tested
+
+A chat can be quiet in two ways. "Reads Itself" (groups, channels, bots): new messages are marked as read within seconds, up to the first mention or answer. "Shows Nothing" (every chat, only on this Mac): no number, author, text or notification. "Mark Quiet Chats as Read" above the list does it for all of them with one click. Settings > Privacy and Security > Quiet Chats, off at first.
+
+| Test | Result |
+|---|---|
+| `swift test --package-path packages/ProtectedChats`: the lists, one level per chat, switched off, stored and read again, a group that became a supergroup, up to which message may be read, the distance between passes | 24 of 24 |
+| `QuietChatsTests` in `scripts/assistant-core-tests`, with Telegram's real types and database: the whole chat, a mention in the middle, one that was passed, one whose place is not known, a counter that is missing or not confirmed, a message that is not stored here, 25 topics with one mention, secret chats, chats marked by hand, channels that were left; the chat on the screen, 25 chats in passes, a server that calls a chat unread again; the one click, also for 25 chats that wait for their counters, after switching off, with later messages, with a chat out of the list; rows, archive, community, locked and silent at once. A read message is still found in the database | 27 of 27 |
+| The whole suite of `scripts/assistant-core-tests` | 123 of 123 on the new sync path, 122 and one skipped on the old one |
+| Screen tests of the page, with those of P1 and Lockdown Mode (temporary package) | 12 of 12 |
+| Debug build; `tools/tgcheck --changed --flavour all`; `lint-deps`; `l10n lint` | passed |
+| Independent review of the code | 12 findings, 10 fixed. The worst two: after a long absence a mention that never reached this Mac could have been passed, and the one click left chats unread when more than ten waited for the server. Two are known limits: a gap of milliseconds for topics, and chats the user has left stay on the page. The fixes have tests, but were not reviewed again |
+
+By hand in the app, test profile with an offline account and made-up chats, 2027-01-01, narrow window:
+
+| Row | Result |
+|---|---|
+| A group that reads itself: three waiting messages, then a new one | passed: 0 unread within 12 seconds |
+| A mention in it, then another message | passed: both stay unread, with "@" |
+| A silent person: row, number of the tab "Chats" | passed: "New messages" and a grey dot, the number of the tab goes down by one |
+| A silent chat with a mention | passed: "@" instead of the dot |
+| A silent group in the archive | passed: "New messages" in the row of the archive, no number |
+| The one click with one mention left | passed: the silent chat is read, "Chats left unread because of a mention or a reply to you: 1" |
+| The page: picking, removing, the questions before the first chat and for a small group | passed. The questions were too long and are shorter now |
+| Switching off and on, restart | passed: everything as in Telegram while off, the lists stay |
+
+Not tested:
+
+| Row | Why |
+|---|---|
+| What the phone and other people see, and how long the server takes | needs a network and an account |
+| The confirmation of a counter by the real server after a long absence | the same. The part before and after it is tested |
+| Real notifications | the test profile has no permission. The condition is one line next to Telegram's own for muted chats |
+| The menus "Quiet Chat" and "Mark Quiet Chats as Read" with a real mouse | the inspector can't open menus. The same actions were run with test keys |
+| The Russian texts on the screen, a second account, a real community | no network in the test account |
+
+How to run it: as for P1, part D, with these keys in addition. Shift+Cmd+6 lets the chat on the screen read itself, 7 makes it silent, 8 makes it regular, 9 is the one click. S puts a message into the made-up chats (after M), T one that mentions the user, W writes level, unread number and mentions of each to the log.
 
 ## P1, part D: what is tested
 

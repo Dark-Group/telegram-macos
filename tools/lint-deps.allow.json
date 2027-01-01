@@ -14,6 +14,7 @@
   "AssistantUI -> AssistantKit": "Shows the records and settings of the archive, which AssistantKit defines without Telegram code.",
   "AssistantUI -> BasicAlerts": "Asks before a record is removed.",
   "AssistantUI -> HiddenChatHooks": "Keeps the names of hidden chats out of the list of chosen chats.",
+  "AssistantUI -> HiddenChats": "Settings and menus of the quiet chats, which HiddenChats stores and reads.",
   "AssistantUI -> LocalAnimations": "Icon of the menu item that opens the archive.",
   "AssistantUI -> SelectPeersUI": "Picks the chats that are saved.",
   "AssistantUI -> TelegramMediaImages": "Shows the saved photos through the isolated image decoder.",

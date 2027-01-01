@@ -192,6 +192,28 @@ final class ProtectedChatsFlowTests: XCTestCase {
         XCTAssertTrue(has(runtime, "warning"))
     }
 
+    private func quiet(isOn: Bool = true, reads: [(String, String)] = [], silent: [(String, String)] = []) -> Value {
+        let rows = { (chats: [(String, String)]) in Value.list(chats.map { .record(["id": .string($0.0), "name": .string($0.1)]) }) }
+        return .record(["ready": .bool(true), "isOn": .bool(isOn), "reads": rows(reads), "silent": rows(silent)])
+    }
+
+    func testQuietChatsAreListedByLevelAndCanBePickedAndRemoved() throws {
+        let runtime = try open("AssistantUI/Sources/AssistantUI/Loom/assistant.quiet.loom", ["quietChats.state": quiet(isOn: false)], actions: ["quietChats.change"])
+        XCTAssertFalse(has(runtime, "choose-reads"))
+        try tap(runtime, "switch")
+        push(runtime, quiet())
+        XCTAssertTrue(texts(runtime).contains("Assistant.Quiet.Reads.Info"))
+        XCTAssertTrue(texts(runtime).contains("Assistant.Quiet.Silent.Info"))
+        try tap(runtime, "choose-reads")
+        try tap(runtime, "choose-silent")
+        push(runtime, quiet(reads: [("10", "Work")], silent: [("11", "Alice")]))
+        XCTAssertTrue(texts(runtime).contains("Work"))
+        try tap(runtime, "remove-10")
+        try tap(runtime, "remove-11")
+        try tap(runtime, "switch")
+        XCTAssertEqual(calls, ["change on", "change choose reads", "change choose silent", "change remove 10", "change remove 11", "change off"])
+    }
+
     func testCardOfTheSpaceLeavesAndAddsChats() throws {
         let runtime = try open("WidgetUI/Sources/WidgetUI/Loom/widget.protectedspace.loom", [:], actions: ["widgetHiddenSpace.leave", "widgetHiddenSpace.hideChats", "widgetHiddenSpace.explain"])
         try tap(runtime, "add")

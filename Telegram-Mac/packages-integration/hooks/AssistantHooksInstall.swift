@@ -38,6 +38,7 @@ func installAssistantHooks() {
             guard let context = delegate.sharedApplicationContextValue?.sharedContext else { return }
             recorder.open(context)
             ProtectedChatsDoor.shared.install(context)
+            QuietAccounts.install(context)
         })
         guard #available(macOS 10.14, *), let clicked = launch.userInfo?[NSApplication.launchUserNotificationUserInfoKey] as? UNNotificationResponse else { return }
         _ = (delegate.isPasscodeLocked |> filter { !$0 } |> take(1) |> deliverOnMainQueue).start(next: { _ in _ = openAssistantReminder(clicked.notification.request.content.userInfo) })
@@ -47,17 +48,31 @@ func installAssistantHooks() {
 func addAssistantMenus() {
     let chatMenu = ChatPluginHooks.chatMenu
     ChatPluginHooks.chatMenu = { context, chat in
-        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat), ArchiveRecorder.shared?.savingItem(context, chat), ArchiveRecorder.marksItem(), ProtectedChatsDoor.shared.chatItem(context, chat)].compactMap { $0 }
+        (chatMenu?(context, chat) ?? []) + [AssistantLoomScreens.menuItem(context, chat: chat), ArchiveRecorder.shared?.savingItem(context, chat), ArchiveRecorder.marksItem(), ProtectedChatsDoor.shared.chatItem(context, chat), QuietChatsScreen.chatItem(context, chat)].compactMap { $0 }
     }
     let headerMenu = ChatListPluginHooks.headerMenu
     ChatListPluginHooks.headerMenu = { context in
-        (headerMenu?(context) ?? []) + ProtectedChatsDoor.shared.headerItems(context) + [AssistantLoomScreens.menuItem(context, chat: nil), ArchiveRecorder.marksItem()].compactMap { $0 }
+        (headerMenu?(context) ?? []) + ProtectedChatsDoor.shared.headerItems(context) + [QuietChatsScreen.headerItem(context), AssistantLoomScreens.menuItem(context, chat: nil), ArchiveRecorder.marksItem()].compactMap { $0 }
     }
     let rowMenu = ChatListPluginHooks.menu
     ChatListPluginHooks.menu = { context, chat in
-        (rowMenu?(context, chat) ?? []) + [ProtectedChatsDoor.shared.chatItem(context, chat)].compactMap { $0 }
+        (rowMenu?(context, chat) ?? []) + [ProtectedChatsDoor.shared.chatItem(context, chat), QuietChatsScreen.chatItem(context, chat)].compactMap { $0 }
     }
     ArchiveRecorder.addMenus()
+}
+
+private enum QuietAccounts {
+    private static var readers = [AccountRecordId: (account: Account, reader: QuietReader)]()
+
+    static func install(_ sharedContext: SharedAccountContext) {
+        _ = (sharedContext.activeAccounts |> deliverOnMainQueue).start(next: { active in
+            let accounts = active.accounts.map(\.1)
+            readers = readers.filter { known in accounts.contains { $0 === known.value.account } }
+            for account in accounts where readers[account.id] == nil {
+                readers[account.id] = (account, QuietReader(account) { [weak account] in account.map(ProtectedChatsDoor.shownChats) ?? [] })
+            }
+        })
+    }
 }
 
 func assistantSecureNames(_ controllers: [ViewController]) -> [String] {

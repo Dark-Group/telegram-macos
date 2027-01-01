@@ -41,13 +41,14 @@ final class HiddenChatsCoordinator {
         }
         self.installed = true
         HiddenChatsStorage.accountManager = accountManager
+        QuietChats.start() // ASSISTANT-HOOK
         installHiddenSpaceBackend()
         HiddenChatsEntry.shared.configure(directory: URL(fileURLWithPath: rootPath).appendingPathComponent("hidden-space", isDirectory: true))
         HiddenChatsEntry.shared.enter = { [weak self] account, slot, origin in
             self?.enter(account: account, slot: slot, origin: origin)
         }
         ExcludedPeersHooks.excludedPeerIds = { account in
-            return HiddenChatsContext.context(for: account).visibility |> map { $0.hiddenPeerIds } |> distinctUntilChanged
+            return combineLatest(HiddenChatsContext.context(for: account).visibility, QuietChats.chats(of: account.peerId, .showsNothing)) |> map { $0.hiddenPeerIds.union($1) } |> distinctUntilChanged // ASSISTANT-HOOK
         }
         HiddenChatsEntry.shared.addChats = { [weak self] account in
             guard let appContext = appDelegate?.currentApplicationContext, appContext.context.account === account else {

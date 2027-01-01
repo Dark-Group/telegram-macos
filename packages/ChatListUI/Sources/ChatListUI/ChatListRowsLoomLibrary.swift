@@ -783,7 +783,7 @@ enum ChatListLoomRows {
             label = .null
         }
         let badgeWidth = legacyBadgeWidth(badge)
-        let miniApp = !LockedChats.isCovered(item) && !isTopic && peer.botInfo?.flags.contains(.hasWebApp) == true && (item.readCounters?.count ?? 0) == 0 && !hasGram && context.layout != .minimisize // ASSISTANT-HOOK
+        let miniApp = !LockedChats.isCovered(item) && !QuietChats.isHushed(item) && !isTopic && peer.botInfo?.flags.contains(.hasWebApp) == true && (item.readCounters?.count ?? 0) == 0 && !hasGram && context.layout != .minimisize // ASSISTANT-HOOK
         let miniAppCaption = miniApp ? ChatListMiniAppCaption() : nil
         let miniAppWidth = miniAppCaption?.size.width ?? 0
         let pinned = addition == nil && entry.index.pinningIndex != nil
