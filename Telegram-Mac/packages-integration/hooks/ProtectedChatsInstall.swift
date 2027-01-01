@@ -21,6 +21,7 @@ import Quartz
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramTheme
 import TelegramUtils
 import TGUIKit
 import WebAppUI
@@ -78,21 +79,32 @@ final class ProtectedChatsDoor {
         }))
         MajorNavigationController.holds = { [weak self] in self?.holds($0, $1, $2, $3, $4, $5) ?? false }
         LockedChats.holds = { [weak self] in self?.holds($0, $1, $2, $3) ?? false }
-        let locked = sharedContext.activeAccounts |> mapToSignal { accounts -> Signal<[PeerId: Set<PeerId>], NoError> in
-            return combineLatest(accounts.accounts.map { account in HiddenChatsContext.context(for: account.1).locked.value |> map { (account.1.peerId, $0) } }) |> map { Dictionary($0, uniquingKeysWith: { $1 }) }
+        LockedChats.holdsArchive = { [weak self] in self?.holdsArchive($0, $1) ?? false }
+        let locked = sharedContext.activeAccounts |> mapToSignal { accounts -> Signal<[PeerId: LockedNow], NoError> in
+            return combineLatest(accounts.accounts.map { account in
+                let locked = HiddenChatsContext.context(for: account.1).locked
+                return combineLatest(locked.value, locked.archiveLock) |> map { (account.1.peerId, LockedNow(chats: $0, archive: $1)) }
+            }) |> map { Dictionary($0, uniquingKeysWith: { $1 }) }
         } |> distinctUntilChanged
-        var known: [PeerId: Set<PeerId>]?
-        disposables.add((locked |> deliverOnMainQueue).start(next: { [weak self] chats in
-            let added = known.map { known in Set(chats.flatMap { $0.value.subtracting(known[$0.key] ?? []) }) } ?? []
-            known = chats
-            if !added.isEmpty { UNUserNotifications.current?.clearNotifies(peerIds: added.union([repliesPeerId])) }
-            self?.lockedChatsChanged(hasNew: !added.isEmpty)
+        var known: [PeerId: LockedNow]?
+        disposables.add((locked |> deliverOnMainQueue).start(next: { [weak self] now in
+            let added = known.map { known in now.map { account, now in (archive: now.archive.chats, chats: now.chats.subtracting(known[account]?.chats ?? [])) } } ?? []
+            let chosen = Set(added.flatMap { $0.chats.subtracting($0.archive) }), archived = Set(added.flatMap { $0.chats.intersection($0.archive) })
+            known = now
+            if !chosen.isEmpty || !archived.isEmpty { UNUserNotifications.current?.clearNotifies(peerIds: chosen.union(archived).union([repliesPeerId])) }
+            for (account, now) in now where !now.archive.unstored.isEmpty { store.setLocked(store.locked(of: account) + now.archive.unstored.sorted(), of: account) }
+            self?.lockedChatsChanged(hasNew: !chosen.isEmpty, archived: archived)
         }))
         let unread = unread
         disposables.add((sharedContext.activeAccounts |> mapToSignal { accounts -> Signal<(account: PeerId, count: Int)?, NoError> in
             guard let account = accounts.primary else { return .single(nil) }
             return Self.unread(account, store) |> map { (account.peerId, $0) }
         }).start(next: { _ = unread.swap($0) }))
+    }
+
+    private struct LockedNow: Equatable {
+        let chats: Set<PeerId>
+        let archive: LockedArchive.Value
     }
 
     private static func unread(_ account: Account, _ store: ProtectedChatsStore) -> Signal<Int, NoError> {
@@ -136,6 +148,13 @@ final class ProtectedChatsDoor {
         guard let context = main(context), let level = level(of: chat, context) else { return nil }
         let item = ContextMenuItem(L.assistant.protectedProtect, itemImage: MenuAnimation.menu_lock.value)
         let submenu = ContextMenu()
+        if level == .locked, !isInside, isLockedWithTheArchive(chat, context) {
+            submenu.addItem(ContextMenuItem(L.assistant.protectedLevelArchive, handler: { [weak context] in
+                if let context { showModalText(for: context.window, text: L.assistant.archivedChatsTakeOut) }
+            }, state: .on))
+            item.submenu = submenu
+            return item
+        }
         for choice in Level.allCases {
             submenu.addItem(ContextMenuItem(choice.title, handler: { [weak self, weak context] in
                 if let context { self?.move(chat, to: choice, context) }
@@ -150,7 +169,11 @@ final class ProtectedChatsDoor {
         let hidden = HiddenChatsContext.context(for: context.account)
         if isInside { return owners(of: chat, context).isEmpty ? nil : .out }
         guard !hidden.isPrivate, !hidden.current.hiddenPeerIds.contains(chat) else { return nil }
-        return store.locked(of: context.peerId).contains(chat) || !hidden.locked.owners(of: chat).isEmpty ? .locked : .off
+        return store.locked(of: context.peerId).contains(chat) || !hidden.locked.owners(of: chat).isEmpty || isLockedWithTheArchive(chat, context) ? .locked : .off
+    }
+
+    private func isLockedWithTheArchive(_ chat: PeerId, _ context: AccountContext) -> Bool {
+        return Self.locked(context.account).currentArchive?.holds(chat) == true
     }
 
     private func owners(of chat: PeerId, _ context: AccountContext) -> [PeerId] {
@@ -351,11 +374,12 @@ final class ProtectedChatsDoor {
     }
 
     private func turnOff(_ context: AccountContext) {
-        guard let store, let current = store.current, current.count + current.lockedCount > 0 else {
+        guard let store, let current = store.current, current.protectsSomething else {
             store?.change { $0.isOn = false }
             return
         }
-        verifyAlert_button(for: context.window, header: L.assistant.protectedOffTitle, information: L.assistant.protectedOffInfo("\(current.count)", "\(current.lockedCount)"), ok: L.assistant.protectedOffOK, successHandler: { [weak self, weak context] _ in
+        let archived = Self.locked(context.account).currentArchive?.archived.count ?? 0
+        verifyAlert_button(for: context.window, header: L.assistant.protectedOffTitle, information: L.assistant.protectedOffInfo("\(current.count)", "\(current.lockedCount + archived)"), ok: L.assistant.protectedOffOK, successHandler: { [weak self, weak context] _ in
             guard let self, let context else { return }
             self.pass(context, L.assistant.protectedOffTitle, isChange: true) { [weak self] in
                 self?.close()
@@ -368,10 +392,11 @@ final class ProtectedChatsDoor {
     }
 
     private func askBeforeWeakening(_ context: any AccountContextProtocol, _ isPasscodeOff: Bool, _ weaken: @escaping () -> Void) {
-        guard let context = context as? AccountContext, let count = store?.current.map({ $0.count + $0.lockedCount }), count > 0 else {
+        guard let context = context as? AccountContext, let current = store?.current, current.protectsSomething else {
             weaken()
             return
         }
+        let count = current.count + current.lockedCount + (Self.locked(context.account).currentArchive?.archived.count ?? 0)
         guard isPasscodeOff else {
             pass(context, L.assistant.protectedCheckLock, isChange: true, whenStuck: weaken, then: weaken)
             return
@@ -408,13 +433,25 @@ final class ProtectedChatsDoor {
             close()
         case let .takeOut(chat):
             takeOut([chat], context)
+        case .protectArchive(true):
+            protectArchive(context)
+        case .protectArchive(false):
+            pass(context, L.assistant.archivedChatsCheckOff, isChange: true) { store.change { $0.protectsArchive = false } }
         }
+    }
+
+    private func protectArchive(_ context: AccountContext) {
+        _ = (context.sharedContext.accountManager.accessChallengeData() |> take(1) |> deliverOnMainQueue).start(next: { [weak self, weak context] challenge in
+            guard let self, let context, let store = self.store, store.current?.isOn == true else { return }
+            guard challenge.data.isLockable else { return Self.askForPasscode(context) }
+            self.askFirst(true, L.assistant.archivedChatsFirstTitle, L.assistant.archivedChatsFirstInfo, L.assistant.archivedChatsFirstOK, context) { store.change { $0.protectsArchive = true } }
+        })
     }
 
     private func state(_ context: any AccountContextProtocol) -> Signal<ProtectedChatsState, NoError> {
         guard let store else { return .never() }
         let account = context.account
-        return combineLatest(store.settings, LockedChats.opened, context.sharedContext.accountManager.accessChallengeData()) |> mapToSignal { settings, isOpen, challenge in
+        return combineLatest(store.settings, LockedChats.opened, context.sharedContext.accountManager.accessChallengeData(), Self.locked(account).archiveLock) |> mapToSignal { settings, isOpen, challenge, archive in
             let hidden = settings.chats(of: account.peerId.toInt64()).map { PeerId($0) }
             let locked = settings.locked(of: account.peerId.toInt64()).map { PeerId($0) }
             let names: Signal<[PeerId: String]?, NoError> = !isOpen ? .single(nil) : account.postbox.transaction { transaction in
@@ -422,7 +459,7 @@ final class ProtectedChatsDoor {
             }
             return names |> map { names in
                 let rows = { (chats: [PeerId]) in names.map { names in chats.map { ProtectedChatsState.Chat(id: $0, name: names[$0] ?? "") } } }
-                return ProtectedChatsState(isOn: settings.isOn, minutes: Int(settings.minutes), times: ProtectedChatsSettings.times.map { Int($0) }, count: hidden.count + locked.count, hasPasscode: challenge.data.isLockable, chats: rows(hidden), locked: rows(locked))
+                return ProtectedChatsState(isOn: settings.isOn, minutes: Int(settings.minutes), times: ProtectedChatsSettings.times.map { Int($0) }, count: hidden.count + locked.count, hasPasscode: challenge.data.isLockable, chats: rows(hidden), locked: rows(locked), protectsArchive: settings.protectsArchive, archived: archive.archived.count)
             }
         } |> beforeStarted { [weak self] in
             DispatchQueue.main.async { self?.settingsPages += 1 }
@@ -435,7 +472,7 @@ final class ProtectedChatsDoor {
     }
 
     private func endUnlessNeeded() {
-        if !session.isNeeded(insideSpace: isInside, onSettingsPage: settingsPages > 0) { end() }
+        if !session.isNeeded(insideSpace: isInside, onSettingsPage: settingsPages > 0), !Self.contexts().contains(where: Self.showsArchive) { end() }
     }
 }
 
@@ -487,12 +524,33 @@ extension ProtectedChatsDoor {
     }
 
     private static func navigations(_ context: AccountContext) -> [NavigationViewController] {
-        return [context.bindings.rootNavigation()] + (context.isExternal ? [] : [context.bindings.mainViewController.effectiveNavigation])
+        return [context.bindings.rootNavigation()] + (context.isExternal ? [] : context.bindings.mainViewController.listNavigations)
+    }
+
+    private static func showsArchive(_ context: AccountContext) -> Bool {
+        return archivePage(context).map { $0.navigation.isLoaded() && $0.navigation.view.window != nil } == true
+    }
+
+    static func endSearch(_ navigation: NavigationViewController) {
+        if let list = navigation.controller as? ChatListController, list.isLoaded() { list.genericView.searchView.cancel(false) }
+    }
+
+    private static func archivePage(_ context: AccountContext) -> (navigation: NavigationViewController, index: Int)? {
+        guard !context.isExternal, locked(context.account).currentArchive?.isOn == true else { return nil }
+        for navigation in context.bindings.mainViewController.listNavigations {
+            var found: Int?
+            navigation.enumerateControllers { controller, index in
+                if (controller as? ChatListController)?.mode.groupId == .archive { found = index }
+                return false
+            }
+            if let found { return (navigation, found) }
+        }
+        return nil
     }
 
     private var isShown: Bool {
         return isInside || settingsPages > 0 || Self.contexts().contains { context in
-            !Self.lockedPreviews(context).isEmpty || Self.navigations(context).contains { Self.firstLocked($0) != nil }
+            !Self.lockedPreviews(context).isEmpty || Self.showsArchive(context) || Self.navigations(context).contains { Self.firstLocked($0) != nil }
         }
     }
 
@@ -535,6 +593,23 @@ extension ProtectedChatsDoor {
             ask(context, retry)
         }
         return true
+    }
+
+    private func holdsArchive(_ context: AnyObject, _ retry: @escaping () -> Void) -> Bool {
+        guard let context = context as? AccountContext, Self.locked(context.account).currentArchive?.isOn != false else { return false }
+        guard !isUsable else {
+            showLocked(context)
+            return false
+        }
+        ask(context, retry)
+        return true
+    }
+
+    func archiveCover(_ context: AccountContext) -> ViewController? {
+        let page = LockedChatPage(archive: L.peerList.titleArchive, open: { [weak self, weak context] in
+            if let context { self?.ask(context) {} }
+        })
+        return LoomScreens.controller(LockedChatPage.id, context: context, native: ["page": page])
     }
 
     private func ask(_ context: AccountContext, _ action: @escaping () -> Void) {
@@ -590,9 +665,10 @@ extension ProtectedChatsDoor {
         if isClicked { open(page, context) }
     }
 
-    private func lockedChatsChanged(hasNew: Bool) {
+    private func lockedChatsChanged(hasNew: Bool, archived: Set<PeerId>) {
         if !isUsable {
             closeLockedChats(dropsWaiting: hasNew, overlays: hasNew)
+            if !hasNew, !archived.isEmpty { closeViewers { !$0.isDisjoint(with: archived) } }
         } else if isShown {
             session.showLockedChat()
         }
@@ -607,6 +683,10 @@ extension ProtectedChatsDoor {
         var chats = Set<PeerId>()
         for context in Self.contexts() {
             let locked = Self.locked(context.account).current
+            if let archive = Self.archivePage(context), archive.index > 0 {
+                Self.endSearch(archive.navigation)
+                archive.navigation.to(index: archive.index - 1)
+            }
             guard !locked.isEmpty else { continue }
             chats.formUnion(locked)
             let navigation = context.bindings.rootNavigation()
@@ -614,21 +694,27 @@ extension ProtectedChatsDoor {
             Self.lockedPreviews(context).forEach { $0.close() }
             if overlays { Self.archiveOverlays(context).forEach { $0.close() } }
             for list in Self.navigations(context).dropFirst() {
-                if let found = Self.firstLocked(list) { list.to(index: found.index - 1) }
+                if let found = Self.firstLocked(list) {
+                    Self.endSearch(list)
+                    list.to(index: found.index - 1)
+                }
             }
             if let found = Self.firstLocked(navigation) { close(found.controller, found.owner.chat, at: found.index, navigation, context) }
         }
         guard overlays, !chats.isEmpty else { return }
         closeInstantView()
-        let mayShow = { (shown: Set<PeerId>) in shown.isEmpty || !shown.isDisjoint(with: chats) }
+        closeViewers { $0.isEmpty || !$0.isDisjoint(with: chats) }
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible { QLPreviewPanel.shared().close() }
+    }
+
+    private func closeViewers(_ mayShow: (Set<PeerId>) -> Bool) {
         if let viewer, mayShow(viewer.shownChats) { closeGalleryViewer(false) }
         if mayShow(pipVideoChats) { closePipVideo() }
-        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible { QLPreviewPanel.shared().close() }
         guard let player = appDelegate?.sharedApplicationContextValue?.sharedContext, let audio = player.getAudioPlayer() else { return }
         switch audio.currentSong?.entry {
-        case let .song(message) where !LockedChats.holds(message, chats): return
+        case let .song(message): if mayShow(LockedChats.chats(of: message)) { player.endInlinePlayer(animated: false) }
         case .savedMusic: return
-        default: player.endInlinePlayer(animated: false)
+        default: if mayShow([]) { player.endInlinePlayer(animated: false) }
         }
     }
 
@@ -665,6 +751,91 @@ extension ProtectedChatsDoor {
         navigation.empty = made.controller
         navigation.defaultEmpty = made.controller
         navigation.gotoEmpty(false)
+    }
+}
+
+final class ArchiveTab {
+    private unowned let main: MainViewController
+    private let context: AccountContext
+    private let watching = DisposableSet()
+    private var list: ChatListController?
+    private(set) var navigation: NavigationViewController?
+
+    init(_ main: MainViewController) {
+        self.main = main
+        context = main.context
+    }
+
+    deinit {
+        watching.dispose()
+    }
+
+    func start() {
+        let hidden = HiddenChatsContext.context(for: context.account)
+        let isShown = combineLatest(QuietChats.showsArchiveTab, hidden.visibility) |> map { $0 && !$1.isPrivate } |> distinctUntilChanged
+        watching.add((isShown |> deliverOnMainQueue).start(next: { [weak self] isShown in self?.show(isShown) }))
+        watching.add((hidden.locked.isArchiveClosed |> deliverOnMainQueue).start(next: { [weak self] isClosed in self?.cover(isClosed) }))
+    }
+
+    var isCurrent: Bool {
+        return navigation != nil && main.tabController.current === navigation
+    }
+
+    private func show(_ isShown: Bool) {
+        guard isShown != (navigation != nil) else { return }
+        if let navigation {
+            if isCurrent { main.showChatList() }
+            if let index = main.tabController.index(of: navigation) { main.tabController.remove(at: index) }
+            main.tabMenus.removeBadge(for: navigation)
+            self.navigation = nil
+            list = nil
+            return
+        }
+        let list = ChatListController(context, mode: .folder(.archive)), navigation = NavigationViewController(list, context.window)
+        navigation._frameRect = main.bounds
+        navigation.applyAppearOnLoad = false
+        navigation.navigationBarLeftPosition = main.navigation.navigationBarLeftPosition
+        self.list = list
+        self.navigation = navigation
+        cover(HiddenChatsContext.context(for: context.account).locked.currentArchive?.isOn != false && !LockedChats.isOpen)
+        main.tabMenus.setBadgeCount(QuietChats.archivedUnread(context.account), for: navigation, isQuiet: true)
+        let icons = self.icons
+        let tab = TabItem(image: icons.normal, selectedImage: icons.selected, controller: navigation)
+        tab.accessibilityTitle = L.peerList.titleArchive
+        main.tabController.insert(tab: tab, at: main.chatIndex + 1)
+    }
+
+    private func cover(_ isClosed: Bool) {
+        guard let navigation, let list, isClosed == (navigation.empty === list) else { return }
+        if isClosed {
+            ProtectedChatsDoor.endSearch(navigation)
+            navigation.close(animated: false)
+            ProtectedChatsDoor.endSearch(navigation)
+            navigation.empty = ProtectedChatsDoor.shared.archiveCover(context) ?? ViewController()
+        } else {
+            navigation.empty = list
+        }
+        guard !isCurrent else { return }
+        navigation.viewWillDisappear(false)
+        navigation.viewDidDisappear(false)
+    }
+
+    func resize(_ bounds: NSRect) {
+        guard let navigation else { return }
+        navigation._frameRect = bounds
+        if navigation.isLoaded() { navigation.frame = bounds }
+    }
+
+    func updateTheme() {
+        guard let navigation, let index = main.tabController.index(of: navigation) else { return }
+        if let list, navigation.empty !== list, list.isLoaded() { list.updateLocalizationAndTheme(theme: theme) }
+        let icons = icons
+        main.tabController.replace(tab: main.tabController.tab(at: index).withUpdatedImages(icons.normal, icons.selected), at: index)
+    }
+
+    private var icons: (normal: CGImage, selected: CGImage) {
+        let image = TelegramThemeHooks.shared.image(.iconFilterArchive)
+        return (image.precomposed(theme.colors.text), image.precomposed(theme.colors.accentIcon))
     }
 }
 
@@ -739,6 +910,8 @@ extension ProtectedChatsDoor {
             case "9": QuietChatsScreen.headerItem(context)?.handler?()
             case "s", "t": Self.receiveInGroups(context.account, isMention: event.charactersIgnoringModifiers?.lowercased() == "t")
             case "w": Self.logQuietChats(context.account)
+            case "l": context.window.setFrame(NSRect(x: 150, y: 150, width: context.window.frame.width > 800 ? 480 : 1150, height: 720), display: true)
+            case "d", "f": Self.toggleArchive(context, event.charactersIgnoringModifiers?.lowercased() == "d" ? 1 : 2)
             case "i": break
             default: return event
             }
@@ -923,6 +1096,13 @@ extension ProtectedChatsDoor {
                 if transaction.getPeerReadStates(chat)?.isEmpty ?? true { transaction.resetIncomingReadStates([chat: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 1, maxOutgoingReadId: 1, maxKnownId: id, count: 1, markedUnread: false)]]) }
             }
         }.start(completed: { DispatchQueue.main.async { logQuietChats(account) } })
+    }
+
+    private static func toggleArchive(_ context: AccountContext, _ index: Int) {
+        let chat = LockedRowsCheck.chats[index].id
+        _ = (context.account.postbox.transaction { $0.getPeerChatListIndex(chat)?.0 == Namespaces.PeerGroup.archive } |> mapToSignal { isArchived in
+            context.engine.peers.updatePeersGroupIdInteractively(peerIds: [chat], groupId: isArchived ? .root : .archive)
+        }).start()
     }
 
     private static func logQuietChats(_ account: Account) {

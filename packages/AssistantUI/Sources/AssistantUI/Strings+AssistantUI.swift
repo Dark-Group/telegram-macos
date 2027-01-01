@@ -30,6 +30,13 @@ enum L {
         static var archiveTitle: String { Localization.translate(key: "Assistant.ArchiveTitle", hash: 0x54a1c22c9cdc6012) }
         static var archiveUnreadable: String { Localization.translate(key: "Assistant.Archive.Unreadable", hash: 0x70ebbfd3853f8614) }
         static var archiveYou: String { Localization.translate(key: "Assistant.Archive.You", hash: 0xd107dfc0a654ab4d) }
+        static func archivedChatsCount(_ p1: String) -> String { Localization.translate(key: "Assistant.ArchivedChats.Count", hash: 0x0d542c3c313f9d77, [p1]) }
+        static var archivedChatsLocked: String { Localization.translate(key: "Assistant.ArchivedChats.Locked", hash: 0x8cf0e0f7c522922a) }
+        static var archivedChatsLockedInfo: String { Localization.translate(key: "Assistant.ArchivedChats.LockedInfo", hash: 0x1332df252271bee2) }
+        static var archivedChatsProtect: String { Localization.translate(key: "Assistant.ArchivedChats.Protect", hash: 0x1db790953b3412a8) }
+        static var archivedChatsProtectInfo: String { Localization.translate(key: "Assistant.ArchivedChats.Protect.Info", hash: 0x3df642b007421749) }
+        static var archivedChatsTab: String { Localization.translate(key: "Assistant.ArchivedChats.Tab", hash: 0xaa1bfddca3e0a93c) }
+        static var archivedChatsTabInfo: String { Localization.translate(key: "Assistant.ArchivedChats.Tab.Info", hash: 0x3a93f29a56448d0d) }
         static var calendarAdd: String { Localization.translate(key: "Assistant.Calendar.Add", hash: 0x9c16ecc078551967) }
         static var calendarChange: String { Localization.translate(key: "Assistant.Calendar.Change", hash: 0x867457f380a105ad) }
         static var calendarInfo: String { Localization.translate(key: "Assistant.Calendar.Info", hash: 0x65ba63131564270d) }

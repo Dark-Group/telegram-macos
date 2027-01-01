@@ -15,7 +15,7 @@ public enum QuietChats {
     private static let watching = MetaDisposable()
 
     public static func start() {
-        watching.set(settings.start(next: { _ = known.swap($0) }))
+        watching.set(settings.start())
     }
 
     public static var current: QuietChatsSettings {
@@ -24,7 +24,7 @@ public enum QuietChats {
 
     public static var settings: Signal<QuietChatsSettings, NoError> {
         guard let accountManager = HiddenChatsStorage.accountManager else { return .single(QuietChatsSettings()) }
-        return accountManager.sharedData(keys: [settingsKey]) |> map { $0.entries[settingsKey]?.get(QuietChatsSettings.self) ?? QuietChatsSettings() } |> distinctUntilChanged
+        return accountManager.sharedData(keys: [settingsKey]) |> map { $0.entries[settingsKey]?.get(QuietChatsSettings.self) ?? QuietChatsSettings() } |> distinctUntilChanged |> beforeNext { _ = known.swap($0) }
     }
 
     public static func change(_ change: @escaping (inout QuietChatsSettings) -> Void) {
@@ -98,8 +98,22 @@ extension QuietChats {
         return counters
     }
 
+    public static var showsArchiveTab: Signal<Bool, NoError> {
+        return settings |> map(\.showsArchiveTab) |> distinctUntilChanged
+    }
+
+    public static func archivedUnread(_ account: Account) -> Signal<Int, NoError> {
+        let hidden = HiddenChatsContext.context(for: account), all = UnreadMessageCountsItem.totalInGroup(Namespaces.PeerGroup.archive)
+        let left = combineLatest(hidden.visibility, chats(of: account.peerId, .showsNothing)) |> map { HiddenChatsVisibility(hiddenPeerIds: $0.hiddenPeerIds.union($1), privatePeerIds: nil) } |> distinctUntilChanged |> mapToSignal(hidden.archivedHiddenState)
+        let total = account.postbox.unreadMessageCountsView(items: [all]) |> map { view -> Int in
+            for case let .totalInGroup(_, state) in view.entries { return state.absoluteCounters.values.reduce(0) { $0 + Int($1.chatCount) } }
+            return 0
+        }
+        return combineLatest(total, left) |> map { max(0, $0 - $1.hiddenUnread) } |> distinctUntilChanged
+    }
+
     public static func hushing(_ account: Account) -> Signal<(EngineChatList) -> EngineChatList, NoError> {
-        return chats(of: account.peerId, .showsNothing) |> mapToSignal { silent in
+        return combineLatest(chats(of: account.peerId, .showsNothing), showsArchiveTab) |> mapToSignal { silent, _ in
             guard !silent.isEmpty else { return .single { $0 } }
             let hidden = HiddenChatsContext.context(for: account)
             let archived = hidden.visibility |> map { HiddenChatsVisibility(hiddenPeerIds: silent.subtracting($0.hiddenPeerIds), privatePeerIds: nil) } |> distinctUntilChanged |> mapToSignal(hidden.archivedHiddenState)

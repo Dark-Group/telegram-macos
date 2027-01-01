@@ -52,8 +52,8 @@ func presentTab(tab, separator, colors) = [...tab,
     "title": tab.title ?? "",
     "icon": tab.avatar != nil ? "avatar" : (tab.lottie != nil ? "lottie" : "image"),
     "badge": tab.globalBadge ? compactBadge(tab.unreadCount, separator) : cappedBadge(tab.unreadCount),
-    "badgeFill": tab.globalBadge ? colors.globalFill : colors.localFill,
-    "badgeInk": tab.globalBadge ? colors.globalInk : colors.localInk
+    "badgeFill": tab.quietBadge == true ? colors.quietFill : tab.globalBadge ? colors.globalFill : colors.localFill,
+    "badgeInk": tab.quietBadge == true ? colors.quietInk : tab.globalBadge ? colors.globalInk : colors.localInk
 ]
 func presentMenuItem(item, separator) = item.badgeSpace != nil
     ? [...item, "badge": item.badgeSpace ? compactBadge(item.badge, separator) : ""]

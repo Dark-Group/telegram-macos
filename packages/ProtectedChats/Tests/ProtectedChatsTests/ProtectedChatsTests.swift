@@ -141,6 +141,48 @@ final class ProtectedChatsTests: XCTestCase {
         XCTAssertEqual(strange, ProtectedChatsSettings())
     }
 
+    func testArchiveSwitchIsStoredAndCountsAsProtection() throws {
+        var settings = ProtectedChatsSettings()
+        XCTAssertFalse(settings.protectsSomething)
+        settings.protectsArchive = true
+        XCTAssertTrue(settings.protectsSomething)
+        XCTAssertEqual(try JSONDecoder().decode(ProtectedChatsSettings.self, from: JSONEncoder().encode(settings)), settings)
+        XCTAssertFalse(try JSONDecoder().decode(ProtectedChatsSettings.self, from: Data("{}".utf8)).protectsArchive)
+        settings.removeAll()
+        XCTAssertFalse(settings.protectsArchive)
+        settings.setLocked([5], of: 1)
+        XCTAssertTrue(settings.protectsSomething)
+    }
+
+    func testAChatThatLeavesTheArchiveStaysLockedUntilTheLockIsTakenOff() {
+        var lock = ArchiveLock()
+        lock.update(archived: [1, 2], stored: [])
+        XCTAssertEqual(lock.left, [])
+        lock.update(archived: [2], stored: [])
+        XCTAssertEqual(lock.left, [1])
+        XCTAssertEqual(lock.unstored, [1])
+        lock.update(archived: [2], stored: [1])
+        XCTAssertEqual(lock.left, [1])
+        XCTAssertEqual(lock.unstored, [])
+        lock.update(archived: [2], stored: [])
+        XCTAssertEqual(lock.left, [])
+        lock.update(archived: [], stored: [])
+        XCTAssertEqual(lock.left, [2])
+        lock.update(archived: [2], stored: [])
+        XCTAssertEqual(lock.left, [])
+        XCTAssertEqual(lock.archived, [2])
+    }
+
+    func testAChatThatWasLockedOnItsOwnIsNotStoredTwice() {
+        var lock = ArchiveLock()
+        lock.update(archived: [1], stored: [1])
+        lock.update(archived: [], stored: [1])
+        XCTAssertEqual(lock.left, [1])
+        XCTAssertEqual(lock.unstored, [])
+        lock.update(archived: [], stored: [])
+        XCTAssertEqual(lock.left, [])
+    }
+
     func testFileOfTheSpace() {
         let chats: [Int64] = [0, 1, -1, .max, .min, 777_000]
         XCTAssertEqual(ProtectedChatsFile.chats(ProtectedChatsFile.data(chats)), chats)

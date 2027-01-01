@@ -22,9 +22,9 @@ public enum QuietChatsScreen {
             let libraries = LoomLibraries([LoomTelegramLibraries.quietChats])
             libraries.implementSource("quietChats.state") { [weak context] _, _, update in
                 guard let context else { return {} }
-                let disposable = (state(context) |> deliverOnMainQueue).start(next: { isOn, reads, silent in
+                let disposable = (state(context) |> deliverOnMainQueue).start(next: { isOn, reads, silent, archiveTab in
                     let rows = { (chats: [Chat]) in Value.list(chats.map { .record(["id": .string("\($0.id.toInt64())"), "name": .string($0.name)]) }) }
-                    update(.record(["ready": .bool(true), "isOn": .bool(isOn), "reads": rows(reads), "silent": rows(silent)]))
+                    update(.record(["ready": .bool(true), "isOn": .bool(isOn), "reads": rows(reads), "silent": rows(silent), "archiveTab": .bool(archiveTab)]))
                 })
                 return { disposable.dispose() }
             }
@@ -33,6 +33,8 @@ public enum QuietChatsScreen {
                 switch args.first?.text {
                 case "on": QuietChats.change { $0.isOn = true }
                 case "off": QuietChats.change { $0.isOn = false }
+                case "tabArchive": QuietChats.change { $0.showsArchiveTab = true }
+                case "listArchive": QuietChats.change { $0.showsArchiveTab = false }
                 case "remove": if args.count > 1, let chat = Int64(args[1].text) { set([PeerId(chat)], to: nil, context) }
                 case "choose": if args.count > 1 { pick(args[1].text == "reads" ? .readsItself : .showsNothing, context) }
                 default: break
@@ -42,14 +44,14 @@ public enum QuietChatsScreen {
         }
     }
 
-    private static func state(_ context: any AccountContextProtocol) -> Signal<(isOn: Bool, reads: [Chat], silent: [Chat]), NoError> {
+    private static func state(_ context: any AccountContextProtocol) -> Signal<(isOn: Bool, reads: [Chat], silent: [Chat], archiveTab: Bool), NoError> {
         let account = context.account
         return combineLatest(QuietChats.settings, HiddenChatsContext.context(for: account).visibility) |> mapToSignal { settings, visibility in
             account.postbox.transaction { transaction in
                 let chats = { (level: QuietChats.Level) -> [Chat] in
                     settings.chosen(of: account.peerId.toInt64(), level).map { PeerId($0) }.filter(visibility.allowsActivity).compactMap { chat in transaction.getPeer(chat).map { (chat, $0.debugDisplayTitle) } }
                 }
-                return (settings.isOn, chats(.readsItself), chats(.showsNothing))
+                return (settings.isOn, chats(.readsItself), chats(.showsNothing), settings.showsArchiveTab)
             }
         }
     }

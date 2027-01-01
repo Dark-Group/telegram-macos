@@ -7,6 +7,7 @@ public struct QuietChatsSettings: Codable, Equatable {
     }
 
     public var isOn = false
+    public var showsArchiveTab = false
     private var accounts: [Account] = []
 
     private struct Account: Codable, Equatable {
@@ -30,6 +31,7 @@ public struct QuietChatsSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case isOn = "o"
+        case showsArchiveTab = "t"
         case accounts = "a"
     }
 
@@ -39,12 +41,14 @@ public struct QuietChatsSettings: Codable, Equatable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         isOn = try container.decodeIfPresent(Int32.self, forKey: .isOn) == 1
+        showsArchiveTab = try container.decodeIfPresent(Int32.self, forKey: .showsArchiveTab) == 1
         accounts = try container.decodeIfPresent([Account].self, forKey: .accounts) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Int32(isOn ? 1 : 0), forKey: .isOn)
+        try container.encode(Int32(showsArchiveTab ? 1 : 0), forKey: .showsArchiveTab)
         try container.encode(accounts, forKey: .accounts)
     }
 

@@ -65,6 +65,11 @@ enum L {
     }
 
     enum assistant {
+        static var archivedChatsCheckOff: String { Localization.translate(key: "Assistant.ArchivedChats.CheckOff", hash: 0x629c210b5615c93e) }
+        static var archivedChatsFirstInfo: String { Localization.translate(key: "Assistant.ArchivedChats.FirstInfo", hash: 0x3bc560cb60ee03b3) }
+        static var archivedChatsFirstOK: String { Localization.translate(key: "Assistant.ArchivedChats.FirstOK", hash: 0x4caaceda89d3d667) }
+        static var archivedChatsFirstTitle: String { Localization.translate(key: "Assistant.ArchivedChats.FirstTitle", hash: 0x59237b5d0eae8ae6) }
+        static var archivedChatsTakeOut: String { Localization.translate(key: "Assistant.ArchivedChats.TakeOut", hash: 0xaa22bbc9e7c701b4) }
         static var lockedCheckRemove: String { Localization.translate(key: "Assistant.Locked.CheckRemove", hash: 0xff6aacc2425a1daf) }
         static var lockedCommunity: String { Localization.translate(key: "Assistant.Locked.Community", hash: 0x3627155da49672fe) }
         static var lockedFirstInfo: String { Localization.translate(key: "Assistant.Locked.FirstInfo", hash: 0xb33ad701d74d134f) }
@@ -79,6 +84,7 @@ enum L {
         static var protectedFirstInfo: String { Localization.translate(key: "Assistant.Protected.FirstInfo", hash: 0x8ecc51dac049a195) }
         static var protectedFirstOK: String { Localization.translate(key: "Assistant.Protected.FirstOK", hash: 0xa031fa4dae5551af) }
         static var protectedFirstTitle: String { Localization.translate(key: "Assistant.Protected.FirstTitle", hash: 0xe43e3209730f98ac) }
+        static var protectedLevelArchive: String { Localization.translate(key: "Assistant.Protected.Level.Archive", hash: 0x27722e91ffedb430) }
         static var protectedLevelLocked: String { Localization.translate(key: "Assistant.Protected.Level.Locked", hash: 0x02242c8b9a51d407) }
         static var protectedLevelOff: String { Localization.translate(key: "Assistant.Protected.Level.Off", hash: 0x646d70b28a5a8209) }
         static var protectedLevelOut: String { Localization.translate(key: "Assistant.Protected.Level.Out", hash: 0x8403bde67bba86d8) }
@@ -383,6 +389,10 @@ enum L {
         static var blockUser: String { Localization.translate(key: "PeerInfo.BlockUser", hash: 0x14bed85752394735) }
         static func confirmAddMembers1(_ p1: Int) -> String { Localization.translate(key: "PeerInfo.Confirm.AddMembers1_other", pluralHashes: .init(zeroHolder: 0x999aea324aa3a044, zero: 0x4a9a101c27b8c5ba, one: 0x0ef2dc8644343cbd, two: 0xacf036c3dec63bd9, few: 0xce6e687164bce8dc, many: 0x6975e32caf26181e, other: 0xb2d64c1d94bdf7d6), [p1]) }
         static var report: String { Localization.translate(key: "PeerInfo.Report", hash: 0x20d26e8d29a66f67) }
+    }
+
+    enum peerList {
+        static var titleArchive: String { Localization.translate(key: "PeerList.Title.Archive", hash: 0xc2dd94663c1ce126) }
     }
 
     enum peerMedia {

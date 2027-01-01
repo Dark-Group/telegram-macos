@@ -1084,7 +1084,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
                 if filtersHiddenChats {
                     view.list = visibility.apply(to: view.list, archive: archiveState)
                 }
-                view.list = quiet(LockedChats.cover(view.list, locked)) // ASSISTANT-HOOK
+                view.list = quiet(hiddenChats.locked.cover(view.list, locked)) // ASSISTANT-HOOK
                 return (view, data, false, updates)
             }
         }
@@ -1209,7 +1209,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
             }
             
             if case .filter = filterData.filter, mapped.isEmpty || showsOnlyAgents {} else {
-                if !update.list.hasLater, state.appear != .short {
+                if !update.list.hasLater, state.appear != .short, !QuietChats.current.showsArchiveTab || state.splitState == .minimisize { // ASSISTANT-HOOK
                     let hideStatus: ItemHideStatus = hiddenItems.archive
                     for (i, group) in update.list.groupItems.reversed().enumerated() {
                         mapped.append(.group(i, group, animateGroupNextTransition.swap(nil) == group.id, hideStatus, state.controllerAppear, state.appear == .short, storyState))
@@ -1708,7 +1708,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
                 break
             }
         }
-        if self.isOnScreen {
+        if self.isOnScreen, mode.groupId != .archive || view.window != nil { // ASSISTANT-HOOK
             context.account.viewTracker.chatListPreloadItems.set(.single(preloadItems) |> delay(0.2, queue: prepareQueue))
         }
     }
@@ -2051,7 +2051,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
     }
 
     public override func escapeKeyAction() -> KeyHandlerResult {
-        if mode.groupId == .archive, let navigation = navigationController {
+        if mode.groupId == .archive, let navigation = navigationController, navigation.empty !== self { // ASSISTANT-HOOK
             navigation.back()
             return .invoked
         }
